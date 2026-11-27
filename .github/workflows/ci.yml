@@ -1,9 +1,9 @@
 name: CI
 
 on:
+  # Every branch, not only main: a feature branch has to be able to verify
+  # itself before it is merged.
   push:
-    branches:
-      - main
   pull_request:
   schedule:
     # Weekly: a dictionary regression is caught even in weeks without pushes.
