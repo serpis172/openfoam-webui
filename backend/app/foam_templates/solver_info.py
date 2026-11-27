@@ -1,18 +1,15 @@
-"""Classificazione dei solver OpenFOAM supportati - condivisa tra
-templates_generator.py (f-string, in conversione) e foam_templates/
-(foamlib, il nuovo percorso). Estratta in un modulo a parte proprio per
-evitare un import circolare: templates_generator.py importa da
-foam_templates/ (write_U, in futuro altri), quindi foam_templates/ non
-può importare da templates_generator.py senza creare un ciclo.
+"""Classificazione dei solver OpenFOAM supportati.
 
-Nota: la whitelist con lo stesso ruolo di sicurezza (ALLOWED_SOLVERS) resta
-duplicata di proposito in app/models.py e worker/tasks.py - vedi i
-commenti ponytail lì. Questo modulo è diverso: non è una whitelist di
-sicurezza, è solo "a quale famiglia appartiene questo solver" per decidere
-quale dict scrivere - un solver non in nessuno di questi 3 insiemi si
-comporta semplicemente come il caso generico (PIMPLE, non buoyant, non
-comprimibile), non è un problema di sicurezza se questi insiemi sono
-incompleti."""
+Non e' una whitelist di sicurezza (quella resta ALLOWED_SOLVERS in
+app/models.py e worker/tasks.py): dice solo a quale famiglia appartiene un
+solver, per scegliere algoritmo, termodinamica e campi da generare. Un
+solver non elencato si comporta come il caso generico (PIMPLE, non buoyant,
+non comprimibile).
+
+Modulo separato per evitare un import circolare: templates_generator.py
+importa da foam_templates/, quindi foam_templates/ non puo' importare da
+templates_generator.py.
+"""
 
 # ponytail: "SIMPLE if solver=='simpleFoam' else PIMPLE" era sbagliato
 # per metà della whitelist - rhoSimpleFoam/buoyantSimpleFoam sono
@@ -20,6 +17,9 @@ incompleti."""
 # blocco PIMPLE nel fvSolution (nome algoritmo sbagliato, il solver si
 # sarebbe rifiutato di leggere il dict all'avvio).
 STEADY_STATE_SOLVERS = {"simpleFoam", "rhoSimpleFoam", "buoyantSimpleFoam"}
+# Solver transient con algoritmo PISO puro (non PIMPLE): scrivere un blocco
+# PIMPLE al loro posto produce un fvSolution che il solver non sa leggere.
+PISO_SOLVERS = {"pisoFoam", "icoFoam"}
 BUOYANT_SOLVERS = {"buoyantSimpleFoam", "buoyantPimpleFoam"}
 COMPRESSIBLE_SOLVERS = {
     "rhoSimpleFoam",
@@ -30,7 +30,11 @@ COMPRESSIBLE_SOLVERS = {
 
 
 def solver_algorithm(solver: str) -> str:
-    return "SIMPLE" if solver in STEADY_STATE_SOLVERS else "PIMPLE"
+    if solver in STEADY_STATE_SOLVERS:
+        return "SIMPLE"
+    if solver in PISO_SOLVERS:
+        return "PISO"
+    return "PIMPLE"
 
 
 def is_buoyant(solver: str) -> bool:

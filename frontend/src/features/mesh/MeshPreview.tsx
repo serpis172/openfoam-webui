@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { GLTFModel } from '@/components/viewport/GLTFModel'
 import { STLModel } from '@/components/viewport/STLModel'
 import { meshApi, type MeshReport } from '@/api/mesh'
+import { filesApi } from '@/api/files'
 import { useWizardStore } from '@/stores/wizardStore'
 
 interface MeshPreviewProps {
@@ -61,9 +62,16 @@ function RefinementBoxesOverlay() {
 
 export function MeshPreview({ projectId, report, geometryFile }: MeshPreviewProps) {
   const [wireframe, setWireframe] = useState(false)
+  const stlFileName = useWizardStore(s => s.stlFileName)
 
   const hasMeshPreview = !!projectId && report?.hasPreview
-  const hasGeometryFallback = !hasMeshPreview && !!geometryFile
+  // Fallback: il File locale se c'e', altrimenti la copia sul server
+  // (dopo un reload il File in memoria non esiste piu').
+  const geometrySource: File | string | null = geometryFile
+    ?? (projectId && stlFileName
+      ? filesApi.downloadUrl(projectId, `constant/triSurface/${stlFileName}`)
+      : null)
+  const hasGeometryFallback = !hasMeshPreview && !!geometrySource
 
   return (
     <Card>
@@ -96,7 +104,7 @@ export function MeshPreview({ projectId, report, geometryFile }: MeshPreviewProp
                     color="#34d399"
                   />
                 ) : (
-                  <STLModel source={geometryFile!} wireframe={wireframe} color="#60a5fa" />
+                  <STLModel source={geometrySource!} wireframe={wireframe} color="#60a5fa" />
                 )}
               </Suspense>
 

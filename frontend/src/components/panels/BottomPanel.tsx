@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { Terminal, BarChart3, AlertCircle, FileText } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/utils'
 
 interface BottomPanelProps {
@@ -14,7 +13,7 @@ const tabs = [
   { id: 'files', icon: FileText, label: 'File' },
 ]
 
-export function BottomPanel({ projectId }: BottomPanelProps) {
+export function BottomPanel({ projectId: _projectId }: BottomPanelProps) {
   const [activeTab, setActiveTab] = useState('logs')
 
   return (

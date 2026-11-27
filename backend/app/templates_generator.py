@@ -1,25 +1,20 @@
+"""Dizionari OpenFOAM del caso (system/, constant/).
+
+I campi in 0/ sono scritti da foam_templates/fields.py tramite foamlib: li'
+l'header FoamFile e la sintassi non dipendono da f-string. Qui restano i
+dizionari di system/ e constant/, scritti come testo con l'header aggiunto
+da write_file().
+
+La classificazione dei solver (SIMPLE/PISO/PIMPLE, buoyant, comprimibile)
+sta in foam_templates/solver_info.py: questo modulo la importa, e
+foam_templates/ non importa da qui (evita un ciclo di import).
+"""
+
 import json
 from pathlib import Path
-from app.models import CaseConfig, BoundaryCondition
-
-# ponytail: unico import dal nuovo package foam_templates per ora - solo
-# 0/U e' stato convertito a foamlib (ROADMAP.md, Fase 2, punto 4: "un
-# file alla volta"). generate_U/boundary_field_U f-string sono state
-# rimosse da qui, sostituite da questa; gli altri campi (0/p, 0/T, 0/k,
-# 0/omega, i dict di system/ e constant/) restano sul vecchio percorso
-# f-string finche' non vengono convertiti a loro volta, uno alla volta,
-# con lo stesso schema di test di confronto usato per U (vedi
-# backend/tests/test_foam_templates.py).
-#
-# solver_info: STEADY_STATE_SOLVERS/BUOYANT_SOLVERS/COMPRESSIBLE_SOLVERS e
-# le funzioni is_buoyant/is_compressible/solver_algorithm vivevano qui
-# prima - spostate in foam_templates/solver_info.py per evitare un import
-# circolare (write_U qui sopra importa da foam_templates, quindi
-# foam_templates non puo' importare da questo file).
+from app.models import CaseConfig
 from app.foam_templates.fields import write_U, write_p, write_g, write_T, write_alphat, write_turbulence_fields
 from app.foam_templates.solver_info import (
-    BUOYANT_SOLVERS,
-    COMPRESSIBLE_SOLVERS,
     STEADY_STATE_SOLVERS,
     is_buoyant,
     is_compressible,
@@ -67,13 +62,19 @@ def write_file(path: Path, content: str, class_name: str | None = None):
 
 
 def generate_case_files(case_dir: Path, config: CaseConfig, meta: dict):
-    solver = meta.get("solver", config.physics.solver)
+    # ponytail: la sorgente di verita' del solver e' la configurazione
+    # fisica, non il campo "solver" salvato alla creazione del caso. Prima
+    # `meta` vinceva: cambiando il solver nella UI (es. da simpleFoam a
+    # buoyantSimpleFoam) l'application in controlDict restava il vecchio
+    # solver mentre i campi/termodinamica erano generati per quello nuovo.
+    solver = config.physics.solver
+    meta = {**meta, "solver": solver}
 
     write_file(case_dir / "case.json", json.dumps(meta, indent=2))
     write_file(case_dir / "config.json", config.model_dump_json(indent=2))
 
     generate_control_dict(case_dir, config, solver)
-    generate_fv_schemes(case_dir, solver)
+    generate_fv_schemes(case_dir, solver, config.physics.turbulence)
     generate_fv_solution(case_dir, solver)
     generate_decompose_par_dict(case_dir, config)
     generate_block_mesh_dict(case_dir, config)
@@ -94,8 +95,14 @@ def generate_case_files(case_dir: Path, config: CaseConfig, meta: dict):
     write_U(case_dir, config)
     write_p(case_dir, config)
 
+    # ponytail: T e alphat servono a TUTTI i solver che risolvono
+    # l'energia, non solo ai buoyant. rhoSimpleFoam/rhoPimpleFoam sono
+    # comprimibili ma non buoyant: prima non ricevevano ne' 0/T ne'
+    # 0/alphat e si fermavano subito cercandoli.
     if is_buoyant(solver):
         write_g(case_dir, config)
+
+    if is_compressible(solver):
         write_T(case_dir, config)
         if not config.physics.laminar:
             write_alphat(case_dir, config)
@@ -183,7 +190,7 @@ functions
     write_file(case_dir / "system/controlDict", content, "dictionary")
 
 
-def generate_fv_schemes(case_dir: Path, solver: str):
+def generate_fv_schemes(case_dir: Path, solver: str, turbulence: str = ""):
     ddt_scheme = "steadyState" if solver in STEADY_STATE_SOLVERS else "Euler"
     compressible = is_compressible(solver)
 
@@ -197,6 +204,23 @@ def generate_fv_schemes(case_dir: Path, solver: str):
         "    laplacian(alphaEff,h) Gauss linear corrected;\n"
         if compressible else ""
     )
+
+    # I solver comprimibili accoppiano la pressione tramite un flusso
+    # dedicato phid: senza questa entry rhoSimpleFoam/rhoPimpleFoam (e i
+    # buoyant) si fermano con "cannot find div scheme for div(phid,...)".
+    if compressible:
+        pressure_coupling = (
+            "    div(phid,p_rgh)  Gauss upwind;\n"
+            if is_buoyant(solver)
+            else "    div(phid,p)      Gauss upwind;\n"
+        )
+    else:
+        pressure_coupling = ""
+
+    # nuTilda e' l'equazione di trasporto di Spalart-Allmaras; le altre
+    # entry restano perche' OpenFOAM ignora (con un warning) gli schemi
+    # dichiarati e non usati.
+    extra_div = "    div(phi,nuTilda) bounded Gauss upwind;\n" if turbulence in {"SpalartAllmaras"} else ""
 
     content = f"""ddtSchemes
 {{
@@ -215,7 +239,7 @@ divSchemes
     div(phi,k)      bounded Gauss upwind;
     div(phi,omega)  bounded Gauss upwind;
     div(phi,epsilon) bounded Gauss upwind;
-{energy_div}    div((nuEff*dev2(T(grad(U))))) Gauss linear;
+{extra_div}{pressure_coupling}{energy_div}    div((nuEff*dev2(T(grad(U))))) Gauss linear;
 }}
 
 laplacianSchemes
@@ -286,6 +310,13 @@ def generate_fv_solution(case_dir: Path, solver: str):
     relax_energy = "        h               0.7;\n" if compressible else ""
 
     algorithm_extra = "\n    consistent      no;" if buoyant else ""
+    # PISO e PIMPLE richiedono nCorrectors; SIMPLE no. PIMPLE aggiunge
+    # anche nOuterCorrectors (1 = comportamento PISO-like stabile).
+    correctors = ""
+    if algorithm == "PISO":
+        correctors = "    nCorrectors     2;\n"
+    elif algorithm == "PIMPLE":
+        correctors = "    nOuterCorrectors 1;\n    nCorrectors     2;\n"
 
     content = f"""solvers
 {{
@@ -309,7 +340,7 @@ def generate_fv_solution(case_dir: Path, solver: str):
 
 {algorithm}
 {{
-    nNonOrthogonalCorrectors 0;
+{correctors}    nNonOrthogonalCorrectors 0;
     pRefCell        0;
     pRefValue       0;{algorithm_extra}
 
@@ -333,6 +364,7 @@ relaxationFactors
         k               0.7;
         omega           0.7;
         epsilon         0.7;
+        nuTilda         0.7;
 {relax_energy}    }}
 }}
 """
@@ -602,18 +634,24 @@ nu              [0 2 -1 0 0 0 0] {config.physics.nu};
 
 
 def generate_thermophysical_properties(case_dir: Path, config: CaseConfig):
-    """Solo per solver compressibili/buoyant. Struttura standard
-    heRhoThermo/pureMixture/const/hConst/perfectGas/sensibleEnthalpy:
-    è la stessa usata nel tutorial ufficiale buoyantSimpleFoam/hotRoom,
-    stabile da molte versioni di OpenFOAM. perfectGas richiede un gas
-    (aria): per liquidi il validator su PhysicsConfig blocca prima che
-    si arrivi qui.
+    """Solo per solver compressibili/buoyant.
+
+    Il tipo di termodinamica dipende dalla famiglia di solver: i buoyant
+    usano heRhoThermo (densita' risolta dall'equazione di stato e dalla
+    pressione idrostatica, tutorial buoyantSimpleFoam/hotRoom), i
+    comprimibili non buoyant usano hePsiThermo (psi = comprimibilita',
+    tutorial rhoSimpleFoam). Usare heRhoThermo per rhoSimpleFoam produce
+    un caso che il solver rifiuta.
+
+    perfectGas richiede un gas (aria): per liquidi il validator su
+    PhysicsConfig blocca prima che si arrivi qui.
     """
     mu_dynamic = config.physics.nu * config.physics.rho
+    thermo_type = "heRhoThermo" if is_buoyant(config.physics.solver) else "hePsiThermo"
 
     content = f"""thermoType
 {{
-    type            heRhoThermo;
+    type            {thermo_type};
     mixture         pureMixture;
     transport       const;
     thermo          hConst;

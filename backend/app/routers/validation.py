@@ -52,19 +52,64 @@ def validate_foam_file(path: Path) -> list[str]:
     return check_braces(text)
 
 
-def extract_boundary_names(path: Path) -> set[str]:
+def extract_polymesh_patch_names(path: Path) -> set[str]:
+    """Nomi dei patch da constant/polyMesh/boundary.
+
+    Il file non ha un blocco `boundary { ... }`: dopo l'header FoamFile c'e'
+    il numero di patch seguito da una lista tra parentesi tonde. Il vecchio
+    extract_boundary_names cercava `boundary {` e restituiva sempre un set
+    vuoto, quindi il controllo dei campi contro la mesh reale non scattava.
+    """
     if not path.exists():
         return set()
 
     text = strip_comments(path.read_text(errors="ignore"))
-
-    boundary_block = re.search(r"boundary\s*\{(.*?)\}\s*\Z", text, re.DOTALL)
-
-    if not boundary_block:
+    match = re.search(r"^\s*\d+\s*\(", text, re.MULTILINE)
+    if not match:
         return set()
 
-    names = re.findall(r"^\s*([A-Za-z0-9_]+)\s*\{", boundary_block.group(1), re.MULTILINE)
-    return set(names)
+    depth = 1
+    index = match.end()
+    while index < len(text) and depth:
+        if text[index] == "(":
+            depth += 1
+        elif text[index] == ")":
+            depth -= 1
+        index += 1
+
+    block = text[match.end():index - 1]
+    return set(re.findall(r"^\s*([A-Za-z0-9_.-]+)\s*\{", block, re.MULTILINE))
+
+
+def extract_blockmesh_patch_names(path: Path) -> set[str]:
+    """Nomi dei patch dichiarati in un blockMeshDict.
+
+    Il blocco e' `boundary (...)` con parentesi tonde, non graffe: il
+    vecchio codice riusava extract_boundary_names (pensato per
+    constant/polyMesh/boundary) e otteneva sempre un set vuoto, quindi il
+    controllo su 0/U e 0/p non scattava mai. Il parser deve inoltre
+    ignorare le parentesi interne di `faces ((0 3 2 1));`, per questo
+    conta la profondita' invece di usare una regex non-greedy.
+    """
+    if not path.exists():
+        return set()
+
+    text = strip_comments(path.read_text(errors="ignore"))
+    match = re.search(r"\bboundary\s*\(", text)
+    if not match:
+        return set()
+
+    depth = 1
+    index = match.end()
+    while index < len(text) and depth:
+        if text[index] == "(":
+            depth += 1
+        elif text[index] == ")":
+            depth -= 1
+        index += 1
+
+    block = text[match.end():index - 1]
+    return set(re.findall(r"^\s*([A-Za-z0-9_.-]+)\s*\{", block, re.MULTILINE))
 
 
 def extract_boundary_field_names(path: Path) -> set[str]:
@@ -153,7 +198,13 @@ def validate_case(case_id: str):
     u_file = case_dir / "0/U"
     p_file = case_dir / "0/p"
 
-    mesh_boundaries = extract_boundary_names(block_mesh)
+    # Dopo il meshing la mesh reale e' la fonte di verita' (snappyHexMesh
+    # aggiunge il patch della geometria); prima del meshing si controlla
+    # il blockMeshDict, che descrive i patch che verranno creati.
+    mesh_boundaries = extract_polymesh_patch_names(case_dir / "constant/polyMesh/boundary")
+    if not mesh_boundaries:
+        mesh_boundaries = extract_blockmesh_patch_names(block_mesh)
+
     u_boundaries = extract_boundary_field_names(u_file)
     p_boundaries = extract_boundary_field_names(p_file)
 

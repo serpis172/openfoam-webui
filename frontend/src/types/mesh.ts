@@ -24,6 +24,11 @@ export interface MeshSettings {
   domainMin: [number, number, number]
   domainMax: [number, number, number]
   cells: [number, number, number]
+  /** Punto nel fluido usato da snappyHexMesh per capire cosa e' dentro
+   * e cosa e' fuori dalla geometria. Deve stare nel dominio e fuori dal
+   * solido: il default (0,0,0) cade quasi sempre dentro la geometria e
+   * produce una mesh a 0 celle. */
+  locationInMesh: [number, number, number]
   // fasce di raffinamento a distanza crescente dalla geometria (fine
   // vicino, via via più grossolano) + regioni indipendenti (es. scia)
   refinementDistances: RefinementDistance[]

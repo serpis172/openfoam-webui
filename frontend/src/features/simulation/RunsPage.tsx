@@ -1,6 +1,6 @@
 import React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Play, Square, RefreshCw, Loader } from 'lucide-react'
+import { Play, RefreshCw, Loader } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { RunsTable } from '@/components/tables/RunsTable'
 import { RunMonitoring } from './RunMonitoring'
@@ -15,7 +15,7 @@ export function RunsPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { currentProject } = useProjectStore()
-  const { meshSettings, physicsConfig, boundaryConditions, geometryFile } = useWizardStore()
+  const { meshSettings, physicsConfig, boundaryConditions, stlFileName } = useWizardStore()
 
   // ponytail: prima leggeva runsApi.logs() (file di log, {name, tail})
   // e lo passava a RunsTable che si aspetta Run[] ({id, status, ...}) -
@@ -43,7 +43,7 @@ export function RunsPage() {
         physics: physicsConfig,
         mesh: meshSettings,
         boundaries: boundaryConditions,
-        stlFileName: geometryFile?.name,
+        stlFileName,
       })
       await projectsApi.updateConfig(currentProject.id, config)
 

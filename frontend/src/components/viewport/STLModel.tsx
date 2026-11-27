@@ -143,7 +143,6 @@ interface STLModelProps {
 }
 
 export function STLModel({ source, wireframe = false, color = '#60a5fa', onStats, onValidation }: STLModelProps) {
-  const { camera, controls } = useThree()
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
 
   useEffect(() => {

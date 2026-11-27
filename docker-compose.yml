@@ -51,7 +51,7 @@ services:
     env_file:
       - .env
     environment:
-      - CASE_ROOT=/data/cases
+      - DATA_ROOT=/data
       - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
     volumes:
       - cases:/data
@@ -71,7 +71,7 @@ services:
     volumes:
       - cases:/data:ro
     ports:
-      - "8081:8080"
+      - "${VIZ_PORT:-8081}:8080"
 
 volumes:
   cases:

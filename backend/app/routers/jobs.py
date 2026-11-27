@@ -6,10 +6,11 @@ from pathlib import Path
 import redis
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from app.celery_app import celery_app
 from app.config import settings
+from app.models import CaseConfig
 from app.residuals import parse_latest_residuals
 from app.security import safe_join, validate_case_id
 
@@ -35,6 +36,39 @@ def case_dir_or_404(case_id: str) -> Path:
     return case_dir
 
 
+def load_config_or_400(case_dir: Path) -> CaseConfig:
+    """Legge e valida config.json prima di accodare un job.
+
+    config.json e' modificabile a mano dall'editor integrato, quindi puo'
+    essere sintatticamente rotto o contenere valori che il worker
+    rifiuterebbe solo dopo aver accodato il job (e magari pulito il caso).
+    Qui il fallimento e' immediato, con il campo colpevole e il motivo.
+    """
+    config_file = case_dir / "config.json"
+    if not config_file.exists():
+        raise HTTPException(status_code=400, detail="Configurazione mancante")
+
+    try:
+        raw = json.loads(config_file.read_text())
+    except json.JSONDecodeError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"config.json non e' JSON valido (riga {exc.lineno}, colonna {exc.colno}): {exc.msg}",
+        ) from exc
+
+    try:
+        return CaseConfig.model_validate(raw)
+    except ValidationError as exc:
+        problems = []
+        for error in exc.errors()[:5]:
+            location = ".".join(str(part) for part in error["loc"]) or "config"
+            problems.append(f"{location}: {error['msg']}")
+        raise HTTPException(
+            status_code=400,
+            detail="Configurazione non valida: " + "; ".join(problems),
+        ) from exc
+
+
 def record_run(case_dir: Path, job_id: str, kind: str, processors: int | None):
     """Storico run per il caso: prima c'era solo last_job_id (un job
     singolo), niente storico. RunsTable nel frontend si aspettava una
@@ -47,6 +81,7 @@ def record_run(case_dir: Path, job_id: str, kind: str, processors: int | None):
 
     meta = json.loads(meta_file.read_text())
     meta["last_job_id"] = job_id
+    meta["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     runs = meta.setdefault("runs", [])
     runs.append({
@@ -86,16 +121,11 @@ def _map_run_status(celery_state: str, kind: str, step: str | None) -> str:
 @router.post("/run")
 def run_case(payload: RunRequest):
     case_dir = case_dir_or_404(payload.case_id)
-
-    config_file = case_dir / "config.json"
-    if not config_file.exists():
-        raise HTTPException(status_code=400, detail="Configurazione mancante")
-
-    config = json.loads(config_file.read_text())
+    config = load_config_or_400(case_dir)
 
     if payload.processors:
-        config.setdefault("mesh", {})["processors"] = payload.processors
-        config_file.write_text(json.dumps(config, indent=2))
+        config.mesh.processors = payload.processors
+        (case_dir / "config.json").write_text(config.model_dump_json(indent=2))
 
     task = celery_app.send_task(
         "tasks.run_openfoam_case",
@@ -116,16 +146,11 @@ def run_mesh_only(payload: RunRequest):
     Usato dal wizard/workspace per far vedere la mesh prima che l'utente
     si impegni in una run che può durare ore."""
     case_dir = case_dir_or_404(payload.case_id)
-
-    config_file = case_dir / "config.json"
-    if not config_file.exists():
-        raise HTTPException(status_code=400, detail="Configurazione mancante")
-
-    config = json.loads(config_file.read_text())
+    config = load_config_or_400(case_dir)
 
     if payload.processors:
-        config.setdefault("mesh", {})["processors"] = payload.processors
-        config_file.write_text(json.dumps(config, indent=2))
+        config.mesh.processors = payload.processors
+        (case_dir / "config.json").write_text(config.model_dump_json(indent=2))
 
     task = celery_app.send_task(
         "tasks.generate_mesh_only",
@@ -188,9 +213,15 @@ def list_runs(case_id: str):
 
 @router.post("/{job_id}/cancel")
 def cancel_job(job_id: str):
+    # Non usare terminate=True: uccidere il processo del task Celery
+    # lascerebbe vivo il sottoprocesso OpenFOAM/mpirun (avviato in una
+    # nuova sessione dal worker), che continuerebbe a bruciare CPU senza
+    # che nessuno possa piu' fermarlo. Il worker legge questo flag ogni
+    # secondo e termina lui l'intero process group. revoke() senza
+    # terminate serve solo a impedire l'avvio di un job ancora in coda.
     r = redis_client()
     r.setex(f"cancel:{job_id}", 86400, "1")
-    celery_app.control.revoke(job_id, terminate=True, signal="SIGTERM")
+    celery_app.control.revoke(job_id)
 
     return {
         "job_id": job_id,

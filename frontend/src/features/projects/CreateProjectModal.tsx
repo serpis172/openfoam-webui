@@ -59,7 +59,6 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [template, setTemplate] = useState('internal_flow')
-  const [solver, setSolver] = useState('simpleFoam')
 
   const createMutation = useMutation({
     mutationFn: projectsApi.create,
@@ -89,7 +88,7 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
     createMutation.mutate({
       name,
       description,
-      solver: selectedTemplate?.solver || solver,
+      solver: selectedTemplate?.solver || 'simpleFoam',
       template,
     })
   }

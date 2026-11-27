@@ -43,9 +43,13 @@ export const projectsApi = {
     return { ...res, items: res.items.map(normalizeProject) }
   },
 
-  get: async (id: string): Promise<{ meta: Project; config: any }> => {
-    const res = await get<{ meta: RawCaseMeta; config: any }>(`/cases/${id}`)
-    return { meta: normalizeProject(res.meta), config: res.config }
+  get: async (id: string): Promise<{ meta: Project; config: any; configError?: string }> => {
+    const res = await get<{ meta: RawCaseMeta; config: any; config_error?: string | null }>(`/cases/${id}`)
+    return {
+      meta: normalizeProject(res.meta),
+      config: res.config,
+      configError: res.config_error ?? undefined,
+    }
   },
 
   create: async (data: CreateProjectRequest): Promise<Project> => {

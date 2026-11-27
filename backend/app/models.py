@@ -14,8 +14,12 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 # che bypassa questa validazione pydantic - il worker e' l'ultima linea di
 # difesa prima che "solver" diventi argv[0] di un subprocess reale. Se
 # aggiungi/rimuovi un solver qui, aggiorna anche worker/tasks.py.
+# interFoam e' deliberatamente assente: e' un solver multifase che
+# richiede 0/alpha.water e constant/phaseProperties, che questo generatore
+# non produce. Tenerlo nella whitelist significava accettare casi che non
+# potevano funzionare.
 ALLOWED_SOLVERS = {
-    "simpleFoam", "pimpleFoam", "interFoam", "pisoFoam", "icoFoam",
+    "simpleFoam", "pimpleFoam", "pisoFoam", "icoFoam",
     "rhoSimpleFoam", "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam",
 }
 ALLOWED_TURBULENCE_MODELS = {
@@ -79,19 +83,21 @@ class PhysicsConfig(BaseModel):
         return v
 
     @model_validator(mode="after")
-    def check_buoyant_fluid_compatibility(self):
-        # ponytail: i solver buoyant qui generano thermophysicalProperties
-        # con equationOfState perfectGas, valido per un gas (aria), non
-        # per un liquido (acqua/olio - servirebbe Boussinesq o un EOS
-        # diverso, con un coefficiente di dilatazione termica che questa
-        # UI non raccoglie ancora). Meglio bloccare con un errore chiaro
-        # che generare un dict fisicamente sbagliato che il solver
-        # accetta ma calcola densità assurde.
-        buoyant_solvers = {"buoyantSimpleFoam", "buoyantPimpleFoam"}
-        if self.solver in buoyant_solvers and self.fluid != "air":
+    def check_compressible_fluid_compatibility(self):
+        # Tutti i solver comprimibili qui generano
+        # thermophysicalProperties con equationOfState perfectGas (aria):
+        # un liquido richiederebbe Boussinesq o un'altra EOS, con
+        # coefficienti che questa UI non raccoglie. Meglio bloccare con un
+        # errore chiaro che generare un dict fisicamente sbagliato che il
+        # solver accetta ma calcola densita' assurde.
+        compressible_solvers = {
+            "rhoSimpleFoam", "rhoPimpleFoam",
+            "buoyantSimpleFoam", "buoyantPimpleFoam",
+        }
+        if self.solver in compressible_solvers and self.fluid != "air":
             raise ValueError(
-                f"Il solver {self.solver} (scambio termico) supporta solo aria come fluido "
-                f"in questa versione: {self.fluid} richiederebbe un modello Boussinesq non ancora implementato."
+                f"Il solver {self.solver} (comprimibile) supporta solo aria come fluido "
+                f"in questa versione: {self.fluid} richiederebbe un modello termodinamico non ancora implementato."
             )
         return self
 
@@ -141,6 +147,15 @@ class BoundaryCondition(BaseModel):
     # imposta (parete calda/fredda, es. le alette di un radiatore).
     T_type: str = "zeroGradient"
     T_value: float = Field(default=300.0, gt=0, description="Kelvin")
+    # Campi del modello k-epsilon. Come k_type/omega_type finiscono crudi
+    # nel dict: pattern di caratteri, non whitelist di valori, perche'
+    # OpenFOAM ha molte varianti valide (epsilonWallFunction, fixedValue,
+    # inletOutlet...).
+    epsilon_type: str = Field(default="fixedValue", pattern=r"^[a-zA-Z0-9_]+$")
+    epsilon_value: float = Field(default=1.0, gt=0)
+    # Campo del modello Spalart-Allmaras.
+    nuTilda_type: str = Field(default="fixedValue", pattern=r"^[a-zA-Z0-9_]+$")
+    nuTilda_value: float = Field(default=0.0, ge=0)
 
     @field_validator("patch_type")
     @classmethod
@@ -300,6 +315,7 @@ class CaseConfig(BaseModel):
         Qui il fallimento è immediato, in fase di validazione della config,
         e dice esattamente quali patch sono realmente disponibili."""
         available = self._available_patches()
+        configured = {bc.name for bc in self.boundaries}
 
         for bc in self.boundaries:
             if bc.name not in available:
@@ -307,6 +323,17 @@ class CaseConfig(BaseModel):
                     f"Boundary condition '{bc.name}' does not match any mesh patch. "
                     f"Available patches: {', '.join(available)}"
                 )
+
+        # Anche la direzione opposta: ogni patch della mesh deve avere una
+        # boundary condition. Se ne manca una, OpenFOAM non trova la voce
+        # nel boundaryField e il solver si ferma con "Cannot find
+        # patchField entry", dopo che la mesh e' stata generata.
+        missing = [patch for patch in available if patch not in configured]
+        if missing:
+            raise ValueError(
+                f"Missing boundary conditions for mesh patches: {', '.join(missing)}. "
+                f"Every patch of the mesh needs a boundary condition."
+            )
 
         return self
 

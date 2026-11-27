@@ -7,13 +7,11 @@ const BC_TYPE_OPTIONS: { id: BCType; name: string; needsVelocity?: boolean; need
   { id: 'velocityInlet', name: 'Velocity Inlet', needsVelocity: true },
   { id: 'pressureInlet', name: 'Pressure Inlet', needsPressure: true },
   { id: 'pressureOutlet', name: 'Pressure Outlet', needsPressure: true },
-  { id: 'flowRateInlet', name: 'Flow Rate Inlet', needsVelocity: true },
   { id: 'wall', name: 'Wall (no-slip)' },
   { id: 'movingWall', name: 'Moving Wall', needsVelocity: true },
   { id: 'noSlipWall', name: 'No-Slip Wall' },
   { id: 'slipWall', name: 'Slip Wall' },
   { id: 'symmetry', name: 'Symmetry' },
-  { id: 'cyclic', name: 'Cyclic' },
   { id: 'empty', name: 'Empty (2D)' },
   { id: 'wedge', name: 'Wedge (assialsimmetrico)' },
 ]

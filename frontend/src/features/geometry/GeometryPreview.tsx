@@ -1,23 +1,35 @@
 import React, { Suspense, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei'
-import { RotateCcw, Grid3x3 } from 'lucide-react'
+import { Grid3x3 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { STLModel } from '@/components/viewport/STLModel'
 import { useWizardStore } from '@/stores/wizardStore'
+import { filesApi } from '@/api/files'
 import type { GeometryStats, GeometryValidation } from '@/types/geometry'
 
 export function GeometryPreview({
   onStats,
   onValidation,
+  projectId,
 }: {
   onStats?: (stats: GeometryStats) => void
   onValidation?: (validation: GeometryValidation) => void
+  projectId?: string
 }) {
   const [wireframe, setWireframe] = useState(false)
   const geometryFile = useWizardStore(s => s.geometryFile)
+  const stlFileName = useWizardStore(s => s.stlFileName)
+
+  // Dopo un reload non c'e' piu' un File in memoria: si mostra la copia
+  // gia' caricata sul server, cosi' anteprima e controlli restano
+  // disponibili senza ri-caricare l'STL.
+  const source: File | string | null = geometryFile
+    ?? (projectId && stlFileName
+      ? filesApi.downloadUrl(projectId, `constant/triSurface/${stlFileName}`)
+      : null)
 
   return (
     <Card>
@@ -36,7 +48,7 @@ export function GeometryPreview({
       </CardHeader>
       <CardContent>
         <div className="h-96 rounded-lg overflow-hidden bg-slate-900">
-          {geometryFile ? (
+          {source ? (
             <Canvas camera={{ position: [3, 3, 3], fov: 50 }}>
               <color attach="background" args={['#0f172a']} />
               <ambientLight intensity={0.6} />
@@ -45,7 +57,7 @@ export function GeometryPreview({
 
               <Suspense fallback={null}>
                 <STLModel
-                  source={geometryFile}
+                  source={source}
                   wireframe={wireframe}
                   onStats={onStats}
                   onValidation={onValidation}

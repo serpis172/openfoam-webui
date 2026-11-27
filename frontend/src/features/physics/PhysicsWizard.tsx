@@ -1,7 +1,6 @@
 import React from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { useWizardStore } from '@/stores/wizardStore'
-import type { AnalysisType, Compressibility, ThermalMode, TurbulenceModel } from '@/types/physics'
 
 export function PhysicsWizard() {
   const { physicsConfig, setPhysicsConfig } = useWizardStore()

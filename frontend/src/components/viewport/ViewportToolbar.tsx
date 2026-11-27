@@ -3,7 +3,6 @@ import {
   Box, 
   Grid, 
   Wind, 
-  Layers, 
   Maximize, 
   RotateCcw,
   Camera,
@@ -16,11 +15,9 @@ import { useViewportStore } from '@/stores/viewportStore'
 export function ViewportToolbar() {
   const {
     mode,
-    shading,
     showGrid,
     showAxes,
     setMode,
-    setShading,
     toggleGrid,
     toggleAxes,
   } = useViewportStore()
@@ -71,7 +68,7 @@ export function ViewportToolbar() {
           onClick={toggleAxes}
           title="Toggle Assi"
         >
-          <Layers className="w-4 h-4" />
+          {showAxes ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
         </Button>
         <Button variant="ghost" size="icon" title="Reset Camera">
           <RotateCcw className="w-4 h-4" />

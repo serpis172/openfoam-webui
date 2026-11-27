@@ -12,7 +12,13 @@ import redis
 from celery import Celery
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
-CASE_ROOT = Path(os.getenv("CASE_ROOT", "/data/cases"))
+# Stessa derivazione del backend (app/config.py) e del viewer: un solo
+# DATA_ROOT, i casi stanno sempre in <DATA_ROOT>/cases. Prima il worker
+# leggeva CASE_ROOT separatamente: due variabili da tenere allineate, e
+# una sola sbagliata faceva lavorare il worker su una cartella diversa da
+# quella che l'API mostrava.
+DATA_ROOT = Path(os.getenv("DATA_ROOT", "/data"))
+CASE_ROOT = DATA_ROOT / "cases"
 OPENFOAM_BASHRC = os.getenv("OPENFOAM_BASHRC", "/opt/openfoam2406/etc/bashrc")
 JOB_TIMEOUT_SECONDS = int(os.getenv("JOB_TIMEOUT_SECONDS", "86400"))
 
@@ -20,8 +26,11 @@ JOB_TIMEOUT_SECONDS = int(os.getenv("JOB_TIMEOUT_SECONDS", "86400"))
 # testo (PUT /files/{case_id}/text/config.json), che bypassa la validazione
 # pydantic di models.py. Questo e' l'unico punto dove "solver" diventa
 # argv[0] di un subprocess reale: e' qui che va bloccato, non solo a monte.
+# Stessa whitelist di backend/app/models.py (interFoam escluso: solver
+# multifase non supportato dal generatore). Se aggiungi un solver qui,
+# aggiornalo anche nel backend e nel frontend.
 ALLOWED_SOLVERS = {
-    "simpleFoam", "pimpleFoam", "interFoam", "pisoFoam", "icoFoam",
+    "simpleFoam", "pimpleFoam", "pisoFoam", "icoFoam",
     "rhoSimpleFoam", "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam",
 }
 MAX_PROCESSORS = 64
@@ -359,8 +368,11 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
 
         vtk_files = sorted(case_dir.glob("VTK/**/*.vt*"))
         if vtk_files:
+            # .glb (glTF binary) e' un file unico e autoconsistente;
+            # l'export .gltf di VTK puo' riferirsi a un buffer esterno
+            # che il browser non saprebbe dove scaricare.
             preview_stats = export_mesh_preview(
-                vtk_files[-1], post_dir / "mesh_preview.gltf"
+                vtk_files[-1], post_dir / "mesh_preview.glb"
             )
             mesh_report["preview"] = preview_stats
             (post_dir / "mesh_report.json").write_text(json.dumps(mesh_report, indent=2))

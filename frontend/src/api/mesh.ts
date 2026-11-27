@@ -75,9 +75,9 @@ export const meshApi = {
     return normalizeMeshReport(res.mesh_report)
   },
 
-  /** URL del preview .gltf generato dal worker (worker/mesh_export.py).
-   * Il timestamp evita che il browser serva una cache stale dopo una
-   * rigenerazione mesh. */
+  /** URL del preview .glb generato dal worker (worker/mesh_export.py).
+   * .glb e' un file unico autoconsistente. Il timestamp evita che il
+   * browser serva una cache stale dopo una rigenerazione mesh. */
   previewUrl: (caseId: string, generatedAt?: string) =>
-    `/api/files/${caseId}/download/postProcessing/mesh_preview.gltf${generatedAt ? `?t=${encodeURIComponent(generatedAt)}` : ''}`,
+    `/api/files/${caseId}/download/postProcessing/mesh_preview.glb${generatedAt ? `?t=${encodeURIComponent(generatedAt)}` : ''}`,
 }

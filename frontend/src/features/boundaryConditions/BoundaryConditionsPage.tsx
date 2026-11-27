@@ -32,6 +32,15 @@ export function BoundaryConditionsPage() {
     )
   }
 
+  // Un preset sostituisce solo le BC dei patch standard (blockMesh);
+  // quelle aggiunte per la geometria STL restano, altrimenti applicare un
+  // preset dopo aver caricato il CAD renderebbe la config invalida.
+  const applyPreset = (preset: BoundaryCondition[]) => {
+    const standard = new Set(['inlet', 'outlet', 'walls'])
+    const geometryBcs = boundaryConditions.filter(bc => !standard.has(bc.patchName))
+    setBoundaryConditions([...preset, ...geometryBcs])
+  }
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
@@ -59,7 +68,7 @@ export function BoundaryConditionsPage() {
 
         <div className="space-y-6">
           <BCSelector onSelect={openCreate} />
-          <BCPresets onApply={setBoundaryConditions} />
+          <BCPresets onApply={applyPreset} />
         </div>
       </div>
 

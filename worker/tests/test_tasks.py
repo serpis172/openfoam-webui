@@ -7,7 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-os.environ.setdefault("CASE_ROOT", tempfile.mkdtemp())
+os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

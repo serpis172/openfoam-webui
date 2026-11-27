@@ -145,13 +145,24 @@ def get_case(case_id: str):
 
     config_file = case_dir / "config.json"
     config = {}
+    config_error = None
 
     if config_file.exists():
-        config = json.loads(config_file.read_text())
+        # config.json e' modificabile a mano dall'editor integrato: un JSON
+        # rotto non deve rendere il progetto inapribile (prima -> 500 e la
+        # UI non riusciva nemmeno a mostrare la pagina per ripararlo).
+        # Meglio restituire la config vuota con il motivo, cosi' l'utente
+        # arriva all'editor e il run viene comunque bloccato da
+        # load_config_or_400 con un messaggio preciso.
+        try:
+            config = json.loads(config_file.read_text())
+        except (OSError, json.JSONDecodeError) as exc:
+            config_error = f"config.json non leggibile: {exc}"
 
     return {
         "meta": meta,
         "config": config,
+        "config_error": config_error,
     }
 
 
@@ -179,6 +190,11 @@ def clone_case(case_id: str, new_name: str = Query(..., min_length=1, max_length
     meta["name"] = new_name
     meta["created_at"] = datetime.now(timezone.utc).isoformat()
     meta["last_job_id"] = None
+    # Un clone e' un caso nuovo: non deve ereditare lo storico run del
+    # sorgente (la UI mostrerebbe job di un altro caso) ne' un eventuale
+    # lock di meshing rimasto nel sorgente.
+    meta.pop("runs", None)
+    (target / ".mesh_lock").unlink(missing_ok=True)
 
     write_meta(target, meta)
 
@@ -193,9 +209,13 @@ def update_config(case_id: str, config: CaseConfig):
     for d in ["0", "constant", "system", "constant/triSurface", "postProcessing"]:
         (case_dir / d).mkdir(parents=True, exist_ok=True)
 
+    # generate_case_files riscrive case.json con il solver della config
+    # fisica: un solo scrittore del metadato, niente doppia scrittura.
+    meta["updated_at"] = datetime.now(timezone.utc).isoformat()
     generate_case_files(case_dir, config, meta)
 
     return {
         "status": "config_generated",
         "case_id": case_id,
+                "solver": config.physics.solver,
     }

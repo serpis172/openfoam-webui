@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { projectsApi } from '@/api/projects'
@@ -37,7 +37,6 @@ export function ProjectWorkspace() {
   }
 
   const project = data?.meta
-  const config = data?.config
 
   return (
     <div className="h-full flex flex-col">

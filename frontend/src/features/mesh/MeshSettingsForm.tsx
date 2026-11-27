@@ -258,6 +258,26 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             </div>
 
             <div>
+              <label className="block text-sm font-medium mb-2">Punto nel fluido (locationInMesh)</label>
+              <input
+                type="text"
+                value={settings.locationInMesh.join(' ')}
+                onChange={(e) => {
+                  const values = e.target.value.split(/\s+/).map(Number)
+                  if (values.length === 3 && values.every(n => !Number.isNaN(n))) {
+                    onChange({ locationInMesh: values as [number, number, number] })
+                  }
+                }}
+                className="w-full px-3 py-2 rounded-lg border bg-background font-mono text-sm"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Deve stare <strong>dentro il dominio</strong> e <strong>fuori dalla geometria</strong>: dice a
+                snappyHexMesh quale regione è fluido. Il default è un angolo del dominio; l'origine
+                cade quasi sempre dentro il solido e produce una mesh a 0 celle.
+              </p>
+            </div>
+
+            <div>
               <label className="block text-sm font-medium mb-2">Boundary Layers: {settings.boundaryLayers}</label>
               <input
                 type="range" min="0" max="20" step="1"

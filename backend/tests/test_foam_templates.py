@@ -66,7 +66,7 @@ def test_boundary_condition_U_no_slip():
 
 
 def test_boundary_condition_U_slip():
-    bc = BoundaryCondition(name="walls", U_type="slip", patch_type="symmetry")
+    bc = BoundaryCondition(name="walls", U_type="slip", patch_type="patch")
     assert _boundary_condition_U(bc) == {"type": "slip"}
 
 
@@ -215,6 +215,7 @@ def test_write_alphat_wall_vs_non_wall():
     config = CaseConfig(
         boundaries=[
             BoundaryCondition(name="inlet", patch_type="patch"),
+            BoundaryCondition(name="outlet", U_type="zeroGradient", p_type="fixedValue"),
             BoundaryCondition(name="walls", patch_type="wall"),
         ]
     )
@@ -256,7 +257,9 @@ def test_boundary_condition_turbulence_non_wall_uses_bc_type():
     }
 
 
-def test_write_turbulence_fields_only_for_supported_models():
+def test_write_turbulence_fields_spalart_allmaras_writes_nu_tilda():
+    """Spalart-Allmaras risolve nuTilda, non k/omega: prima non veniva
+    scritto nessun campo e il solver si fermava subito."""
     from app.models import PhysicsConfig
     from app.foam_templates.fields import write_turbulence_fields
 
@@ -264,7 +267,25 @@ def test_write_turbulence_fields_only_for_supported_models():
     case_dir = Path(tempfile.mkdtemp())
     write_turbulence_fields(case_dir, config)
 
+    assert (case_dir / "0" / "nuTilda").exists()
+    assert (case_dir / "0" / "nut").exists()
     assert not (case_dir / "0" / "k").exists()
+    assert not (case_dir / "0" / "omega").exists()
+
+
+def test_write_turbulence_fields_k_epsilon_writes_epsilon_not_omega():
+    """kEpsilon risolve epsilon: prima venivano scritti k e omega, e il
+    solver cercava invano 0/epsilon."""
+    from app.models import PhysicsConfig
+    from app.foam_templates.fields import write_turbulence_fields
+
+    config = CaseConfig(physics=PhysicsConfig(turbulence="kEpsilon"))
+    case_dir = Path(tempfile.mkdtemp())
+    write_turbulence_fields(case_dir, config)
+
+    assert (case_dir / "0" / "k").exists()
+    assert (case_dir / "0" / "epsilon").exists()
+    assert (case_dir / "0" / "nut").exists()
     assert not (case_dir / "0" / "omega").exists()
 
 
@@ -283,3 +304,58 @@ def test_write_turbulence_fields_k_omega_sst():
     omega = FoamFieldFile(case_dir / "0" / "omega")
     assert omega.dimensions == DimensionSet(time=-1)
     assert np.allclose(omega.internal_field, 1.0)
+
+    # nut e' letto da tutti i modelli RAS: senza, il solver si ferma
+    # con "cannot find file 0/nut".
+    nut = FoamFieldFile(case_dir / "0" / "nut")
+    assert nut.dimensions == DimensionSet(length=2, time=-1)
+    nut_boundary = nut.boundary_field.as_dict()
+    assert nut_boundary["walls"]["type"] == "nutkWallFunction"
+    assert nut_boundary["inlet"]["type"] == "calculated"
+
+
+def test_topology_patch_type_applies_to_every_field():
+    """Su una patch symmetry il tipo deve essere symmetry in U, p e k:
+    un fixedValue/zeroGradient su symmetry e' fisicamente sbagliato."""
+    from app.foam_templates.fields import (
+        _boundary_condition_U,
+        _boundary_condition_p,
+        _boundary_condition_T,
+        _boundary_condition_turbulence,
+    )
+
+    bc = BoundaryCondition(name="sym", patch_type="symmetry", U_type="fixedValue", p_type="fixedValue")
+    assert _boundary_condition_U(bc) == {"type": "symmetry"}
+    assert _boundary_condition_p(bc) == {"type": "symmetry"}
+    assert _boundary_condition_T(bc) == {"type": "symmetry"}
+    assert _boundary_condition_turbulence(bc, "k") == {"type": "symmetry"}
+
+
+def test_compressible_solver_uses_dynamic_pressure_dimensions():
+    from app.models import PhysicsConfig
+    from app.foam_templates.fields import write_p
+
+    config = CaseConfig(physics=PhysicsConfig(solver="rhoSimpleFoam", pressure=101325.0))
+    case_dir = Path(tempfile.mkdtemp())
+    write_p(case_dir, config)
+
+    p = FoamFieldFile(case_dir / "0" / "p")
+    assert p.dimensions == DimensionSet(mass=1, length=-1, time=-2)
+
+
+def test_compressible_solver_gets_T_and_alphat(tmp_path):
+    """rhoSimpleFoam/rhoPimpleFoam risolvono l'energia: senza 0/T e
+    0/alphat non partono, anche se non sono solver buoyant."""
+    from app.models import CaseConfig as Config, PhysicsConfig
+    from app.templates_generator import generate_case_files
+
+    config = Config(physics=PhysicsConfig(solver="rhoSimpleFoam"))
+    generate_case_files(tmp_path, config, {"solver": "simpleFoam"})
+
+    assert (tmp_path / "0" / "T").exists()
+    assert (tmp_path / "0" / "alphat").exists()
+    assert (tmp_path / "constant" / "thermophysicalProperties").exists()
+    # g serve solo ai buoyant
+    assert not (tmp_path / "constant" / "g").exists()
+    # il controlDict segue la config, non il metadato passato
+    assert "application     rhoSimpleFoam;" in (tmp_path / "system" / "controlDict").read_text()

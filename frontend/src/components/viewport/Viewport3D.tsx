@@ -9,7 +9,7 @@ interface Viewport3DProps {
 }
 
 export function Viewport3D({ mode }: Viewport3DProps) {
-  const { showGrid, showAxes } = useViewportStore()
+  const { showGrid } = useViewportStore()
 
   return (
     <div className="flex-1 relative bg-slate-900">

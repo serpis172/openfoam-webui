@@ -32,7 +32,11 @@ export function GeometryPage() {
         </div>
 
         <div className="space-y-6">
-          <GeometryPreview onStats={setStats} onValidation={setValidation} />
+          <GeometryPreview
+            projectId={currentProject?.id}
+            onStats={setStats}
+            onValidation={setValidation}
+          />
           <GeometryValidation validation={validation} />
         </div>
       </div>

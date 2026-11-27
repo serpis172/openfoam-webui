@@ -2,7 +2,6 @@ import React from 'react'
 import { PhysicsWizard } from './PhysicsWizard'
 import { MaterialSelector } from './MaterialSelector'
 import { SolverRecommendation } from './SolverRecommendation'
-import { useWizardStore } from '@/stores/wizardStore'
 
 export function PhysicsPage() {
   return (

@@ -189,12 +189,18 @@ def test_generated_files_have_foam_file_header(tmp_path):
     coprire anche i rami g/T/alphat/snappyHexMeshDict) e verifica che
     ogni dict OpenFOAM inizi con "FoamFile", mentre case.json/config.json
     (metadati interni, non letti da OpenFOAM) restano senza header."""
-    from app.models import CaseConfig, MeshSettings, PhysicsConfig
+    from app.models import BoundaryCondition, CaseConfig, MeshSettings, PhysicsConfig
     from app.templates_generator import generate_case_files
 
     config = CaseConfig(
         physics=PhysicsConfig(solver="buoyantSimpleFoam"),
         mesh=MeshSettings(mesh_type="snappyHexMesh", stl_file="geometry.stl"),
+        boundaries=[
+            BoundaryCondition(name="inlet"),
+            BoundaryCondition(name="outlet", U_type="zeroGradient", p_type="fixedValue"),
+            BoundaryCondition(name="walls", patch_type="wall", U_type="noSlip"),
+            BoundaryCondition(name="geometry", patch_type="wall", U_type="noSlip"),
+        ],
     )
     meta = {"solver": "buoyantSimpleFoam"}
 

@@ -1,29 +1,106 @@
 # OpenFOAM Web UI
 
-Interfaccia web per usare OpenFOAM senza terminale · A web interface for
-running OpenFOAM without touching a terminal.
+[![CI](https://github.com/serpis172/openfoam-webui/actions/workflows/ci.yml/badge.svg)](https://github.com/serpis172/openfoam-webui/actions/workflows/ci.yml)
 
-**📖 Full documentation / Documentazione completa:**
-[🇬🇧 English](docs/en/README.md) · [🇮🇹 Italiano](docs/it/README.md)
+Interfaccia web per creare, mescare ed eseguire casi
+[OpenFOAM](https://www.openfoam.com/) dal browser, senza terminale.
+A web interface to create, mesh and run OpenFOAM cases from the browser.
 
-**🏗️ Architecture / Architettura:**
-[🇬🇧 English](docs/en/ARCHITECTURE.md) · [🇮🇹 Italiano](docs/it/ARCHITECTURE.md)
+**Documentazione completa / Full documentation:**
+[🇮🇹 Italiano](docs/it/README.md) · [🇬🇧 English](docs/en/README.md)
 
-## Quick start
+**Architettura / Architecture:**
+[🇮🇹](docs/it/ARCHITECTURE.md) · [🇬🇧](docs/en/ARCHITECTURE.md)
+
+**Audit e stato del progetto / Audit and project status:**
+[`AUDIT.md`](AUDIT.md)
+
+## Cosa fa / What it does
+
+- Casi di simulazione con metadati, storico run, clone e cancellazione.
+- Upload geometria (STL/OBJ/VTK), preview 3D e controllo di
+  watertightness nel browser.
+- Wizard di fisica e boundary condition con validazione lato server
+  (nomi patch, tipi, campo di turbolenza, dominio).
+- Meshing `blockMesh` / `snappyHexMesh` con raffinamento per distanza e
+  per regione, validazione della qualità e preview WebGL della mesh.
+- Solver incomprimibili, comprimibili e con scambio termico
+  (`simpleFoam`, `pimpleFoam`, `rhoSimpleFoam`, `rhoPimpleFoam`,
+  `buoyantSimpleFoam`, `buoyantPimpleFoam`, …), seriali o MPI.
+- Turbolenza k-ω SST, k-ε, Spalart-Allmaras (campi `nut` inclusi).
+- Log, residui, annullamento dei job, report di mesh e di simulazione.
+- Viewer 3D dei risultati (trame + PyVista), download ZIP del caso.
+
+## Avvio rapido / Quick start
+
+Requisiti: Docker + Compose plugin, Node.js 20 LTS, alcuni GB di disco
+(l'immagine worker include OpenFOAM).
 
 ```bash
 cp .env.example .env
-nano .env   # set REDIS_PASSWORD, API_KEY
+# REDIS_PASSWORD viene generata da setup.sh se è ancora il valore di esempio.
+# Se vuoi proteggere l'API, imposta API_KEY (openssl rand -hex 32).
 
 bash scripts/setup.sh
 ```
 
-Then open <http://localhost:8000>. See the full docs above for
-configuration, usage, testing, security notes, and troubleshooting.
+`setup.sh` installa il frontend con `npm ci`, lo compila **iniettando la
+chiave API**, costruisce le immagini e avvia i servizi.
 
-## Other technical documents (internal engineering logs, single-language each)
+- App: <http://localhost:8000>
+- Viewer 3D: <http://localhost:8081> (porta `VIZ_PORT`)
+- OpenAPI: <http://localhost:8000/docs>
 
-- [`ROADMAP.md`](ROADMAP.md) — design decisions, security audits, foamlib
-  migration roadmap. Italian only.
-- [`MESHING_FIXES.md`](MESHING_FIXES.md) — meshing bugs fixed, root
-  causes. English only.
+## Sviluppo / Development
+
+```bash
+make test      # backend + worker + test frontend
+make lint      # ESLint
+make check     # lint + test + build frontend
+make dev       # Vite su :5173 con proxy /api -> :8000
+```
+
+Il backend richiede `pip install -r backend/requirements-dev.txt`; il
+worker `pip install -r worker/requirements-dev.txt`. I test di
+integrazione con OpenFOAM reale sono in `backend/tests/integration/` e
+richiedono `OPENFOAM_BASHRC`.
+
+## Architettura in breve / Architecture at a glance
+
+| Servizio | Ruolo | Porta |
+|---|---|---|
+| `api` | FastAPI; serve anche il frontend compilato | 8000 |
+| `worker` | Celery; esegue OpenFOAM in subprocess | – |
+| `viz` | trame + PyVista, viewer 3D read-only | 8081 |
+| `redis` | broker/backend Celery e flag di cancellazione | – |
+
+Il volume `cases` è condiviso: API e worker leggono/scrivono, il viewer
+legge soltanto. Dettagli e flusso completo in
+[`docs/en/ARCHITECTURE.md`](docs/en/ARCHITECTURE.md).
+
+## Sicurezza / Security
+
+L'app è pensata per uso **locale o self-hosted a singolo utente**.
+`API_KEY` è un lucchetto, non autenticazione multiutente, ed è leggibile
+nel bundle del frontend (viene iniettata a build-time). Non esporre il
+servizio su Internet senza un reverse proxy con autenticazione.
+Vedi [Sicurezza](docs/it/README.md#sicurezza) /
+[Security](docs/en/README.md#security).
+
+## Struttura / Layout
+
+```
+backend/    FastAPI, modelli Pydantic, generazione dict OpenFOAM, test
+worker/     task Celery, esecuzione OpenFOAM, validazione mesh, test
+viz/        viewer trame/PyVista
+frontend/   React + TypeScript, Vite, test Vitest
+scripts/    setup.sh, backup.sh, cleanup.sh
+docs/       documentazione it/ e en/
+AUDIT.md    audit tecnico e stato delle correzioni
+```
+
+## Licenza / License
+
+Nessun file di licenza è ancora presente: il progetto non concede
+esplicitamente diritti di ridistribuzione finché non ne viene aggiunto
+uno. / No license file is present yet.

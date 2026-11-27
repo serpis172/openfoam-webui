@@ -33,6 +33,9 @@ def export_mesh_preview(
     surface = mesh.extract_surface(algorithm="dataset_surface")
     surface = surface.triangulate()
 
+    if surface.n_cells == 0:
+        raise RuntimeError("la superficie estratta non contiene triangoli")
+
     decimated = False
     n_triangles = surface.n_cells
 
@@ -47,9 +50,11 @@ def export_mesh_preview(
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     plotter = pv.Plotter(off_screen=True)
-    plotter.add_mesh(surface, color="white")
-    plotter.export_gltf(str(output_path))
-    plotter.close()
+    try:
+        plotter.add_mesh(surface, color="white")
+        plotter.export_gltf(str(output_path), binary=True)
+    finally:
+        plotter.close()
 
     return {
         "original_cells": original_cells,

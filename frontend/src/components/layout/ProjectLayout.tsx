@@ -1,10 +1,12 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Loader } from 'lucide-react'
 import { projectsApi } from '@/api/projects'
 import { useProjectStore } from '@/stores/projectStore'
+import { useWizardStore } from '@/stores/wizardStore'
 import { ProgressSteps } from '@/components/ui/ProgressSteps'
+import { useToast } from '@/hooks/useToast'
 
 // ponytail: prima esisteva un ProgressSteps solo dentro ProjectWorkspace
 // (bypassato, mai su dati reali). Il flusso live (queste stesse pagine)
@@ -38,6 +40,10 @@ export function ProjectLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const setCurrentProject = useProjectStore(s => s.setCurrentProject)
+  const hydrateFromConfig = useWizardStore(s => s.hydrateFromConfig)
+  const hydratedProject = useRef<string | null>(null)
+  const warnedConfigError = useRef<string | null>(null)
+  const { toast } = useToast()
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['project', projectId],
@@ -51,6 +57,28 @@ export function ProjectLayout() {
     // stato del progetto precedente che sopravvive alla navigazione
     return () => setCurrentProject(null)
   }, [data, setCurrentProject])
+
+  // La configurazione salvata sul server e' la fonte di verita': senza
+  // questo, aprire un progetto esistente (o ricaricare la pagina)
+  // lasciava il wizard sui default e il primo salvataggio sovrascriveva
+  // dominio, geometria e boundary condition con valori vuoti.
+  // L'idratazione avviene una sola volta per progetto: i refetch (es.
+  // dopo un upload) non devono cancellare le modifiche non salvate.
+  useEffect(() => {
+    if (!projectId || !data?.config || hydratedProject.current === projectId) return
+    hydrateFromConfig(data.config)
+    hydratedProject.current = projectId
+  }, [projectId, data?.config, hydrateFromConfig])
+
+  useEffect(() => {
+    if (!projectId || !data?.configError || warnedConfigError.current === projectId) return
+    warnedConfigError.current = projectId
+    toast({
+      title: 'config.json non valido',
+      description: `${data.configError}. Apri File per ripararlo: il run resta bloccato finché non torna JSON valido.`,
+      variant: 'destructive',
+    })
+  }, [projectId, data?.configError, toast])
 
   if (!projectId) {
     return <Navigate to="/projects" replace />

@@ -23,7 +23,7 @@ export function Topbar() {
       {/* Logo */}
       <Link to="/" className="flex items-center gap-2">
         <Box className="w-6 h-6 text-primary" />
-        <span className="font-semibold text-lg">OpenFOAM Studio</span>
+        <span className="font-semibold text-lg">OpenFOAM Web UI</span>
       </Link>
 
       {/* Breadcrumb progetto corrente */}

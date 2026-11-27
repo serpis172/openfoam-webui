@@ -5,9 +5,11 @@ contenuto atteso" o "foamlib riesce a rileggerlo". Nessuno provava che
 blockMesh/snappyHexMesh/checkMesh/il solver accettassero davvero i file
 prodotti da templates_generator.py: e' li' che nascevano i "meshing fail".
 
-Questi test girano solo se OPENFOAM_BASHRC punta a uno script esistente
-(job CI `openfoam-integration`, oppure dentro il container worker); altrove
-vengono saltati, cosi' `pytest tests` resta eseguibile senza OpenFOAM.
+Questi test girano solo se OpenFOAM e' raggiungibile: OPENFOAM_BASHRC
+punta a uno script esistente (uso locale, container worker) oppure i
+comandi sono gia' nel PATH (job CI `openfoam-integration`, dove
+`gerlero/setup-openfoam` esporta FOAM_* e PATH). Altrove vengono saltati,
+cosi' `pytest tests` resta eseguibile senza OpenFOAM.
 
 Se un test qui fallisce, il messaggio contiene la coda del log del comando
 OpenFOAM: e' quasi sempre una segnalazione reale di un dict generato male.
@@ -15,6 +17,7 @@ OpenFOAM: e' quasi sempre una segnalazione reale di un dict generato male.
 
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -30,16 +33,28 @@ from app.models import BoundaryCondition, CaseConfig, MeshSettings, PhysicsConfi
 from app.templates_generator import generate_case_files
 
 BASHRC = os.environ.get("OPENFOAM_BASHRC", "")
+HAS_BASHRC = bool(BASHRC) and Path(BASHRC).is_file()
 
 pytestmark = pytest.mark.skipif(
-    not (BASHRC and Path(BASHRC).is_file()),
-    reason="OpenFOAM non disponibile (OPENFOAM_BASHRC non impostato o inesistente)",
+    not (HAS_BASHRC or shutil.which("blockMesh")),
+    reason="OpenFOAM non disponibile (OPENFOAM_BASHRC assente e blockMesh non nel PATH)",
 )
 
 
 def run_foam(case_dir: Path, *cmd: str, timeout: int = 900) -> str:
+    """Esegue un comando OpenFOAM nel caso.
+
+    Con OPENFOAM_BASHRC l'ambiente viene caricato in una subshell, come fa
+    il worker; senza, si usa l'ambiente corrente (CI, dove OpenFOAM e' gia'
+    attivo).
+    """
+    if HAS_BASHRC:
+        argv = ["bash", "-c", 'source "$1" >/dev/null 2>&1; shift; exec "$@"', "foam", BASHRC, *cmd]
+    else:
+        argv = list(cmd)
+
     proc = subprocess.run(
-        ["bash", "-c", 'source "$1" >/dev/null 2>&1; shift; exec "$@"', "foam", BASHRC, *cmd],
+        argv,
         cwd=case_dir,
         capture_output=True,
         text=True,

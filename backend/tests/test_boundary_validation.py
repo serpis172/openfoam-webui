@@ -71,12 +71,25 @@ class TestBoundaryPatchValidation:
             ),
             boundaries=[
                 BoundaryCondition(name="inlet"),
-                BoundaryCondition(name="aircraft_fuselage"),  # From STL
+                BoundaryCondition(name="outlet", U_type="zeroGradient", p_type="fixedValue"),
+                BoundaryCondition(name="walls", patch_type="wall", U_type="noSlip"),
+                BoundaryCondition(name="aircraft_fuselage", patch_type="wall"),  # From STL
             ]
         )
         # Should not raise
-        assert len(config.boundaries) == 2
+        assert len(config.boundaries) == 4
     
+    def test_rejects_missing_boundary_for_a_mesh_patch(self):
+        """Ogni patch della mesh deve avere una BC: se manca, OpenFOAM non
+        trova la voce nel boundaryField e il solver si ferma."""
+        with pytest.raises(ValidationError, match="Missing boundary conditions"):
+            CaseConfig(
+                boundaries=[
+                    BoundaryCondition(name="inlet"),
+                    BoundaryCondition(name="outlet"),
+                ]
+            )
+
     def test_multiple_undefined_patches(self):
         """Multiple undefined patches should be rejected."""
         with pytest.raises(ValidationError, match="does not match any mesh patch"):
@@ -151,11 +164,13 @@ class TestBoundaryPatchEdgeCases:
             ),
             boundaries=[
                 BoundaryCondition(name="inlet"),
-                BoundaryCondition(name="geometry.v2.final"),  # Full name minus .stl
+                BoundaryCondition(name="outlet", U_type="zeroGradient", p_type="fixedValue"),
+                BoundaryCondition(name="walls", patch_type="wall", U_type="noSlip"),
+                BoundaryCondition(name="geometry.v2.final", patch_type="wall"),  # Full name minus .stl
             ]
         )
         # Should work - STL name extracted correctly
-        assert len(config.boundaries) == 2
+        assert len(config.boundaries) == 4
     
     def test_patch_name_case_sensitive(self):
         """Patch names should be case-sensitive."""

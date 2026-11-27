@@ -22,13 +22,18 @@ export function ResultsViewer({ projectId }: ResultsViewerProps) {
     )
   }
 
-  // "case_id" deve combinare esattamente col nome dello stato reattivo
-  // in viz/trame_app.py (server.state.case_id): trame_client fa il
-  // merge automatico dei query param nello stato iniziale alla prima
-  // connessione. Con "case" (il nome usato qui prima) il viewer non
-  // selezionava mai il caso giusto: partiva sempre sull'ultimo caso
-  // modificato, chiunque lo guardasse.
-  const viewerUrl = `http://${window.location.hostname}:8081/?case_id=${encodeURIComponent(projectId)}`
+  // "case_id" deve combaciare esattamente col nome dello stato reattivo
+  // in viz/trame_app.py (server.state.case_id): trame_client fa il merge
+  // automatico dei query param nello stato iniziale.
+  //
+  // VITE_VIZ_URL permette di servire il viewer da un host/porta diversi
+  // (reverse proxy, deploy remoto). Il fallback usa lo stesso protocollo
+  // della pagina: un iframe http dentro una pagina https verrebbe
+  // bloccato dai browser come mixed content.
+  const configuredVizUrl = (import.meta.env.VITE_VIZ_URL as string | undefined)
+    ?.trim()
+    .replace(/\/$/, '') || undefined
+  const viewerUrl = `${configuredVizUrl ?? `${window.location.protocol}//${window.location.hostname}:8081`}/?case_id=${encodeURIComponent(projectId)}`
 
   return (
     <Card>

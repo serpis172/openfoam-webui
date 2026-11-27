@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { MeshSettingsForm } from './MeshSettingsForm'
 import { MeshPreview } from './MeshPreview'
 import { MeshQuality } from './MeshQuality'
 import { Button } from '@/components/ui/Button'
-import { Grid, Play, Loader } from 'lucide-react'
+import { Play, Loader } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -16,7 +17,7 @@ import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
 export function MeshPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFile } = useWizardStore()
+  const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFile, stlFileName } = useWizardStore()
   const { currentProject } = useProjectStore()
   const [meshJobId, setMeshJobId] = useState<string | null>(null)
 
@@ -61,7 +62,7 @@ export function MeshPage() {
         physics: physicsConfig,
         mesh: meshSettings,
         boundaries: boundaryConditions,
-        stlFileName: geometryFile?.name,
+        stlFileName,
       })
       await projectsApi.updateConfig(currentProject.id, config)
 
@@ -78,6 +79,7 @@ export function MeshPage() {
   })
 
   const isGenerating = meshJobState === 'PENDING' || meshJobState === 'STARTED' || generateMeshMutation.isPending
+  const needsGeometry = meshSettings.meshType === 'snappyHexMesh' && !stlFileName
 
   return (
     <div className="p-6 space-y-6">
@@ -91,7 +93,8 @@ export function MeshPage() {
 
         <Button
           onClick={() => generateMeshMutation.mutate()}
-          disabled={isGenerating || !currentProject}
+          disabled={isGenerating || !currentProject || needsGeometry}
+          title={needsGeometry ? 'Carica e seleziona una geometria STL prima di usare snappyHexMesh' : undefined}
           className="gap-2"
         >
           {isGenerating ? (
@@ -102,6 +105,25 @@ export function MeshPage() {
           {isGenerating ? 'Generazione in corso...' : 'Genera Mesh'}
         </Button>
       </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Geometria per il meshing:</span>
+        {stlFileName ? (
+          <span className="font-mono">{stlFileName}</span>
+        ) : (
+          <span className="text-amber-600">nessuna selezionata</span>
+        )}
+        <Link to={`/projects/${currentProject?.id}/geometry`} className="text-primary hover:underline">
+          Gestisci geometrie
+        </Link>
+      </div>
+
+      {needsGeometry && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-700">
+          snappyHexMesh richiede un file STL. Carica la geometria e premi
+          "Usa" nella pagina Geometria: senza, il meshing non può partire.
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <MeshSettingsForm

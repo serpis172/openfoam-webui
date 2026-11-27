@@ -7,7 +7,7 @@ interface PropertiesPanelProps {
   projectId: string
 }
 
-export function PropertiesPanel({ step, projectId }: PropertiesPanelProps) {
+export function PropertiesPanel({ step, projectId: _projectId }: PropertiesPanelProps) {
   const getIcon = () => {
     switch (step) {
       case 'geometry': return Box

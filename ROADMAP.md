@@ -1,5 +1,11 @@
 # Roadmap — OpenFOAM Web UI (SimFlow Parity)
 
+> **Stato (novembre 2026):** questo documento è un piano e un diario
+> tecnico storico, non una descrizione dello stato corrente del codice.
+> Alcune voci sono state completate, altre sono state riviste durante
+> l'audit. Per lo stato reale vedi [`README.md`](README.md),
+> [`docs/it/README.md`](docs/it/README.md) e [`AUDIT.md`](AUDIT.md).
+
 > 🇮🇹 Diario tecnico interno e piano di implementazione graduale.
 > Questo documento sostituisce le precedenti iterazioni della roadmap e definisce il percorso ingegneristico esatto per portare la piattaforma da un wrapper OpenFOAM a una piattaforma CFD web nativa, in grado di competere con software commerciali come SimFlow.
 

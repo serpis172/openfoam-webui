@@ -81,9 +81,19 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
 
     target = safe_join(case_dir, rel_path)
 
-    if target.suffix.lower() in {".stl", ".obj"}:
-        if target.suffix.lower() not in settings.allowed_geometry_ext_list:
-            raise HTTPException(status_code=400, detail="Estensione geometria non consentita")
+    # La cartella delle geometrie e' l'unica in cui l'estensione conta:
+    # snapyHexMesh legge solo formati che sa importare, e il resto del
+    # caso contiene dizionari OpenFOAM senza estensione. Prima il
+    # controllo copriva solo .stl/.obj esplicitamente, quindi un .step
+    # (che la UI pubblicizzava) veniva accettato e poi inutilizzabile.
+    if target.parent.name == "triSurface":
+        extension = target.suffix.lower()
+        if extension not in settings.allowed_geometry_ext_list:
+            allowed = ", ".join(sorted(settings.allowed_geometry_ext_list))
+            raise HTTPException(
+                status_code=400,
+                detail=f"Estensione geometria non consentita: {extension or '(nessuna)'}. Formati ammessi: {allowed}",
+            )
 
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -178,6 +188,13 @@ def read_text_file(case_id: str, rel_path: str):
 def save_text_file(case_id: str, rel_path: str, payload: TextFileSave):
     case_dir = case_dir_or_404(case_id)
     target = safe_join(case_dir, rel_path)
+
+    # Stesso tetto della lettura: oltre, un editor da browser diventa
+    # inutilizzabile e il file non e' comunque un dizionario OpenFOAM
+    # scritto a mano.
+    if len(payload.content.encode("utf-8")) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Contenuto troppo grande per l'editor (max 2 MB)")
+
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(payload.content, encoding="utf-8")
 

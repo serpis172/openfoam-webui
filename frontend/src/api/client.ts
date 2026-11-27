@@ -1,9 +1,11 @@
 import axios from 'axios'
 
 const API_BASE = '/api'
-// ponytail: chiave letta da env a build-time. Se non impostata, il
-// backend gira senza auth (vedi API_KEY in config.py) e l'header viene
-// ignorato lato server.
+
+// Chiave letta dall'ambiente a build-time. Viene iniettata da
+// scripts/setup.sh / `make frontend` leggendo API_KEY dal .env: senza
+// questo passaggio, impostare API_KEY rendeva ogni chiamata 401 perche'
+// il bundle non conosceva la chiave.
 const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
 
 export const apiClient = axios.create({
@@ -14,13 +16,57 @@ export const apiClient = axios.create({
   },
 })
 
-// Interceptor per gestione errori globale
+/**
+ * Errore API con status e dettaglio originale.
+ *
+ * Prima l'interceptor sostituiva l'errore axios con `new Error(message)`:
+ * i componenti che leggevano `err.response.data.detail` non trovavano piu'
+ * nulla, e i 422 di FastAPI (detail = lista di errori) finivano a video
+ * come "[object Object]".
+ */
+export class ApiError extends Error {
+  status?: number
+  detail?: unknown
+
+  constructor(message: string, status?: number, detail?: unknown) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.detail = detail
+  }
+}
+
+function formatValidationDetail(detail: unknown): string | null {
+  if (typeof detail === 'string') return detail
+
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item: any) => {
+        const location = Array.isArray(item?.loc)
+          ? item.loc.filter((part: unknown) => part !== 'body').join('.')
+          : ''
+        const message = item?.msg ?? JSON.stringify(item)
+        return location ? `${location}: ${message}` : message
+      })
+      .join('; ')
+  }
+
+  if (detail && typeof detail === 'object') {
+    return JSON.stringify(detail)
+  }
+
+  return null
+}
+
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    const message = error.response?.data?.detail || error.message || 'Errore API'
-    console.error('API Error:', message)
-    return Promise.reject(new Error(message))
+    const status = error.response?.status
+    const detail = error.response?.data?.detail
+    const message = formatValidationDetail(detail) || error.message || 'Errore API'
+
+    console.error('API Error:', status ?? '-', message)
+    return Promise.reject(new ApiError(message, status, detail))
   }
 )
 
@@ -50,23 +96,16 @@ export async function del<T>(url: string): Promise<T> {
 }
 
 export async function upload<T>(url: string, formData: FormData): Promise<T> {
-  // ponytail: NON impostare Content-Type qui. Un FormData ha bisogno del
-  // boundary che il browser genera da solo in fase di invio - un header
-  // manuale "multipart/form-data" senza boundary fa si' che axios/XHR
-  // mandi quell'header letterale mentre il body e' comunque codificato
-  // con un boundary reale, che il parser multipart del backend non trova
-  // da nessuna parte nell'header dichiarato. Lasciando undefined, axios
-  // rileva il FormData e imposta Content-Type con il boundary corretto.
+  // NON impostare Content-Type qui: il boundary multipart lo genera il
+  // browser. Un header manuale senza boundary fa fallire il parsing.
   const response = await apiClient.post<T>(url, formData, {
     headers: { 'Content-Type': undefined },
   })
   return response.data
 }
 
-// ponytail: un <a href> nativo non porta l'header X-API-Key (lo aggiunge
-// solo axios/fetch via JS), quindi se API_KEY e' configurata un link
-// diretto a /api/files/.../download-all darebbe 401. Scarico via axios
-// (header incluso) e forzo il download lato client con un blob URL.
+// Un <a href> nativo non porta l'header X-API-Key: scarico via axios e
+// creo un blob URL lato client.
 export async function downloadBlob(url: string, filename: string): Promise<void> {
   const response = await apiClient.get(url, { responseType: 'blob' })
   const blobUrl = URL.createObjectURL(response.data)
@@ -76,5 +115,7 @@ export async function downloadBlob(url: string, filename: string): Promise<void>
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(blobUrl)
+  // Revoca differita: alcuni browser annullano il download se il blob
+  // URL sparisce nello stesso task del click.
+  setTimeout(() => URL.revokeObjectURL(blobUrl), 10_000)
 }

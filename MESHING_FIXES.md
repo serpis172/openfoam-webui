@@ -7,6 +7,10 @@
 > 🇮🇹 Diario tecnico interno, solo in inglese. Per la documentazione
 > utente (setup, uso, configurazione) vedi
 > **[docs/it/README.md](docs/it/README.md)**.
+>
+> **Status (November 2026):** historical log. Some details describe the
+> behaviour *before* the fixes; the current behaviour is in the docs, and
+> the latest audit is in **[AUDIT.md](AUDIT.md)**.
 
 ## Overview
 

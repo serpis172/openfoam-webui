@@ -8,6 +8,12 @@ function makeBc(overrides: Partial<BoundaryCondition>): BoundaryCondition {
   return { ...emptyBC(), ...overrides }
 }
 
+// I preset usano solo i patch che blockMesh crea sempre (inlet, outlet,
+// walls). Prima usavano nomi come farfield/body/hotFins, che non esistono
+// nella mesh di default: il backend li rifiuta (giustamente) e chi
+// applicava un preset si trovava una config non valida. Il patch della
+// geometria STL viene aggiunto automaticamente quando si seleziona il
+// file, e i preset non lo rimuovono.
 const presets: {
   id: string
   name: string
@@ -18,7 +24,7 @@ const presets: {
   {
     id: 'internal_flow',
     name: 'Internal Flow',
-    description: 'Inlet velocity, outlet pressure, walls no-slip',
+    description: 'Inlet a velocità imposta, outlet a pressione, pareti no-slip',
     icon: Droplet,
     conditions: () => [
       makeBc({ name: 'Inlet', patchName: 'inlet', type: 'velocityInlet', parameters: { velocity: [10, 0, 0] } }),
@@ -29,18 +35,18 @@ const presets: {
   {
     id: 'external_aero',
     name: 'External Aerodynamics',
-    description: 'Farfield velocity, outlet pressure, body walls',
+    description: 'Corrente in ingresso, uscita a pressione, pareti no-slip (il patch della geometria si aggiunge con lo STL)',
     icon: Wind,
     conditions: () => [
-      makeBc({ name: 'Farfield', patchName: 'farfield', type: 'velocityInlet', parameters: { velocity: [30, 0, 0] } }),
+      makeBc({ name: 'Farfield', patchName: 'inlet', type: 'velocityInlet', parameters: { velocity: [30, 0, 0] } }),
       makeBc({ name: 'Outlet', patchName: 'outlet', type: 'pressureOutlet', parameters: { pressure: 0 } }),
-      makeBc({ name: 'Corpo', patchName: 'body', type: 'wall' }),
+      makeBc({ name: 'Pareti', patchName: 'walls', type: 'wall' }),
     ],
   },
   {
     id: 'radiator_heat_exchanger',
     name: 'Radiatore / Scambiatore di calore',
-    description: 'Aria in ingresso, alette calde, uscita — richiede solver con scambio termico (Fisica → Scambio termico)',
+    description: 'Aria in ingresso, pareti calde, uscita — richiede solver con scambio termico (Fisica → Scambio termico)',
     icon: Thermometer,
     conditions: () => [
       makeBc({
@@ -56,31 +62,37 @@ const presets: {
         parameters: { pressure: 0, temperatureType: 'inletOutlet', temperature: 293 },
       }),
       makeBc({
-        name: 'Alette calde',
-        patchName: 'hotFins',
+        name: 'Pareti calde',
+        patchName: 'walls',
         type: 'wall',
         parameters: { temperatureType: 'fixedValue', temperature: 350 },
-      }),
-      makeBc({
-        name: 'Condotto (isolato)',
-        patchName: 'ductWalls',
-        type: 'wall',
-        parameters: { temperatureType: 'zeroGradient' },
       }),
     ],
   },
   {
     id: 'natural_convection',
     name: 'Natural Convection',
-    description: 'Hot/cold walls, open boundaries — richiede solver con scambio termico',
+    description: 'Pareti calde/fredde e aperture a pressione — richiede solver con scambio termico',
     icon: Thermometer,
     conditions: () => [
-      // ponytail: prima "calda"/"fredda" erano solo nomi, senza
-      // temperatureType/temperature impostati - zero scambio termico
-      // reale nonostante l'etichetta.
-      makeBc({ name: 'Parete calda', patchName: 'hotWall', type: 'wall', parameters: { temperatureType: 'fixedValue', temperature: 350 } }),
-      makeBc({ name: 'Parete fredda', patchName: 'coldWall', type: 'wall', parameters: { temperatureType: 'fixedValue', temperature: 290 } }),
-      makeBc({ name: 'Aperture', patchName: 'openings', type: 'pressureOutlet', parameters: { pressure: 0, temperatureType: 'inletOutlet', temperature: 293 } }),
+      makeBc({
+        name: 'Apertura bassa',
+        patchName: 'inlet',
+        type: 'pressureInlet',
+        parameters: { pressure: 0, temperatureType: 'inletOutlet', temperature: 293 },
+      }),
+      makeBc({
+        name: 'Apertura alta',
+        patchName: 'outlet',
+        type: 'pressureOutlet',
+        parameters: { pressure: 0, temperatureType: 'inletOutlet', temperature: 293 },
+      }),
+      makeBc({
+        name: 'Pareti',
+        patchName: 'walls',
+        type: 'wall',
+        parameters: { temperatureType: 'fixedValue', temperature: 350 },
+      }),
     ],
   },
 ]
@@ -98,7 +110,7 @@ export function BCPresets({ onApply }: { onApply: (conditions: BoundaryCondition
               key={preset.id}
               onClick={() => onApply(preset.conditions())}
               className="w-full p-4 rounded-lg border text-left hover:border-primary/50 transition-all"
-              title="Sostituisce le BC correnti con questo set"
+              title="Sostituisce le BC di inlet/outlet/walls; mantiene quelle della geometria"
             >
               <div className="flex items-center gap-3">
                 <preset.icon className="w-5 h-5 text-primary" />

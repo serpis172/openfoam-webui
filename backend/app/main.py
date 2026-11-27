@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app import __version__
 from app.config import settings
 from app.routers import cases, files, jobs, terminal, validation
 from app.security import require_api_key
@@ -17,8 +18,8 @@ logging.basicConfig(
 
 app = FastAPI(
     title="OpenFOAM Web UI",
-    version="3.0.0",
-    description="Interfaccia web completa per OpenFOAM, senza reverse proxy.",
+    version=__version__,
+    description="Interfaccia web per OpenFOAM: casi, mesh, solver, risultati.",
 )
 
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
@@ -39,7 +40,7 @@ def health():
     return {
         "status": "ok",
         "app": "OpenFOAM Web UI",
-        "version": "3.0.0",
+        "version": __version__,
     }
 
 
