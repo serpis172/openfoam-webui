@@ -82,6 +82,9 @@ def generate_case_files(case_dir: Path, config: CaseConfig, meta: dict):
     if config.mesh.mesh_type == "snappyHexMesh" and config.mesh.stl_file:
         generate_snappy_hex_mesh_dict(case_dir, config)
 
+    if config.mesh.mesh_type == "cfMesh" and config.mesh.stl_file:
+        generate_cfmesh_dict(case_dir, config)
+
     if is_compressible(solver):
         # thermophysicalProperties sostituisce transportProperties per i
         # solver compressibili: nu costante non esiste più, la
@@ -686,6 +689,88 @@ mergeTolerance 1e-6;
 """
 
     write_file(case_dir / "system/snappyHexMeshDict", content, "dictionary")
+
+
+def generate_cfmesh_dict(case_dir: Path, config: CaseConfig):
+    """system/meshDict per cfMesh (cartesianMesh).
+
+    cfMesh e' l'alternativa a snappyHexMesh per geometrie industriali
+    "sporche": genera una mesh cartesiana con raffinamento vicino alla
+    superficie e strati limite, senza richiedere un background blockMesh.
+
+    Il dizionario e' volutamente minimale: le chiavi che cfMesh ignora o
+    che richiedono patch specifiche (patchBoundaryLayers con nomi noti)
+    restano fuori. `boundaryLayers` senza `patchBoundaryLayers` si applica a
+    tutte le pareti, che e' il comportamento che ci serve."""
+    stl_name = Path(config.mesh.stl_file).name
+    if not stl_name:
+        return
+
+    spans = [
+        abs(hi - lo) / max(1, cells)
+        for lo, hi, cells in zip(
+            config.mesh.domain_min, config.mesh.domain_max, config.mesh.cells
+        )
+    ]
+    # Dimensione massima: quella scelta dall'utente (global size della UI)
+    # oppure la cella media del dominio. cfMesh non usa i conteggi per
+    # direzione, solo dimensioni assolute.
+    max_cell_size = config.mesh.max_cell_size or round((sum(spans) / len(spans)) or 0.1, 6)
+    boundary_cell_size = max_cell_size / (2 ** max(0, config.mesh.surface_refinement))
+    # cfMesh rifiuta minCellSize > boundaryCellSize: il minimo e' sempre
+    # legato alla cella di bordo, anche se l'utente ne indica uno piu'
+    # grande.
+    min_cell_size = min(
+        config.mesh.min_cell_size or max(boundary_cell_size / 8, 1e-8),
+        boundary_cell_size,
+    )
+
+    object_refinements = ""
+    for box in config.mesh.refinement_boxes:
+        object_refinements += f"""    {box.name}
+    {{
+        type box;
+        min {foam_vector(box.min)};
+        max {foam_vector(box.max)};
+        cellSize {(max_cell_size / (2 ** max(0, box.level))):.8g};
+    }}
+"""
+
+    boundary_layers = ""
+    if config.mesh.layers > 0:
+        # maxFirstLayerThickness e' assoluto in cfMesh; con thicknessRatio
+        # controlla la crescita degli strati successivi.
+        boundary_layers = f"""boundaryLayers
+{{
+    nLayers                 {config.mesh.layers};
+    thicknessRatio          {config.mesh.growth_ratio};
+    maxFirstLayerThickness  {config.mesh.first_layer_thickness};
+    allowDiscontinuity      0;
+}}
+
+"""
+
+    content = f"""surfaceFile \"{stl_name}\";
+
+maxCellSize             {max_cell_size:.8g};
+boundaryCellSize        {boundary_cell_size:.8g};
+boundaryCellSizeRefinementThickness {boundary_cell_size * 2:.8g};
+minCellSize             {min_cell_size:.8g};
+
+{boundary_layers}objectRefinements
+{{
+{object_refinements}}}
+
+surfaceFeatureExtraction
+{{
+    {stl_name}
+    {{
+        featureAngle 30;
+    }}
+}}
+"""
+
+    write_file(case_dir / "system/meshDict", content, "dictionary")
 
 
 def generate_transport_properties(case_dir: Path, config: CaseConfig):

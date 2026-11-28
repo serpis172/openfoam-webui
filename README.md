@@ -22,14 +22,19 @@ A web interface to create, mesh and run OpenFOAM cases from the browser.
   watertightness nel browser.
 - Wizard di fisica e boundary condition con validazione lato server
   (nomi patch, tipi, campo di turbolenza, dominio).
-- Meshing `blockMesh` / `snappyHexMesh` con raffinamento per distanza e
-  per regione, validazione della qualità e preview WebGL della mesh.
+- Meshing `blockMesh` / `snappyHexMesh` / `cfMesh` con raffinamento per
+  distanza e per regione, validazione della qualità e preview WebGL della
+  mesh.
 - Solver incomprimibili, comprimibili e con scambio termico
   (`simpleFoam`, `pimpleFoam`, `rhoSimpleFoam`, `rhoPimpleFoam`,
   `buoyantSimpleFoam`, `buoyantPimpleFoam`, …), seriali o MPI.
 - Turbolenza k-ω SST, k-ε, Spalart-Allmaras (campi `nut` inclusi).
-- Log, residui, annullamento dei job, report di mesh e di simulazione.
-- Viewer 3D dei risultati (trame + PyVista), download ZIP del caso.
+- Log e residui in tempo reale via WebSocket (con fallback al polling),
+  annullamento dei job, report di mesh e di simulazione.
+- Viewer 3D dei risultati: VTK nativo nel browser (vtk.js) sulle patch
+  `.vtp`, Trame per i volumi, download ZIP del caso.
+- Accesso con sessione (login, cookie HttpOnly, sessione revocabile in
+  Redis) oppure API key per script e CI.
 
 ## Avvio rapido / Quick start
 
@@ -80,10 +85,12 @@ legge soltanto. Dettagli e flusso completo in
 
 ## Sicurezza / Security
 
-L'app è pensata per uso **locale o self-hosted a singolo utente**.
-`API_KEY` è un lucchetto, non autenticazione multiutente, ed è leggibile
-nel bundle del frontend (viene iniettata a build-time). Non esporre il
-servizio su Internet senza un reverse proxy con autenticazione.
+L'app è pensata per uso **locale o self-hosted a singolo utente**. Con
+`AUTH_PASSWORD` impostata l'accesso passa da una pagina di login e da una
+sessione (cookie `HttpOnly`, token in Redis, revocabile con logout);
+`API_KEY` resta disponibile per script e CI, ma è leggibile nel bundle del
+frontend perché viene iniettata a build-time. Per un'esposizione
+multiutente serve comunque un reverse proxy con autenticazione.
 Vedi [Sicurezza](docs/it/README.md#sicurezza) /
 [Security](docs/en/README.md#security).
 
@@ -101,6 +108,5 @@ AUDIT.md    audit tecnico e stato delle correzioni
 
 ## Licenza / License
 
-Nessun file di licenza è ancora presente: il progetto non concede
-esplicitamente diritti di ridistribuzione finché non ne viene aggiunto
-uno. / No license file is present yet.
+Apache License 2.0 — vedi [`LICENSE`](LICENSE). /
+Licensed under the Apache License, Version 2.0 — see [`LICENSE`](LICENSE).

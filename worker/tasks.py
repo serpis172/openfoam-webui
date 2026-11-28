@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shlex
+from contextlib import contextmanager
 import shutil
 import signal
 import subprocess
@@ -42,6 +43,51 @@ ACTIVE_PROCESSES = {}
 
 def redis_client():
     return redis.Redis.from_url(REDIS_URL)
+
+
+CASE_LOCK_PREFIX = "ofweb:lock:case:"
+
+
+@contextmanager
+def case_lock(case_id: str):
+    """Lock distribuito per caso, sopra al file lock `fcntl` esistente.
+
+    Il file lock di file_locking.py protegge due processi sulla stessa
+    macchina, ma non e' atomico rispetto a chi lo crea: due job partiti
+    quasi insieme possono superarlo. Redis SET NX EX e' atomico e vale tra
+    container diversi (piu' worker), quindi "simulazione gia' in corso"
+    diventa un rifiuto immediato invece di due clean_case che si
+    cancellano i file a vicenda.
+
+    Se Redis non e' raggiungibile si prosegue: il file lock resta, e
+    rifiutare ogni job perche' Redis manca sarebbe peggio del problema.
+    """
+    try:
+        client = redis_client()
+        lock = client.lock(
+            CASE_LOCK_PREFIX + case_id,
+            timeout=JOB_TIMEOUT_SECONDS + 600,
+        )
+        acquired = lock.acquire(blocking=False)
+    except Exception:
+        yield
+        return
+
+    if not acquired:
+        raise RuntimeError(
+            "Simulazione gia' in corso su questo caso: attendi che finisca "
+            "o annullala prima di lanciarne un'altra."
+        )
+
+    try:
+        yield
+    finally:
+        try:
+            lock.release()
+        except Exception:
+            # Lock scaduto (job oltre il timeout) o Redis caduto: non e' un
+            # errore da far fallire il job a posteriori.
+            pass
 
 
 def find_openfoam_bashrc() -> Path:
@@ -244,25 +290,24 @@ def check_mesh_inputs(case_dir: Path, mesh: dict, mesh_type: str) -> None:
     criptico di blockMesh/snappyHexMesh ("cannot find file ...", codice
     di uscita 1) dopo aver gia' pulito il caso. Qui il messaggio dice
     cosa manca e come rimediare."""
-    if mesh_type not in ("blockMesh", "snappyHexMesh"):
+    if mesh_type not in ("blockMesh", "snappyHexMesh", "cfMesh"):
         raise RuntimeError(
             f"mesh_type non supportato: {mesh_type!r} (valori ammessi: "
-            "blockMesh, snappyHexMesh)"
+            "blockMesh, snappyHexMesh, cfMesh)"
         )
 
-    if not (case_dir / "system/blockMeshDict").is_file():
-        raise RuntimeError(
-            "system/blockMeshDict mancante: salva di nuovo la configurazione "
-            "del caso per rigenerare i file OpenFOAM."
-        )
-
-    if mesh_type != "snappyHexMesh":
+    if mesh_type == "blockMesh":
+        if not (case_dir / "system/blockMeshDict").is_file():
+            raise RuntimeError(
+                "system/blockMeshDict mancante: salva di nuovo la configurazione "
+                "del caso per rigenerare i file OpenFOAM."
+            )
         return
 
     stl_file = mesh.get("stl_file") or ""
     if not stl_file:
         raise RuntimeError(
-            "mesh_type snappyHexMesh ma nessun file STL selezionato "
+            f"mesh_type {mesh_type} ma nessun file STL selezionato "
             "(mesh.stl_file vuoto): carica una geometria e selezionala."
         )
 
@@ -273,9 +318,10 @@ def check_mesh_inputs(case_dir: Path, mesh: dict, mesh_type: str) -> None:
             "constant/triSurface: caricalo di nuovo."
         )
 
-    if not (case_dir / "system/snappyHexMeshDict").is_file():
+    dict_name = "meshDict" if mesh_type == "cfMesh" else "snappyHexMeshDict"
+    if not (case_dir / f"system/{dict_name}").is_file():
         raise RuntimeError(
-            "system/snappyHexMeshDict mancante: salva di nuovo la "
+            f"system/{dict_name} mancante: salva di nuovo la "
             "configurazione del caso per rigenerarlo."
         )
 
@@ -315,7 +361,13 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
     if run_settings.get("clean_start", True):
         clean_case(case_dir)
 
-    run_step(self, job_id, case_dir, "blockMesh", ["blockMesh"])
+    if mesh_type == "cfMesh":
+        # cfMesh genera la mesh da zero: il background blockMesh non serve
+        # (e anzi verrebbe sovrascritto). cartesianMesh legge
+        # system/meshDict e constant/triSurface.
+        run_step(self, job_id, case_dir, "cartesianMesh", ["cartesianMesh"])
+    else:
+        run_step(self, job_id, case_dir, "blockMesh", ["blockMesh"])
 
     if mesh_type == "snappyHexMesh":
         # ponytail: qui c'era anche un passo `surfaceFeatureExtract`. Il
@@ -361,7 +413,11 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
     # foamToVTK sulla sola mesh (nessun campo risolto ancora, ma la
     # geometria si', e' quello che ci serve sia per il viewer trame
     # esistente sia per il preview WebGL qui sotto)
-    run_step(self, job_id, case_dir, "foamToVTK", ["foamToVTK", "-latestTime"])
+    # -ascii: vtk.js legge i .vtp di bordo direttamente nel browser, ma i
+    # file XML con sezione binaria "appended" (default di foamToVTK) non
+    # sono interpretabili dal reader. ASCII costa spazio su disco, ma evita
+    # un viewer che non apre nulla.
+    run_step(self, job_id, case_dir, "foamToVTK", ["foamToVTK", "-latestTime", "-ascii"])
 
     try:
         from mesh_export import export_mesh_preview
@@ -406,7 +462,8 @@ def generate_mesh_only(self, case_id):
     if not (1 <= processors <= MAX_PROCESSORS):
         raise ValueError(f"processors fuori range (1-{MAX_PROCESSORS}): {processors}")
 
-    mesh_report = _generate_mesh(self, job_id, case_dir, config)
+    with case_lock(case_id):
+        mesh_report = _generate_mesh(self, job_id, case_dir, config)
 
     return {"status": "mesh_completed", "case_id": case_id, "mesh_report": mesh_report}
 
@@ -433,6 +490,16 @@ def run_openfoam_case(self, case_id):
     if not (1 <= processors <= MAX_PROCESSORS):
         raise ValueError(f"processors fuori range (1-{MAX_PROCESSORS}): {processors}")
 
+    # Un solo lock per meshing + solve + postprocessing: se il lock coprisse
+    # solo il meshing, un secondo job potrebbe partire durante la
+    # risoluzione e rifare clean_case sotto i piedi del solver.
+    with case_lock(case_id):
+        return _run_solver(self, job_id, case_dir, config, solver, processors)
+
+
+def _run_solver(self, job_id: str, case_dir: Path, config: dict, solver: str, processors: int) -> dict:
+    run_settings = config.get("run", {})
+
     mesh_report = _generate_mesh(self, job_id, case_dir, config)
 
     # ponytail: _generate_mesh restituisce (senza sollevare) quando la mesh
@@ -457,7 +524,7 @@ def run_openfoam_case(self, case_id):
     else:
         run_step(self, job_id, case_dir, solver, [solver])
 
-    vtk_args = ["foamToVTK"]
+    vtk_args = ["foamToVTK", "-ascii"]
     if run_settings.get("vtk_all_times", False):
         vtk_args.append("-allTime")
     else:
@@ -480,7 +547,7 @@ def run_openfoam_case(self, case_id):
 
     return {
         "status": "completed",
-        "case_id": case_id,
+        "case_id": case_dir.name,
         "solver": solver,
         "processors": processors,
     }
@@ -497,7 +564,7 @@ ALLOWED_TERMINAL_COMMANDS = {
     "pwd": ["pwd"],
     "foamInfo": ["foamInfo"],
     "checkMesh": ["checkMesh"],
-    "foamToVTK": ["foamToVTK", "-latestTime"],
+    "foamToVTK": ["foamToVTK", "-latestTime", "-ascii"],
 }
 
 # comandi di ispezione rapida: se durano piu' di 2 minuti qualcosa non va

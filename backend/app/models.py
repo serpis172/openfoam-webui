@@ -197,6 +197,12 @@ class RefinementBox(BaseModel):
 
 class MeshSettings(BaseModel):
     mesh_type: str = "blockMesh"
+    # Solo cfMesh: dimensione massima/minima di cella per system/meshDict.
+    # Se assenti si derivano dal dominio e dalla dimensione globale
+    # (templates_generator.generate_cfmesh_dict), cosi' una config vecchia
+    # senza questi campi resta valida.
+    max_cell_size: float | None = None
+    min_cell_size: float | None = None
     domain_min: List[float] = [-1.0, -1.0, -1.0]
     domain_max: List[float] = [5.0, 1.0, 1.0]
     cells: List[int] = [60, 20, 20]
@@ -213,6 +219,16 @@ class MeshSettings(BaseModel):
     # surface_refinement con un raffinamento graduato per distanza.
     refinement_distances: List[RefinementDistance] = []
     refinement_boxes: List[RefinementBox] = []
+
+    @field_validator("mesh_type")
+    @classmethod
+    def known_mesh_type(cls, v: str) -> str:
+        allowed = {"blockMesh", "snappyHexMesh", "cfMesh"}
+        if v not in allowed:
+            raise ValueError(
+                f"mesh_type non supportato: {v!r} (ammessi: {', '.join(sorted(allowed))})"
+            )
+        return v
 
     @field_validator("refinement_distances")
     @classmethod
@@ -350,7 +366,7 @@ class CaseConfig(BaseModel):
         "geometry.v2.final.stl" -> "geometry.v2.final")."""
         patches = {"inlet", "outlet", "walls"}
 
-        if self.mesh.mesh_type == "snappyHexMesh" and self.mesh.stl_file:
+        if self.mesh.mesh_type in ("snappyHexMesh", "cfMesh") and self.mesh.stl_file:
             patches.add(Path(self.mesh.stl_file).stem)
 
         return sorted(patches)

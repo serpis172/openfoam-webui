@@ -91,15 +91,11 @@ export function mapPhysicsConfig(physics: PhysicsConfig) {
 }
 
 export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string | null) {
-  if (mesh.meshType === 'cfMesh') {
+  // Sia snappyHexMesh sia cfMesh partono da una superficie: senza STL il
+  // worker fallirebbe dopo aver accodato il job (e ripulito il caso).
+  if (mesh.meshType !== 'blockMesh' && !stlFileName) {
     throw new ConfigMappingError(
-      'cfMesh non è ancora implementato lato worker: usa blockMesh o snappyHexMesh.'
-    )
-  }
-
-  if (mesh.meshType === 'snappyHexMesh' && !stlFileName) {
-    throw new ConfigMappingError(
-      'snappyHexMesh richiede una geometria STL: caricala e selezionala nella pagina Geometria (o imposta il file STL qui).'
+      `${mesh.meshType} richiede una geometria STL: caricala e selezionala nella pagina Geometria (o imposta il file STL qui).`
     )
   }
 
@@ -126,6 +122,9 @@ export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string | null)
       max: [...b.max],
       level: b.level,
     })),
+    // cfMesh ragiona per dimensioni assolute, non per conteggi: la
+    // "dimensione globale" dello slider e' il maxCellSize di meshDict.
+    max_cell_size: mesh.meshType === 'cfMesh' ? mesh.globalSize : null,
   }
 }
 

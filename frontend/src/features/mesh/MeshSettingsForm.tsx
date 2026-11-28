@@ -86,7 +86,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
       <CardContent className="space-y-6">
         <div>
           <label className="block text-sm font-medium mb-2">Tipo Mesh</label>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             <button
               onClick={() => onChange({ meshType: 'blockMesh' })}
               className={`p-4 rounded-lg border-2 text-left transition-all ${
@@ -104,6 +104,15 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             >
               <h3 className="font-medium text-sm mb-1">snappyHexMesh</h3>
               <p className="text-xs text-muted-foreground">Mesh automatica da STL, con raffinamento locale</p>
+            </button>
+            <button
+              onClick={() => onChange({ meshType: 'cfMesh' })}
+              className={`p-4 rounded-lg border-2 text-left transition-all ${
+                settings.meshType === 'cfMesh' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
+              }`}
+            >
+              <h3 className="font-medium text-sm mb-1">cfMesh</h3>
+              <p className="text-xs text-muted-foreground">cartesianMesh: robusta su STL “sporchi” e geometrie complesse</p>
             </button>
           </div>
         </div>
@@ -130,7 +139,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
           </p>
         </div>
 
-        {settings.meshType === 'snappyHexMesh' && (
+        {settings.meshType !== 'blockMesh' && (
           <>
             <div>
               <label className="block text-sm font-medium mb-2">

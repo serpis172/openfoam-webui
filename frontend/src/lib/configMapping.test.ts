@@ -97,8 +97,16 @@ describe('wizard -> backend mapping', () => {
       .toBe('rhoPimpleFoam')
   })
 
-  it('rejects cfMesh before reaching the backend', () => {
-    expect(() => mapMeshSettings({ ...mesh, meshType: 'cfMesh' }, 'car.stl'))
+  it('maps cfMesh to meshDict settings instead of rejecting it', () => {
+    const mapped = mapMeshSettings({ ...mesh, meshType: 'cfMesh', globalSize: 0.05 }, 'car.stl')
+
+    expect(mapped.mesh_type).toBe('cfMesh')
+    expect(mapped.max_cell_size).toBeCloseTo(0.05, 10)
+    expect(mapped.stl_file).toBe('car.stl')
+  })
+
+  it('requires a geometry for cfMesh like snappyHexMesh', () => {
+    expect(() => mapMeshSettings({ ...mesh, meshType: 'cfMesh' }, null))
       .toThrow(ConfigMappingError)
   })
 })

@@ -133,7 +133,38 @@ dalla files API e renderizzato con three.js.
 | Worker (`tasks.py`) | ultima linea prima che `solver` diventi `argv[0]`; allowlist, pre-check file, quality gate |
 | Validazione mesh | rifiuta mesh inutilizzabili prima che il solver ci perda ore |
 
+## Autenticazione e aggiornamenti live
+
+- **Sessioni** (`backend/app/sessions.py`, `routers/auth.py`): la password
+  si configura con `AUTH_PASSWORD` / `AUTH_PASSWORD_HASH` ed è verificata
+  con `hashlib.scrypt`. Il login crea un token casuale in Redis con TTL e
+  lo restituisce come cookie `HttpOnly` + `SameSite=Lax`.
+  `security.require_auth` accetta quel cookie oppure una `X-API-Key`
+  valida, così script e CI continuano a funzionare. Il logout cancella la
+  chiave in Redis: la sessione è revocata lato server, non solo
+  dimenticata dal browser. I tentativi falliti sono limitati per IP. Se
+  Redis non è raggiungibile le sessioni usano un dizionario in memoria
+  (solo con un processo uvicorn).
+- **WebSocket** (`routers/live.py`): `WS /api/live/case/{id}` si
+  autentica con lo stesso cookie nell'handshake (il browser non può
+  impostare header custom su un WebSocket) e poi spinge, una volta al
+  secondo, solo le code di log cambiate e i residui più recenti. L'elenco
+  dei file VTK e tutto il resto restano sull'API HTTP, protetta dalla
+  dependency normale. Il frontend tiene il polling HTTP come fallback
+  finché il socket non è connesso.
+- **Viewer nativo**: `ResultsPage` carica vtk.js on demand e disegna i
+  file `.vtp` di bordo (e i `.vtk` legacy) prodotti da `foamToVTK
+  -ascii`. I volumi (`.vtu`/`.vtm`) non sono supportati da vtk.js 38 e
+  restano sul viewer Trame.
+- **Backend di meshing**: `blockMesh`, `snappyHexMesh` e `cfMesh`
+  (`cartesianMesh` da `system/meshDict`). Il worker prende un lock Redis
+  `SET NX` per caso attorno a meshing + solve + post, sopra al lock
+  `fcntl`: due worker non possono ripulire lo stesso caso insieme.
+
 ## Limiti noti
+
+- Un solo account e nessun ruolo: le sessioni autenticano l'unico utente
+  configurato. Per un vero multiutente serve un reverse proxy.
 
 - Autenticazione a chiave singola per deploy locale; la chiave è
   leggibile nel bundle del frontend (vedi Sicurezza nel README).

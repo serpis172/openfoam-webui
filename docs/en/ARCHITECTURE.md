@@ -131,10 +131,37 @@ through the files API and rendered with three.js.
 | Worker (`tasks.py`) | last line before `solver` becomes `argv[0]`; allowlists, file pre-checks, mesh quality gates |
 | Mesh validation | rejects unusable meshes before the solver spends hours on them |
 
+## Authentication and live updates
+
+- **Sessions** (`backend/app/sessions.py`, `routers/auth.py`): the password
+  is configured through `AUTH_PASSWORD` / `AUTH_PASSWORD_HASH` and checked
+  with `hashlib.scrypt`. A successful login creates a random token stored
+  in Redis with a TTL and returns it as an `HttpOnly`, `SameSite=Lax`
+  cookie. `security.require_auth` accepts that cookie or a valid
+  `X-API-Key`, so scripts and CI keep working. Logout deletes the Redis key
+  — the session is revoked server-side, not just forgotten by the browser.
+  Failed logins are rate-limited per IP. If Redis is unreachable the
+  sessions fall back to an in-process store (single uvicorn worker only).
+- **WebSocket** (`routers/live.py`): `WS /api/live/case/{id}` authenticates
+  with the same cookie during the handshake (browsers cannot set custom
+  headers on a WebSocket) and then pushes, once per second, only the log
+  tails that changed plus the latest residuals. `VTK/` file listing and
+  everything else stay on the HTTP API, which is protected by the normal
+  dependency. The frontend keeps HTTP polling as a fallback while the
+  socket is not connected.
+- **Native viewer**: `ResultsPage` loads vtk.js on demand and renders the
+  boundary `.vtp` (and legacy `.vtk`) files produced by `foamToVTK
+  -ascii`. Volumes (`.vtu`/`.vtm`) are not supported by vtk.js 38 and stay
+  on the Trame viewer.
+- **Meshing backends**: `blockMesh`, `snappyHexMesh` and `cfMesh`
+  (`cartesianMesh` from `system/meshDict`). The worker holds a Redis
+  `SET NX` lock per case around mesh + solve + post, on top of the
+  `fcntl` lock, so two workers cannot clean the same case concurrently.
+
 ## Known limitations
 
-- Single-key authentication for local deployments; the key is readable
-  in the frontend bundle (see Security in the README).
+- One account and no roles: sessions authenticate the single configured
+  user. Use a reverse proxy for real multi-user deployments.
 - One trame viewer process shared globally: two browser tabs see the same
   viewer state.
 - Worker concurrency fixed at one job; running several jobs in parallel

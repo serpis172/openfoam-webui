@@ -1,13 +1,18 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
+import { VtkViewer } from '@/components/viewport/VtkViewer'
 
 interface ResultsViewerProps {
   projectId: string
 }
 
+type ViewerMode = 'native' | 'trame'
+
 export function ResultsViewer({ projectId }: ResultsViewerProps) {
+  const [mode, setMode] = useState<ViewerMode>('native')
+
   if (!projectId) {
     return (
       <Card>
@@ -35,9 +40,45 @@ export function ResultsViewer({ projectId }: ResultsViewerProps) {
     .replace(/\/$/, '') || undefined
   const viewerUrl = `${configuredVizUrl ?? `${window.location.protocol}//${window.location.hostname}:8081`}/?case_id=${encodeURIComponent(projectId)}`
 
+  if (mode === 'native') {
+    return (
+      <Card>
+        <CardContent className="p-4 space-y-4">
+          <div className="flex items-center gap-2">
+            <button
+              className="text-xs px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground"
+              onClick={() => setMode('native')}
+            >
+              Viewer nativo
+            </button>
+            <button
+              className="text-xs px-2.5 py-1.5 rounded-lg border hover:bg-muted"
+              onClick={() => setMode('trame')}
+            >
+              Trame (volume)
+            </button>
+          </div>
+
+          <VtkViewer projectId={projectId} />
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <Card>
       <CardContent className="p-0 relative">
+        <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
+          <button
+            className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-900/80 text-white hover:bg-slate-900"
+            onClick={() => setMode('native')}
+          >
+            Viewer nativo
+          </button>
+          <button className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-900 text-white">
+            Trame (volume)
+          </button>
+        </div>
         <a
           href={viewerUrl}
           target="_blank"

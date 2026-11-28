@@ -42,6 +42,26 @@ RUN if [ ! -e /opt/openfoam2406/etc/bashrc ] && [ -d /usr/lib/openfoam/openfoam2
     && bash -c 'source "$OPENFOAM_BASHRC" && blockMesh -help >/dev/null' \
     || (echo "ERRORE: OpenFOAM non utilizzabile via $OPENFOAM_BASHRC" >&2; exit 1)
 
+# ---------------------------------------------------------------------------
+# cfMesh (ROADMAP 3.2): meshatore alternativo a snappyHexMesh, piu' robusto
+# su STL "sporchi". Compilato contro l'OpenFOAM installato sopra.
+# La compilazione e' best-effort: se fallisce l'immagine resta utilizzabile
+# con blockMesh/snappyHexMesh, e il worker risponde con un errore chiaro
+# quando si chiede cfMesh (check_mesh_inputs + cartesianMesh non trovato).
+# ---------------------------------------------------------------------------
+ARG CFMESH_REF=v1.1.1
+RUN source "$OPENFOAM_BASHRC" \
+    && git clone --depth 1 --branch "$CFMESH_REF" https://github.com/cfmesh/cfmesh.git /opt/cfmesh \
+    && cd /opt/cfmesh \
+    && ./Allwmake -j"$(nproc)" > /tmp/cfmesh-build.log 2>&1 \
+    || (echo "ATTENZIONE: cfMesh non compilato, cartesianMesh non disponibile" >&2; tail -n 20 /tmp/cfmesh-build.log >&2 || true)
+
+# cfMesh installa i binari nelle cartelle OpenFOAM dell'utente ($FOAM_USER_APPBIN)
+# e le librerie in $FOAM_USER_LIBBIN: vanno nel PATH/LD_LIBRARY_PATH anche per
+# i processi lanciati da celery (che ripartono da una bash pulita).
+ENV PATH=/root/OpenFOAM/platforms/linux64GccDPInt32Opt/bin:/opt/cfmesh/bin:$PATH
+ENV LD_LIBRARY_PATH=/root/OpenFOAM/platforms/linux64GccDPInt32Opt/lib:$LD_LIBRARY_PATH
+
 WORKDIR /app
 
 # Installa dipendenze Python

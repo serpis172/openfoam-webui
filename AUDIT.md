@@ -70,15 +70,15 @@ cd frontend && npm run build
 
 Results:
 
-- backend: **116 passed, 28 skipped** (the skipped ones are the
+- backend: **130 passed, 28 skipped** (the skipped ones are the
   real-OpenFOAM integration tests, which run locally with
   `OPENFOAM_BASHRC` set and in CI). The API tests cover `/jobs/run`
   validation before queueing, the run history, and cancellation (Redis
   flag set, revoke without `terminate`).
-- worker: **46 passed**.
+- worker: **48 passed**.
 - frontend typecheck: clean.
 - ESLint: **0 errors, 0 warnings**.
-- Vitest: **13 passed** (mapping and hydration round-trips, plus the
+- Vitest: **16 passed** (mapping and hydration round-trips, plus the
   Reynolds/first-layer estimates).
 - production build: success. Initial payload is the entry chunk only
   (~343 kB, 103 kB gzipped): `three`/`@react-three` (~833 kB) and ECharts
@@ -106,9 +106,10 @@ Not verified here:
 
 ## Remaining known limitations
 
-1. **API key in the frontend bundle** — a design limit of a single static
-   key without server sessions. Protect wider deployments with a reverse
-   proxy that authenticates users.
+1. **Single account** — the session layer authenticates one configured
+   user (`AUTH_USERNAME` / `AUTH_PASSWORD`), with no user database and no
+   roles. Multi-tenant projects would need real users and per-case
+   ownership.
 2. **Shared viewer state** — one trame process; all tabs see the same
    loaded case and camera state.
 3. **One job at a time** — worker concurrency is 1 and CPU/RAM are not
@@ -121,10 +122,37 @@ Not verified here:
    page that actually draws something 3D or a chart.
 6. **No end-to-end browser test** — no Playwright suite, so the UI flow
    (wizard → save → run → results) is not exercised automatically.
-7. **No licence file** — redistribution rights are not granted yet.
+7. **`cfMesh` is built best-effort** — the worker image compiles it from
+   source; if that step fails the image still works with
+   `blockMesh`/`snappyHexMesh`, and `cfMesh` jobs fail with a clear
+   message instead of a half-built binary.
 
 ## Recommended next steps
 
 1. Add a Playwright smoke test for the wizard → save → run flow.
 2. Replace the static API key with a session-based auth layer if the
    project needs multi-user or Internet exposure.
+
+## Addendum — sessions, live updates, native VTK viewer, cfMesh
+
+| # | Area | Change |
+|---|---|---|
+| 41 | Aerodynamic estimates | Velocity, reference length and viscosity are editable in the physics panel, the flat-plate assumptions are listed, and the y+ estimate is hidden in the laminar regime (the turbulent correlation does not apply there). |
+| 42 | Licensing | `LICENSE` (Apache-2.0) and `"license"` in `frontend/package.json`; README no longer says redistribution is unlicensed. |
+| 43 | Authentication | `AUTH_PASSWORD`/`AUTH_PASSWORD_HASH` (scrypt) plus server-side sessions in Redis, `HttpOnly` + `SameSite=Lax` cookie, logout revokes the token, login rate-limited per IP. `API_KEY` still accepted for scripts and CI. |
+| 44 | Live updates | `WS /api/live/case/{id}` pushes only the log tails that changed plus the latest residuals; the frontend falls back to HTTP polling when the socket is not connected. |
+| 45 | Results viewer | Native vtk.js viewer in `ResultsPage` (boundary `.vtp` / legacy `.vtk`, field selector, mint→red colour legend), `foamToVTK` writes `-ascii`, Trame stays available for volumes. |
+| 46 | Meshing backends | `cfMesh` (`cartesianMesh`) as a third backend: `system/meshDict` generator, worker step, UI selector, mapping and patch validation. |
+| 47 | Concurrency | Redis `SET NX` per-case lock around mesh+solve+post, on top of the existing `fcntl` lock. |
+
+Known limits of this addendum:
+
+- vtk.js 38 ships no unstructured-grid reader, so `.vtu`/`.vtm` volumes are
+  not opened natively; they remain on the Trame viewer.
+- The `cfMesh` build in `worker/Dockerfile` is best-effort (guarded); the
+  image stays usable without it and `cfMesh` jobs fail with a clear message.
+- Redis is optional for the lock: if it is unreachable the job proceeds with
+  the `fcntl` lock only.
+- No browser click-through was performed, so the new UI (login page, live
+  panel, VTK viewer, cfMesh selector) was typechecked, built and unit-tested
+  but not visually verified. `docker compose build` was not run here.

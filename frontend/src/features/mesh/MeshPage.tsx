@@ -84,7 +84,7 @@ export function MeshPage() {
   })
 
   const isGenerating = meshJobState === 'PENDING' || meshJobState === 'STARTED' || generateMeshMutation.isPending
-  const needsGeometry = meshSettings.meshType === 'snappyHexMesh' && !stlFileName
+  const needsGeometry = meshSettings.meshType !== 'blockMesh' && !stlFileName
 
   return (
     <div className="p-6 space-y-6">

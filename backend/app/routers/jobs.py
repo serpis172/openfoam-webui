@@ -284,6 +284,33 @@ def case_log_content(case_id: str, log_name: str, tail: int = 200):
     }
 
 
+@router.get("/case/{case_id}/vtk")
+def case_vtk_files(case_id: str):
+    """File VTK prodotti da foamToVTK, per il viewer nativo nel browser.
+
+    Il viewer (vtk.js) legge i file da /api/files/{case}/download/{path}:
+    qui si espone solo l'elenco (path, dimensione, tempo) cosi' la UI sa
+    cosa puo' aprire senza scaricare megabyte per scoprirlo. Sta nel router
+    dei job, non in quello live: /api/live non ha la dependency di
+    autenticazione HTTP (il WebSocket si autentica nell'handshake).
+    """
+    case_dir = case_dir_or_404(case_id)
+
+    files = []
+    for path in sorted(case_dir.glob("VTK/**/*.vt*")):
+        if not path.is_file():
+            continue
+        stat = path.stat()
+        files.append({
+            "path": str(path.relative_to(case_dir)),
+            "name": path.name,
+            "size": stat.st_size,
+            "modified": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stat.st_mtime)),
+        })
+
+    return {"case_id": case_id, "files": files}
+
+
 @router.get("/case/{case_id}/report")
 def case_report(case_id: str):
     case_dir = case_dir_or_404(case_id)
