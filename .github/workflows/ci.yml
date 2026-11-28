@@ -117,4 +117,27 @@ jobs:
           simpleFoam -help > /dev/null
 
       - name: Run integration tests against real OpenFOAM
-        run: cd backend && python -m pytest tests/integration -v
+        run: |
+          set -o pipefail
+          cd backend
+          python -m pytest tests/integration -v 2>&1 | tee integration.log
+
+      # The job log needs a GitHub login to read. This step republishes the
+      # failure excerpt as a check annotation, which shows up in the UI and
+      # can be read through the API without an account.
+      - name: Publish the failure excerpt
+        if: failure()
+        run: |
+          python - <<'PY'
+          import pathlib, re
+
+          log = pathlib.Path("backend/integration.log")
+          text = log.read_text(errors="replace") if log.exists() else "integration.log non trovato"
+          blocks = re.split(r"\n_{5,} ", text)
+          failures = [b for b in blocks if "failed (rc=" in b or "AssertionError" in b]
+          for index, block in enumerate(failures or [text[-6000:]]):
+              lines = [ln for ln in block.splitlines() if ln.strip()][:60]
+              message = "\n".join(lines)[-6000:]
+              escaped = message.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print(f"::error title=OpenFOAM integration failure {index + 1}::{escaped}")
+          PY
