@@ -1,7 +1,6 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { MeshSettingsForm } from './MeshSettingsForm'
-import { MeshPreview } from './MeshPreview'
 import { MeshQuality } from './MeshQuality'
 import { Button } from '@/components/ui/Button'
 import { Play, Loader } from 'lucide-react'
@@ -13,6 +12,12 @@ import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
 import { runsApi } from '@/api/runs'
 import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
+
+// Anteprima mesh = three + @react-three (~1 MB): a richiesta, non
+// all'apertura dell'app.
+const MeshPreview = lazy(() =>
+  import('./MeshPreview').then(module => ({ default: module.MeshPreview }))
+)
 
 export function MeshPage() {
   const queryClient = useQueryClient()
@@ -132,11 +137,19 @@ export function MeshPage() {
         />
 
         <div className="space-y-6">
-          <MeshPreview
-            projectId={currentProject?.id}
-            report={meshReportQuery.data}
-            geometryFile={geometryFile}
-          />
+          <Suspense
+            fallback={
+              <div className="h-80 flex items-center justify-center rounded-lg border text-sm text-muted-foreground">
+                Caricamento anteprima mesh…
+              </div>
+            }
+          >
+            <MeshPreview
+              projectId={currentProject?.id}
+              report={meshReportQuery.data}
+              geometryFile={geometryFile}
+            />
+          </Suspense>
           <MeshQuality report={meshReportQuery.data} isGenerating={isGenerating} />
         </div>
       </div>

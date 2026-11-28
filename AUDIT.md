@@ -70,14 +70,19 @@ cd frontend && npm run build
 
 Results:
 
-- backend: **108 passed, 16 skipped** (the skipped ones are the
+- backend: **116 passed, 28 skipped** (the skipped ones are the
   real-OpenFOAM integration tests, which run locally with
-  `OPENFOAM_BASHRC` set and in CI).
+  `OPENFOAM_BASHRC` set and in CI). The API tests cover `/jobs/run`
+  validation before queueing, the run history, and cancellation (Redis
+  flag set, revoke without `terminate`).
 - worker: **46 passed**.
 - frontend typecheck: clean.
 - ESLint: **0 errors, 0 warnings**.
 - Vitest: **9 passed** (mapping and hydration round-trips).
-- production build: success.
+- production build: success. Initial payload is the entry chunk only
+  (~343 kB, 103 kB gzipped): `three`/`@react-three` (~833 kB) and ECharts
+  (~1 MB) are dynamic chunks loaded when the geometry/mesh preview or the
+  residuals panel is opened.
 
 Not verified here:
 
@@ -92,8 +97,9 @@ Not verified here:
   solver family and turbulence model (`simpleFoam` with kOmegaSST,
   kEpsilon, realizableKE, RNGkEpsilon, SpalartAllmaras and laminar,
   `pimpleFoam`, `pisoFoam`, `icoFoam`, `buoyantSimpleFoam`,
-  `rhoSimpleFoam`, `rhoPimpleFoam`). The last CI run on this branch is
-  green.
+  `rhoSimpleFoam`, `rhoPimpleFoam`, plus `buoyantPimpleFoam` and the
+  compressible SpalartAllmaras/kEpsilon/laminar combinations: 28 cases).
+  The last CI run on this branch is green.
 - Browser interaction: no manual click-through; UI correctness beyond
   typecheck/build and the mapping tests is not claimed.
 
@@ -108,9 +114,10 @@ Not verified here:
    partitioned per job.
 4. **No database** — case metadata is JSON on disk; concurrent edits from
    multiple API workers are not supported.
-5. **Large chart chunk** — ECharts is ~1 MB minified. It is now loaded
-   on demand (lazy chart + lazy results route), so it only costs the
-   first visit to the residuals/results panel.
+5. **Heavy code-split chunks** — ECharts (~1 MB) and
+   `three`/`@react-three` (~833 kB) are loaded on demand (lazy chart,
+   results route, geometry and mesh previews), so they cost only the
+   page that actually draws something 3D or a chart.
 6. **No end-to-end browser test** — no Playwright suite, so the UI flow
    (wizard → save → run → results) is not exercised automatically.
 7. **No licence file** — redistribution rights are not granted yet.
@@ -118,8 +125,5 @@ Not verified here:
 ## Recommended next steps
 
 1. Add a Playwright smoke test for the wizard → save → run flow.
-2. Add a small API-level test for `/jobs/run` validation and for
-   cancellation semantics with a fake Redis.
-3. Lazy-load the Results route to cut the initial bundle below 500 kB.
-4. Replace the static API key with a session-based auth layer if the
+2. Replace the static API key with a session-based auth layer if the
    project needs multi-user or Internet exposure.

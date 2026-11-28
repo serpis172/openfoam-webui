@@ -1,10 +1,15 @@
-import React, { useState } from 'react'
+import React, { Suspense, lazy, useState } from 'react'
 import { GeometryUpload } from './GeometryUpload'
-import { GeometryPreview } from './GeometryPreview'
 import { GeometryStats } from './GeometryStats'
 import { GeometryValidation } from './GeometryValidation'
 import { useProjectStore } from '@/stores/projectStore'
 import type { GeometryStats as GeometryStatsType, GeometryValidation as GeometryValidationType } from '@/types/geometry'
+
+// Anteprima 3D = three + @react-three (~1 MB): caricata solo quando la
+// pagina geometria viene aperta, non all'avvio della dashboard.
+const GeometryPreview = lazy(() =>
+  import('./GeometryPreview').then(module => ({ default: module.GeometryPreview }))
+)
 
 export function GeometryPage() {
   const { currentProject } = useProjectStore()
@@ -32,11 +37,19 @@ export function GeometryPage() {
         </div>
 
         <div className="space-y-6">
-          <GeometryPreview
-            projectId={currentProject?.id}
-            onStats={setStats}
-            onValidation={setValidation}
-          />
+          <Suspense
+            fallback={
+              <div className="h-80 flex items-center justify-center rounded-lg border text-sm text-muted-foreground">
+                Caricamento anteprima 3D…
+              </div>
+            }
+          >
+            <GeometryPreview
+              projectId={currentProject?.id}
+              onStats={setStats}
+              onValidation={setValidation}
+            />
+          </Suspense>
           <GeometryValidation validation={validation} />
         </div>
       </div>

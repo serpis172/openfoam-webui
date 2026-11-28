@@ -15,16 +15,11 @@ export default defineConfig({
     assetsDir: 'assets',
     rollupOptions: {
       output: {
-        // three e react-three sono importati staticamente dal viewport:
-        // chunk separati per la cache. ECharts invece NON va forzato qui:
-        // un manualChunk lo lega all'entry anche quando il componente e'
-        // lazy, e il grafico tornerebbe nel caricamento iniziale. Lo lascia
-        // dividere a Rollup, che lo isola nel chunk dell'import dinamico.
-        manualChunks(id: string) {
-          if (!id.includes('node_modules')) return
-          if (id.includes('node_modules/@react-three/')) return 'react-three'
-          if (id.includes('node_modules/three/')) return 'three'
-        },
+        // Nessun manualChunks: con un nome forzato il chunk resta legato
+        // all'entry anche quando il componente che lo usa e' lazy (three,
+        // @react-three ed ECharts finivano nel caricamento iniziale).
+        // Lasciando fare a Rollup, ogni libreria pesante finisce nel chunk
+        // dell'import dinamico che la usa.
       },
     },
   },
