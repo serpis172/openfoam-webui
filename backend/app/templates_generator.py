@@ -256,6 +256,11 @@ snGradSchemes
 {{
     default         corrected;
 }}
+
+wallDist
+{{
+    method          meshWave;
+}}
 """
 
     write_file(case_dir / "system/fvSchemes", content, "dictionary")
