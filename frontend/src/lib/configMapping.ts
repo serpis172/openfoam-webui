@@ -81,7 +81,7 @@ export function mapPhysicsConfig(physics: PhysicsConfig) {
     turbulence,
     laminar: physics.turbulenceModel === 'laminar',
     velocity: physics.referenceValues ? [physics.referenceValues.velocity, 0, 0] : [10, 0, 0],
-    pressure: 0,
+    pressure: physics.pressure ?? 0,
     temperature: physics.temperature ?? 300,
     gravity: physics.gravity ?? [0, 0, -9.81],
     end_time: 1000,
@@ -242,6 +242,7 @@ export function hydratePhysics(raw: any): Partial<PhysicsConfig> {
     turbulenceModel: turbulenceModel as PhysicsConfig['turbulenceModel'],
     materialId: inferMaterial(raw.fluid, raw.nu),
     temperature: typeof raw.temperature === 'number' ? raw.temperature : 300,
+    pressure: typeof raw.pressure === 'number' ? raw.pressure : 0,
     gravity: vector3(raw.gravity, [0, 0, -9.81]),
     referenceValues: {
       velocity: Number.isFinite(velocity) ? velocity : 10,

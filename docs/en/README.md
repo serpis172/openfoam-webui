@@ -42,6 +42,13 @@ Its security model and limits are described in [Security](#security).
   with presets. Validated in the browser and, authoritatively, on the
   server: every boundary must name an existing patch and every mesh
   patch must have a boundary condition.
+- **Pressure**: in incompressible cases `p` is the kinematic pressure
+  (p/ρ, m²/s²); in compressible ones (`rho*`, `buoyant*`) the UI asks for
+  a gauge pressure in pascal and the generator writes the absolute
+  pressure (`value + 101325`, so 0 = 1 atm) in both `0/p` and `0/p_rgh`.
+  The two places where a value is entered (Physics → reference pressure,
+  boundary-condition dialog) show the absolute pressure that will end up
+  in the dictionary.
 - **Meshing**: `blockMesh` and `snappyHexMesh`, distance-based and
   box-based refinement, boundary layers, editable `locationInMesh`,
   `checkMesh` quality gates (zero cells, inverted cells, excessive

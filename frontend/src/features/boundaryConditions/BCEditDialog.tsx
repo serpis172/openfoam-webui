@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import type { BoundaryCondition, BCType } from '@/types/boundaryConditions'
+import { useWizardStore } from '@/stores/wizardStore'
+
+// I solver comprimibili leggono p in pascal assoluti, quelli incomprimibili
+// in pressione cinematica (p/rho). La UI mostra la convenzione del caso
+// corrente invece di lasciare che 1e5 diventi 201325 Pa senza dirlo.
+const ATMOSPHERIC_PRESSURE = 101325
 
 const BC_TYPE_OPTIONS: { id: BCType; name: string; needsVelocity?: boolean; needsPressure?: boolean }[] = [
   { id: 'velocityInlet', name: 'Velocity Inlet', needsVelocity: true },
@@ -39,6 +45,9 @@ function emptyBC(type: BCType = 'velocityInlet'): BoundaryCondition {
 
 export function BCEditDialog({ open, onOpenChange, initial, onSave }: BCEditDialogProps) {
   const [bc, setBc] = useState<BoundaryCondition>(initial ?? emptyBC())
+  const compressible = useWizardStore(
+    state => state.physicsConfig.compressibility === 'compressible'
+  )
 
   useEffect(() => {
     if (open) setBc(initial ?? emptyBC())
@@ -122,13 +131,22 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave }: BCEditDial
 
         {typeInfo?.needsPressure && (
           <div>
-            <label className="block text-xs font-medium mb-1">Pressione [Pa, relativa]</label>
+            <label className="block text-xs font-medium mb-1">
+              {compressible
+                ? 'Pressione relativa [Pa] (0 = 1 atm)'
+                : 'Pressione cinematica [m²/s²] (p/ρ)'}
+            </label>
             <input
               type="number"
               className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
               value={pressure}
               onChange={e => setBc({ ...bc, parameters: { ...bc.parameters, pressure: Number(e.target.value) } })}
             />
+            <p className="text-[10px] text-muted-foreground mt-1">
+              {compressible
+                ? `Caso comprimibile: nel dict finisce la pressione assoluta, ${pressure} + ${ATMOSPHERIC_PRESSURE} = ${round(pressure + ATMOSPHERIC_PRESSURE, 0)} Pa.`
+                : 'Caso incomprimibile: il valore è la pressione cinematica p/ρ, non pascal. Un outlet a 0 è la scelta abituale.'}
+            </p>
           </div>
         )}
 

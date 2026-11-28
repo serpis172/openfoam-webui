@@ -44,6 +44,13 @@ utente**. Limiti e modello di sicurezza sono descritti in
   con preset. Validazione nel browser e, in modo autoritativo, sul
   server: ogni BC deve riferirsi a un patch esistente e ogni patch della
   mesh deve avere una BC.
+- **Pressione**: nei casi incomprimibili `p` è la pressione cinematica
+  (p/ρ, m²/s²); in quelli comprimibili (`rho*`, `buoyant*`) la UI chiede
+  una sovrapressione in pascal e il generatore scrive la pressione
+  assoluta (`valore + 101325`, quindi 0 = 1 atm) sia in `0/p` sia in
+  `0/p_rgh`. I due punti in cui si inserisce un valore (Fisica →
+  Pressione di riferimento, dialog delle boundary condition) mostrano la
+  pressione assoluta che finirà nel dizionario.
 - **Mesh**: `blockMesh` e `snappyHexMesh`, raffinamento per distanza e
   per box, boundary layer, `locationInMesh` modificabile, controlli di
   qualità da `checkMesh` (0 celle, celle invertite, skewness e
