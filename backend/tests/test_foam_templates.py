@@ -319,6 +319,38 @@ def test_write_turbulence_fields_k_omega_sst():
     assert nut_boundary["inlet"]["type"] == "calculated"
 
 
+def test_nut_wall_function_depends_on_compressibility_and_model():
+    """La wall function di nut cambia con la famiglia di solver.
+
+    nutkWallFunction (incomprimibile) cerca nu in
+    constant/transportProperties, che nei casi comprimibili non esiste
+    (la viscosita' viene dalla termodinamica): il solver si fermava con
+    "failed lookup of transportProperties". I comprimibili usano quindi
+    nutUWallFunction, che ricava nut dalla velocita' d'attrito.
+
+    SpalartAllmaras resta su nutLowReWallFunction, che impone nur=0 alla
+    parete senza leggere nessun dizionario: verificato con OpenFOAM 2406
+    anche su rhoSimpleFoam/buoyantSimpleFoam/rhoPimpleFoam, quindi va bene
+    in entrambe le famiglie.
+    """
+    from app.models import PhysicsConfig
+    from app.foam_templates.fields import write_nut
+
+    def walls_type(solver: str, turbulence: str) -> str:
+        config = CaseConfig(physics=PhysicsConfig(solver=solver, turbulence=turbulence))
+        case_dir = Path(tempfile.mkdtemp())
+        write_nut(case_dir, config)
+        field = FoamFieldFile(case_dir / "0" / "nut")
+        return field.boundary_field.as_dict()["walls"]["type"]
+
+    assert walls_type("simpleFoam", "kOmegaSST") == "nutkWallFunction"
+    assert walls_type("pisoFoam", "kEpsilon") == "nutkWallFunction"
+    assert walls_type("rhoSimpleFoam", "kOmegaSST") == "nutUWallFunction"
+    assert walls_type("buoyantSimpleFoam", "kEpsilon") == "nutUWallFunction"
+    assert walls_type("simpleFoam", "SpalartAllmaras") == "nutLowReWallFunction"
+    assert walls_type("rhoSimpleFoam", "SpalartAllmaras") == "nutLowReWallFunction"
+
+
 def test_topology_patch_type_applies_to_every_field():
     """Su una patch symmetry il tipo deve essere symmetry in U, p e k:
     un fixedValue/zeroGradient su symmetry e' fisicamente sbagliato."""

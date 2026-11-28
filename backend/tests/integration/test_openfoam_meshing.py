@@ -166,18 +166,34 @@ def test_solver_runs_on_snappyhexmesh_case(snappy_case):
 # da OpenFOAM per un motivo suo. Il caso del wallDist mancante e' passato
 # inosservato proprio perche' si provava il solo simpleFoam kOmegaSST.
 SOLVER_MATRIX = [
+    # Incomprimibili steady, tutti i modelli di turbolenza.
     ("simpleFoam", {"turbulence": "kOmegaSST"}),
     ("simpleFoam", {"turbulence": "kEpsilon"}),
     ("simpleFoam", {"turbulence": "realizableKE"}),
     ("simpleFoam", {"turbulence": "RNGkEpsilon"}),
     ("simpleFoam", {"turbulence": "SpalartAllmaras"}),
     ("simpleFoam", {"laminar": True}),
+    # Incomprimibili transient: PISO e PIMPLE, laminari e turbolenti.
     ("pimpleFoam", {"laminar": True}),
+    ("pimpleFoam", {"turbulence": "kOmegaSST"}),
+    ("pimpleFoam", {"turbulence": "kEpsilon"}),
     ("pisoFoam", {"laminar": True}),
+    ("pisoFoam", {"turbulence": "kOmegaSST"}),
     ("icoFoam", {"laminar": True}),
+    # Comprimibili buoyant e non, con le termodinamiche e le wall function
+    # "compressible::" che i solver rho*/buoyant* pretendono.
     ("buoyantSimpleFoam", {}),
+    ("buoyantSimpleFoam", {"turbulence": "SpalartAllmaras"}),
+    ("buoyantSimpleFoam", {"turbulence": "kEpsilon"}),
+    ("buoyantSimpleFoam", {"laminar": True}),
+    ("buoyantPimpleFoam", {}),
     ("rhoSimpleFoam", {}),
+    ("rhoSimpleFoam", {"turbulence": "SpalartAllmaras"}),
+    ("rhoSimpleFoam", {"turbulence": "kEpsilon"}),
+    ("rhoSimpleFoam", {"laminar": True}),
     ("rhoPimpleFoam", {"laminar": True}),
+    ("rhoPimpleFoam", {"turbulence": "kOmegaSST"}),
+    ("rhoPimpleFoam", {"turbulence": "SpalartAllmaras"}),
 ]
 
 
