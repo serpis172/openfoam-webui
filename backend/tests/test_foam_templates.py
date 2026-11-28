@@ -108,7 +108,10 @@ def test_write_p_buoyant_solver_writes_both_p_and_p_rgh():
     from app.models import PhysicsConfig
     from app.foam_templates.fields import write_p
 
-    config = CaseConfig(physics=PhysicsConfig(solver="buoyantSimpleFoam", pressure=101325.0))
+    # La pressione della configurazione e' una sovrapressione: nei casi
+    # comprimibili il campo scritto e' la pressione assoluta (gauge +
+    # atmosfera), altrimenti rho = p/(R*T) sarebbe zero.
+    config = CaseConfig(physics=PhysicsConfig(solver="buoyantSimpleFoam", pressure=0.0))
     case_dir = Path(tempfile.mkdtemp())
     write_p(case_dir, config)
 
@@ -225,7 +228,9 @@ def test_write_alphat_wall_vs_non_wall():
     field = FoamFieldFile(case_dir / "0" / "alphat")
     boundary = field.boundary_field.as_dict()
     assert boundary["inlet"]["type"] == "calculated"
-    assert boundary["walls"]["type"] == "alphatJayatillekeWallFunction"
+    # Variante "compressible::": quella senza prefisso cerca nu in
+    # constant/transportProperties, che nei casi comprimibili non esiste.
+    assert boundary["walls"]["type"] == "compressible::alphatWallFunction"
     assert boundary["walls"]["Prt"] == 0.85
 
 

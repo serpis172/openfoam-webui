@@ -58,7 +58,11 @@ class PhysicsConfig(BaseModel):
     turbulence: str = "kOmegaSST"
     laminar: bool = False
     velocity: List[float] = [10.0, 0.0, 0.0]
-    pressure: float = 0.0
+    # Sovrapressione rispetto all'ambiente. Nei casi incomprimibili e' la
+    # pressione cinematica (m2/s2); in quelli comprimibili il generatore
+    # scrive la pressione assoluta = pressure + 101325 Pa, perche' i solver
+    # rho*/buoyant* ne ricavano la densita'.
+    pressure: float = Field(default=0.0, description="Sovrapressione (0 = ambiente)")
     end_time: float = 1000.0
     write_interval: float = 100.0
     delta_t: float = 1.0

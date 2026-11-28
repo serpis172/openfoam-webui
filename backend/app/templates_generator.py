@@ -222,6 +222,17 @@ def generate_fv_schemes(case_dir: Path, solver: str, turbulence: str = ""):
     # dichiarati e non usati.
     extra_div = "    div(phi,nuTilda) bounded Gauss upwind;\n" if turbulence in {"SpalartAllmaras"} else ""
 
+    # Il termine viscoso del momento dipende dalla compressibilita': i
+    # solver incomprimibili risolvono U e usano nuEff, quelli comprimibili
+    # risolvono rho*U e cercano rho*nuEff. Con la entry sbagliata
+    # rhoSimpleFoam/rhoPimpleFoam e i buoyant si fermano subito con
+    # "Entry 'div(((rho*nuEff)*dev2(T(grad(U)))))' not found".
+    momentum_div = (
+        "    div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;\n"
+        if compressible
+        else "    div((nuEff*dev2(T(grad(U))))) Gauss linear;\n"
+    )
+
     content = f"""ddtSchemes
 {{
     default         {ddt_scheme};
@@ -239,8 +250,7 @@ divSchemes
     div(phi,k)      bounded Gauss upwind;
     div(phi,omega)  bounded Gauss upwind;
     div(phi,epsilon) bounded Gauss upwind;
-{extra_div}{pressure_coupling}{energy_div}    div((nuEff*dev2(T(grad(U))))) Gauss linear;
-}}
+{extra_div}{pressure_coupling}{energy_div}{momentum_div}}}
 
 laplacianSchemes
 {{
@@ -286,14 +296,6 @@ def generate_fv_solution(case_dir: Path, solver: str):
         relTol          0.01;
     }}
 """
-    if buoyant and algorithm == "PIMPLE":
-        pressure_block += f"""    {pressure_field_name}Final
-    {{
-        $p_rgh;
-        tolerance       1e-8;
-        relTol          0;
-    }}
-"""
 
     energy_block = ""
     if compressible:
@@ -323,6 +325,71 @@ def generate_fv_solution(case_dir: Path, solver: str):
     elif algorithm == "PIMPLE":
         correctors = "    nOuterCorrectors 1;\n    nCorrectors     2;\n"
 
+    # residualControl vale come criterio di convergenza del loop SIMPLE. Nei
+    # solver transient (PISO/PIMPLE) le voci devono essere dizionari con
+    # tolerance/relTol, e un valore scalare fa fallire l'avvio con
+    # "Residual data for p must be specified as a dictionary". Li' il
+    # controllo non serve (il numero di correttori e' fisso), quindi si
+    # omette del tutto - come nei tutorial pisoFoam/pimpleFoam.
+    # PISO e PIMPLE risolvono l'ultimo correttore con dizionari dedicati
+    # (<campo>Final): se mancano, il solver si ferma al primo timestep con
+    # "Entry 'pFinal' not found in dictionary system/fvSolution/solvers".
+    # Vanno scritti per ogni campo risolto, compresi rho e l'energia dei
+    # solver comprimibili.
+    final_blocks = ""
+    if algorithm in {"PISO", "PIMPLE"}:
+        final_blocks = f"""    {pressure_field_name}Final
+    {{
+        solver          GAMG;
+        smoother        DICGaussSeidel;
+        tolerance       1e-8;
+        relTol          0;
+    }}
+
+    UFinal
+    {{
+        solver          smoothSolver;
+        smoother        GaussSeidel;
+        tolerance       1e-8;
+        relTol          0;
+    }}
+
+    "(k|omega|epsilon|nuTilda)Final"
+    {{
+        solver          smoothSolver;
+        smoother        GaussSeidel;
+        tolerance       1e-8;
+        relTol          0;
+    }}
+
+"""
+        if compressible:
+            final_blocks += """    "(h|e)Final"
+    {
+        solver          smoothSolver;
+        smoother        GaussSeidel;
+        tolerance       1e-8;
+        relTol          0;
+    }
+
+    rhoFinal
+    {
+        solver          diagonal;
+    }
+
+"""
+
+    residual_control = ""
+    if algorithm == "SIMPLE":
+        residual_control = f"""
+    residualControl
+    {{
+        {pressure_field_name}               1e-5;
+        U               1e-5;
+        "(k|omega|epsilon|nuTilda)" 1e-5;
+{residual_energy}    }}
+"""
+
     content = f"""solvers
 {{
 {pressure_block}
@@ -341,21 +408,13 @@ def generate_fv_solution(case_dir: Path, solver: str):
         tolerance       1e-8;
         relTol          0;
     }}
-{energy_block}}}
+{energy_block}{final_blocks}}}
 
 {algorithm}
 {{
 {correctors}    nNonOrthogonalCorrectors 0;
     pRefCell        0;
-    pRefValue       0;{algorithm_extra}
-
-    residualControl
-    {{
-        {pressure_field_name}               1e-5;
-        U               1e-5;
-        "(k|omega|epsilon|nuTilda)" 1e-5;
-{residual_energy}    }}
-}}
+    pRefValue       0;{algorithm_extra}{residual_control}}}
 
 relaxationFactors
 {{

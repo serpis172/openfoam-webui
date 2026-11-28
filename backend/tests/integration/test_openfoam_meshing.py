@@ -158,3 +158,46 @@ def test_solver_runs_on_snappyhexmesh_case(snappy_case):
     run_foam(snappy_case, "blockMesh")
     run_foam(snappy_case, "snappyHexMesh", "-overwrite")
     assert "End" in run_foam(snappy_case, "simpleFoam")
+
+
+# Ogni voce e' una famiglia di solver/turbolenza che la UI sa configurare:
+# ognuna scrive dizionari diversi (algorithm SIMPLE/PISO/PIMPLE, campi di
+# turbolenza, termodinamica, dimensioni di p) e ognuna puo' essere rifiutata
+# da OpenFOAM per un motivo suo. Il caso del wallDist mancante e' passato
+# inosservato proprio perche' si provava il solo simpleFoam kOmegaSST.
+SOLVER_MATRIX = [
+    ("simpleFoam", {"turbulence": "kOmegaSST"}),
+    ("simpleFoam", {"turbulence": "kEpsilon"}),
+    ("simpleFoam", {"turbulence": "realizableKE"}),
+    ("simpleFoam", {"turbulence": "RNGkEpsilon"}),
+    ("simpleFoam", {"turbulence": "SpalartAllmaras"}),
+    ("simpleFoam", {"laminar": True}),
+    ("pimpleFoam", {"laminar": True}),
+    ("pisoFoam", {"laminar": True}),
+    ("icoFoam", {"laminar": True}),
+    ("buoyantSimpleFoam", {}),
+    ("rhoSimpleFoam", {}),
+    ("rhoPimpleFoam", {"laminar": True}),
+]
+
+
+@pytest.mark.parametrize(
+    "solver, overrides",
+    SOLVER_MATRIX,
+    ids=[
+        f"{solver}-{overrides.get('turbulence', 'laminar' if overrides.get('laminar') else 'default')}"
+        for solver, overrides in SOLVER_MATRIX
+    ],
+)
+def test_solver_accepts_the_generated_dictionaries(tmp_path, solver, overrides):
+    config = CaseConfig(
+        mesh=MeshSettings(cells=[8, 4, 4]),
+        physics=PhysicsConfig(
+            solver=solver, end_time=2, write_interval=2, **overrides
+        ),
+    )
+    generate_case_files(tmp_path, config, {"solver": solver})
+
+    run_foam(tmp_path, "blockMesh")
+    log = run_foam(tmp_path, solver)
+    assert "End" in log, f"{solver} non ha raggiunto End: il dict generato e' stato rifiutato"

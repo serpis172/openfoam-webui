@@ -60,7 +60,15 @@ def _boundary_condition_U(bc: BoundaryCondition) -> dict:
     return {"type": "zeroGradient"}
 
 
-def _boundary_condition_p(bc: BoundaryCondition, calculated: bool = False) -> dict:
+# I solver comprimibili leggono p in Pa assoluti, non come pressione
+# cinematica: questa e' la pressione di riferimento aggiunta al valore
+# gauge della UI (vedi write_p).
+ATMOSPHERIC_PRESSURE = 101325.0
+
+
+def _boundary_condition_p(
+    bc: BoundaryCondition, calculated: bool = False, pressure_offset: float = 0.0
+) -> dict:
     """entry boundaryField di 0/p (e 0/p_rgh per i solver buoyant).
 
     calculated=True e' il caso 0/p per i solver buoyant: p viene
@@ -73,11 +81,11 @@ def _boundary_condition_p(bc: BoundaryCondition, calculated: bool = False) -> di
 
     if calculated:
         if bc.p_type == "fixedValue":
-            return {"type": "calculated", "value": bc.p_value}
-        return {"type": "calculated", "value": 0}
+            return {"type": "calculated", "value": bc.p_value + pressure_offset}
+        return {"type": "calculated", "value": pressure_offset}
 
     if bc.p_type == "fixedValue":
-        return {"type": "fixedValue", "value": bc.p_value}
+        return {"type": "fixedValue", "value": bc.p_value + pressure_offset}
     return {"type": "zeroGradient"}
 
 
@@ -110,22 +118,38 @@ def write_p(case_dir: Path, config: CaseConfig) -> None:
         else DimensionSet(length=2, time=-2)
     )
 
-    boundary = {bc.name: _boundary_condition_p(bc) for bc in config.boundaries}
+    # ponytail: la pressione della UI e' una sovrapressione (0 = ambiente).
+    # I solver comprimibili pero' la usano in Pa assoluti per ricavare la
+    # densita' (rho = p/(R*T)): con 0 la densita' e' nulla, la pressione
+    # diventa NaN al primo timestep e il solver si ferma con "Wrong token
+    # type - expected scalar value ... word 'nan'" rileggendo
+    # system/data/solver/p. Si aggiunge quindi la pressione atmosferica,
+    # come nei tutorial compressibili (0/p e 0/p_rgh a 1e5).
+    pressure_offset = ATMOSPHERIC_PRESSURE if compressible else 0.0
+    internal_pressure = physics.pressure + pressure_offset
+
+    boundary = {
+        bc.name: _boundary_condition_p(bc, pressure_offset=pressure_offset)
+        for bc in config.boundaries
+    }
 
     if is_buoyant(physics.solver):
         _write_scalar_field(
             case_dir / "0" / "p_rgh",
             pressure_dimensions,
-            physics.pressure,
+            internal_pressure,
             boundary,
         )
         calculated_boundary = {
-            bc.name: _boundary_condition_p(bc, calculated=True) for bc in config.boundaries
+            bc.name: _boundary_condition_p(
+                bc, calculated=True, pressure_offset=pressure_offset
+            )
+            for bc in config.boundaries
         }
         _write_scalar_field(
             case_dir / "0" / "p",
             pressure_dimensions,
-            physics.pressure,
+            internal_pressure,
             calculated_boundary,
         )
         return
@@ -133,7 +157,7 @@ def write_p(case_dir: Path, config: CaseConfig) -> None:
     _write_scalar_field(
         case_dir / "0" / "p",
         pressure_dimensions,
-        physics.pressure,
+        internal_pressure,
         boundary,
     )
 
@@ -180,8 +204,13 @@ def write_alphat(case_dir: Path, config: CaseConfig) -> None:
         if topology:
             boundary[bc.name] = {"type": topology}
         elif bc.patch_type == "wall":
+            # variants "compressible::" obbligatoria: quella senza prefisso
+            # e' la versione incomprimibile, che cerca nu in
+            # constant/transportProperties (assente nei casi comprimibili,
+            # dove la viscosita' viene dalla termodinamica) e fa fallire
+            # l'avvio con "failed lookup of transportProperties".
             boundary[bc.name] = {
-                "type": "alphatJayatillekeWallFunction",
+                "type": "compressible::alphatWallFunction",
                 "Prt": 0.85,
                 "value": 0,
             }
@@ -249,13 +278,21 @@ def write_nut(case_dir: Path, config: CaseConfig) -> None:
 
     Senza questo file i solver turbolenti si fermano subito con
     "cannot find file 0/nut", prima ancora di iniziare a risolvere.
+
+    La funzione di parete dipende dalla compressibilita': i solver
+    comprimibili usano nutUWallFunction, che ricava nut dalla velocita'
+    d'attrito, mentre nutkWallFunction (incomprimibile) cerca nu" in
+    constant/transportProperties e con un solver comprimibile - dove quel
+    file non esiste, perche' la viscosita' viene dalla termodinamica -
+    fa fallire l'avvio con "failed lookup of transportProperties".
     """
     model = config.physics.turbulence
-    wall_type = (
-        "nutLowReWallFunction"
-        if model in SPALART_ALLMARAS_MODELS
-        else "nutkWallFunction"
-    )
+    if model in SPALART_ALLMARAS_MODELS:
+        wall_type = "nutLowReWallFunction"
+    elif is_compressible(config.physics.solver):
+        wall_type = "nutUWallFunction"
+    else:
+        wall_type = "nutkWallFunction"
 
     boundary = {}
     for bc in config.boundaries:
