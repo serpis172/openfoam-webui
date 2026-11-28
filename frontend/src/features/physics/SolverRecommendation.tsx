@@ -2,6 +2,13 @@ import React, { useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { useWizardStore } from '@/stores/wizardStore'
+import { estimateAero } from '@/lib/aeroEstimates'
+
+const REGIME_LABEL = {
+  laminar: 'Laminare',
+  transitional: 'Transizione',
+  turbulent: 'Turbolento',
+} as const
 
 function getRecommendedSolver(physicsConfig: ReturnType<typeof useWizardStore.getState>['physicsConfig']) {
   if (physicsConfig.compressibility === 'compressible') {
@@ -18,6 +25,17 @@ function getRecommendedSolver(physicsConfig: ReturnType<typeof useWizardStore.ge
 export function SolverRecommendation() {
   const { physicsConfig, setPhysicsConfig } = useWizardStore()
   const solver = getRecommendedSolver(physicsConfig)
+
+  // Stime da lastra piana: dicono solo se il caso è laminare/turbolento e
+  // quanto deve essere sottile la prima cella per stare a y+ = 1. Non
+  // toccano la configurazione, sono un'informazione per chi sceglie la
+  // mesh.
+  const reference = physicsConfig.referenceValues
+  const aero = estimateAero({
+    velocity: reference?.velocity ?? 10,
+    length: reference?.length ?? 1,
+    nu: reference?.viscosity ?? 1.5e-5,
+  })
 
   // ponytail: prima questo pannello CALCOLAVA il solver consigliato ma
   // non lo scriveva mai in physicsConfig.solver - l'utente vedeva
@@ -68,6 +86,24 @@ export function SolverRecommendation() {
               <span>{physicsConfig.turbulenceModel}</span>
             </div>
           </div>
+
+          {aero && (
+            <div className="mt-4 border-t pt-3 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Reynolds stimato:</span>
+                <span className="font-mono">{aero.reynolds.toExponential(2)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Regime:</span>
+                <span>{REGIME_LABEL[aero.regime]}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Prima cella (y+ = 1):</span>
+                <span className="font-mono">{(aero.firstLayerYPlus1 * 1000).toFixed(3)} mm</span>
+              </div>
+              <p className="text-[10px] text-muted-foreground pt-1">{aero.advice}</p>
+            </div>
+          )}
         </div>
       </CardContent>
     </Card>

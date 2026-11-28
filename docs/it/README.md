@@ -51,6 +51,9 @@ utente**. Limiti e modello di sicurezza sono descritti in
   `0/p_rgh`. I due punti in cui si inserisce un valore (Fisica →
   Pressione di riferimento, dialog delle boundary condition) mostrano la
   pressione assoluta che finirà nel dizionario.
+- **Stime aerodinamiche**: numero di Reynolds, regime e prima altezza di
+  cella per y+ = 1/30 (correlazione da lastra piana) nel passo Fisica.
+  Sono solo informative: non modificano la configurazione.
 - **Mesh**: `blockMesh` e `snappyHexMesh`, raffinamento per distanza e
   per box, boundary layer, `locationInMesh` modificabile, controlli di
   qualità da `checkMesh` (0 celle, celle invertite, skewness e

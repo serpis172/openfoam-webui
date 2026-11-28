@@ -49,6 +49,9 @@ Its security model and limits are described in [Security](#security).
   The two places where a value is entered (Physics → reference pressure,
   boundary-condition dialog) show the absolute pressure that will end up
   in the dictionary.
+- **Aerodynamic estimates**: Reynolds number, flow regime and the first
+  cell height for y+ = 1/30 (flat-plate correlation) in the physics step.
+  Informative only: they do not touch the configuration.
 - **Meshing**: `blockMesh` and `snappyHexMesh`, distance-based and
   box-based refinement, boundary layers, editable `locationInMesh`,
   `checkMesh` quality gates (zero cells, inverted cells, excessive

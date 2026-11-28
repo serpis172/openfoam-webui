@@ -78,7 +78,8 @@ Results:
 - worker: **46 passed**.
 - frontend typecheck: clean.
 - ESLint: **0 errors, 0 warnings**.
-- Vitest: **9 passed** (mapping and hydration round-trips).
+- Vitest: **13 passed** (mapping and hydration round-trips, plus the
+  Reynolds/first-layer estimates).
 - production build: success. Initial payload is the entry chunk only
   (~343 kB, 103 kB gzipped): `three`/`@react-three` (~833 kB) and ECharts
   (~1 MB) are dynamic chunks loaded when the geometry/mesh preview or the
