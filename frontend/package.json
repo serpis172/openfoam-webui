@@ -1,6 +1,7 @@
 {
   "name": "openfoam-webui",
   "private": true,
+  "license": "Apache-2.0",
   "version": "4.0.0",
   "type": "module",
   "scripts": {
@@ -12,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@kitware/vtk.js": "^38.1.0",
     "@monaco-editor/react": "^4.6.0",
     "@react-three/drei": "^9.92.0",
     "@react-three/fiber": "^8.15.0",
