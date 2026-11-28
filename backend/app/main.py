@@ -6,10 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import __version__
+from app import __version__, sessions
 from app.config import settings
-from app.routers import cases, files, jobs, terminal, validation
-from app.security import require_api_key
+from app.routers import auth, cases, files, jobs, live, terminal, validation
+from app.security import require_auth
 
 logging.basicConfig(
     level=logging.INFO,
@@ -56,12 +56,25 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-_auth = [Depends(require_api_key)]
+# Auth senza dipendenza: login/logout/session devono rispondere anche a chi
+# non ha ancora una sessione.
+app.include_router(auth.router, prefix="/api/auth")
+
+_auth = [Depends(require_auth)]
 app.include_router(cases.router, prefix="/api/cases", dependencies=_auth)
 app.include_router(jobs.router, prefix="/api/jobs", dependencies=_auth)
 app.include_router(files.router, prefix="/api/files", dependencies=_auth)
 app.include_router(validation.router, prefix="/api/validation", dependencies=_auth)
 app.include_router(terminal.router, prefix="/api/terminal", dependencies=_auth)
+# WebSocket: l'handshake controlla cookie di sessione o API key (security.py),
+# non una dependency HTTP.
+app.include_router(live.router, prefix="/api/live")
+
+if sessions.auth_enabled() and not (settings.auth_password or settings.auth_password_hash):
+    logging.warning(
+        "AUTH_MODE=password ma nessuna password configurata: nessuno potra' "
+        "accedere. Imposta AUTH_PASSWORD o AUTH_PASSWORD_HASH nel .env."
+    )
 
 if not settings.api_key:
     logging.warning(

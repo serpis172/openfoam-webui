@@ -50,12 +50,16 @@ Its security model and limits are described in [Security](#security).
   boundary-condition dialog) show the absolute pressure that will end up
   in the dictionary.
 - **Aerodynamic estimates**: Reynolds number, flow regime and the first
-  cell height for y+ = 1/30 (flat-plate correlation) in the physics step.
-  Informative only: they do not touch the configuration.
-- **Meshing**: `blockMesh` and `snappyHexMesh`, distance-based and
-  box-based refinement, boundary layers, editable `locationInMesh`,
-  `checkMesh` quality gates (zero cells, inverted cells, excessive
-  skewness/non-orthogonality block the run with a reason).
+  cell height for y+ = 1/30 (flat-plate correlation) in the physics step,
+  with **editable** velocity, reference length and viscosity and the
+  assumptions spelled out. In the laminar regime the y+ estimate is not
+  shown: the turbulent correlation does not apply there. Informative
+  only: they do not touch the configuration.
+- **Meshing**: `blockMesh`, `snappyHexMesh` and `cfMesh` (cartesianMesh
+  from `system/meshDict`), distance-based and box-based refinement,
+  boundary layers, editable `locationInMesh`, `checkMesh` quality gates
+  (zero cells, inverted cells, excessive skewness/non-orthogonality
+  block the run with a reason).
 - **Solvers**: `simpleFoam`, `pimpleFoam`, `pisoFoam`, `icoFoam`,
   `rhoSimpleFoam`, `rhoPimpleFoam`, `buoyantSimpleFoam`,
   `buoyantPimpleFoam`; serial or `mpirun`. Multiphase solvers are not
@@ -250,13 +254,18 @@ unnoticed.
 
 ## Security
 
-- `API_KEY` protects all `/api` endpoints. It is a **door lock**, not
-  multi-user authentication.
-- The key is injected into the frontend bundle at build time, so anyone
-  who can load the page can read it. It protects against other machines
-  on the network, not against the browser user. For exposure beyond a
-  trusted network, put a reverse proxy with real authentication in
-  front.
+- **Sessions** (recommended): setting `AUTH_PASSWORD` (or
+  `AUTH_PASSWORD_HASH`) enables the login page and requires a session for
+  every `/api` endpoint. The password is never stored in clear (scrypt),
+  the session is a random token in Redis and the cookie is `HttpOnly` +
+  `SameSite=Lax`, so logout actually revokes it. Login is rate-limited
+  (10 attempts / 5 minutes per IP).
+- `API_KEY` remains valid as an alternative for scripts and CI, but it is
+  injected into the frontend bundle at build time, so anyone who can load
+  the page can read it. With sessions enabled you no longer need to ship
+  it to the browser.
+- `SESSION_COOKIE_SECURE=true` must be set when the app is served over
+  HTTPS (over http the browser will not send the cookie).
 - Uploads: size limit, extension allowlist for `constant/triSurface`,
   path traversal blocked.
 - Generated dictionaries: solver, patch names, patch types and boundary

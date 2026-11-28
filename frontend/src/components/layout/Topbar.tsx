@@ -1,22 +1,24 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { 
+import {
   Box, 
   Search, 
   Moon, 
   Sun, 
   Settings, 
-  User, 
+  LogOut,
   Command,
   HelpCircle
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { useAuthStore } from '@/stores/authStore'
 
 export function Topbar() {
   const { theme, setTheme, setCommandPalette } = useUIStore()
   const { currentProject } = useProjectStore()
+  const { status, username, logout } = useAuthStore()
 
   return (
     <header className="h-14 border-b bg-card flex items-center px-4 gap-4">
@@ -74,9 +76,21 @@ export function Topbar() {
         <Settings className="w-4 h-4" />
       </Button>
 
-      <Button variant="ghost" size="icon" disabled title="Profilo utente non ancora implementato">
-        <User className="w-4 h-4" />
-      </Button>
+      {/* Utente: con una sessione attiva il bottone fa il logout (prima era
+       * disabilitato e non c'era modo di uscire se non cancellando il
+       * cookie a mano). */}
+      {status === 'authenticated' ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-2"
+          title={`Esci (${username ?? 'utente'})`}
+          onClick={() => void logout()}
+        >
+          <span className="hidden md:inline text-xs">{username}</span>
+          <LogOut className="w-4 h-4" />
+        </Button>
+      ) : null}
     </header>
   )
 }

@@ -10,6 +10,10 @@ const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
 
 export const apiClient = axios.create({
   baseURL: API_BASE,
+  // Necessario perche' il cookie di sessione HttpOnly viaggi anche quando
+  // frontend e backend stanno su origini diverse (Vite dev su :3000 -> API
+  // su :8000). Same-origin funziona comunque.
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
     ...(API_KEY ? { 'X-API-Key': API_KEY } : {}),
@@ -66,6 +70,13 @@ apiClient.interceptors.response.use(
     const message = formatValidationDetail(detail) || error.message || 'Errore API'
 
     console.error('API Error:', status ?? '-', message)
+
+    // 401 = sessione scaduta/revocata. L'evento evita un import circolare
+    // (client -> store -> client): lo store ascolta e riporta al login.
+    if (status === 401 && !String(error.config?.url ?? '').includes('/auth/')) {
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'))
+    }
+
     return Promise.reject(new ApiError(message, status, detail))
   }
 )

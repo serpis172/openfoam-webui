@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { ProjectLayout } from '@/components/layout/ProjectLayout'
 import { ToastProvider } from '@/hooks/useToast'
+import { AuthGate } from '@/features/auth/AuthGate'
 import { Dashboard } from '@/features/projects/Dashboard'
 import { GeometryPage } from '@/features/geometry/GeometryPage'
 import { MeshPage } from '@/features/mesh/MeshPage'
@@ -22,7 +23,8 @@ const ResultsPage = lazy(() =>
 export default function App() {
   return (
     <ToastProvider>
-      <AppShell>
+      <AuthGate>
+        <AppShell>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/projects" element={<Dashboard />} />
@@ -57,7 +59,8 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </AppShell>
+        </AppShell>
+      </AuthGate>
     </ToastProvider>
   )
 }

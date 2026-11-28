@@ -18,6 +18,18 @@ class Settings(BaseSettings):
 
     enable_terminal: bool = False
     api_key: str = ""
+
+    # Autenticazione a sessioni (cookie HttpOnly + sessione in Redis).
+    # `auto` = attiva appena esiste una password configurata, cosi' chi non
+    # la imposta non si ritrova chiuso fuori dopo un aggiornamento.
+    auth_mode: str = "auto"  # auto | off | password
+    auth_username: str = "admin"
+    auth_password: str = ""
+    auth_password_hash: str = ""
+    session_ttl_hours: int = 12
+    # Da attivare quando l'app gira in HTTPS: un cookie secure su http non
+    # viene inviato dal browser e il login sembrerebbe rotto.
+    session_cookie_secure: bool = False
     cors_origins: str = "*"
     allowed_geometry_extensions: str = ".stl,.obj,.vtk,.vtp"
 

@@ -52,12 +52,16 @@ utente**. Limiti e modello di sicurezza sono descritti in
   Pressione di riferimento, dialog delle boundary condition) mostrano la
   pressione assoluta che finirà nel dizionario.
 - **Stime aerodinamiche**: numero di Reynolds, regime e prima altezza di
-  cella per y+ = 1/30 (correlazione da lastra piana) nel passo Fisica.
-  Sono solo informative: non modificano la configurazione.
-- **Mesh**: `blockMesh` e `snappyHexMesh`, raffinamento per distanza e
-  per box, boundary layer, `locationInMesh` modificabile, controlli di
-  qualità da `checkMesh` (0 celle, celle invertite, skewness e
-  non-ortogonalità eccessive bloccano la simulazione con il motivo).
+  cella per y+ = 1/30 (correlazione da lastra piana) nel passo Fisica,
+  con velocità, lunghezza di riferimento e viscosità **modificabili** e
+  le ipotesi dichiarate. In regime laminare la stima di y+ non viene
+  mostrata: la correlazione turbolenta lì non vale. Sono solo
+  informative: non modificano la configurazione.
+- **Mesh**: `blockMesh`, `snappyHexMesh` e `cfMesh` (`cartesianMesh` da
+  `system/meshDict`), raffinamento per distanza e per box, boundary
+  layer, `locationInMesh` modificabile, controlli di qualità da
+  `checkMesh` (0 celle, celle invertite, skewness e non-ortogonalità
+  eccessive bloccano la simulazione con il motivo).
 - **Solver**: `simpleFoam`, `pimpleFoam`, `pisoFoam`, `icoFoam`,
   `rhoSimpleFoam`, `rhoPimpleFoam`, `buoyantSimpleFoam`,
   `buoyantPimpleFoam`; seriale o `mpirun`. I solver multifase non sono
@@ -65,10 +69,16 @@ utente**. Limiti e modello di sicurezza sono descritti in
 - **Turbolenza**: k-ω SST, k-ε (e varianti), Spalart-Allmaras. Il
   generatore scrive i campi che ogni modello usa davvero
   (`k`/`omega`, `k`/`epsilon`, `nuTilda`) più `nut`.
-- **Monitoraggio**: log, residui, step corrente, annullamento che
-  termina l'intero process group, report di mesh e di simulazione.
-- **Risultati**: viewer 3D server-side (trame + PyVista), download ZIP
-  del caso, editor dei file OpenFOAM.
+- **Monitoraggio**: log e residui in tempo reale via **WebSocket**
+  (`/api/live/case/{id}`, con fallback automatico al polling), step
+  corrente, annullamento che termina l'intero process group, report di
+  mesh e di simulazione.
+- **Risultati**: viewer 3D **VTK nativo nel browser** (vtk.js sulle patch
+  `.vtp`, con scelta del campo e legenda), viewer Trame per i volumi,
+  download ZIP del caso, editor dei file OpenFOAM.
+- **Accesso**: autenticazione a **sessioni** (pagina di login, cookie
+  HttpOnly, sessione in Redis revocabile con logout) oppure API key per
+  script e CI.
 
 ## Architettura in breve
 
@@ -252,12 +262,18 @@ non passa inosservata.
 
 ## Sicurezza
 
-- `API_KEY` protegge tutti gli endpoint `/api`. È un **lucchetto sulla
-  porta**, non autenticazione multiutente.
-- La chiave viene iniettata nel bundle del frontend a build-time:
-  chiunque possa caricare la pagina può leggerla. Protegge da altre
-  macchine sulla rete, non dall'utente del browser. Per un'esposizione
-  oltre una rete fidata serve un reverse proxy con autenticazione vera.
+- **Sessioni** (consigliate): impostando `AUTH_PASSWORD` (o
+  `AUTH_PASSWORD_HASH`) l'app mostra la pagina di login e ogni endpoint
+  `/api` richiede una sessione. La password non è mai salvata in chiaro
+  (scrypt), la sessione è un token casuale in Redis e il cookie è
+  `HttpOnly` + `SameSite=Lax`: il logout la revoca davvero, non solo lato
+  browser. Il login è rate-limited (10 tentativi / 5 minuti per IP).
+- `API_KEY` resta valida come alternativa per script e CI, ma viene
+  iniettata nel bundle del frontend a build-time: chiunque possa caricare
+  la pagina può leggerla. Con le sessioni attive non serve più
+  distribuirla al browser.
+- `SESSION_COOKIE_SECURE=true` va attivato quando l'app è servita in
+  HTTPS (con `true` su http il browser non invia il cookie).
 - Upload: limite di dimensione, allowlist di estensioni per
   `constant/triSurface`, path traversal bloccato.
 - Dizionari generati: solver, nomi patch, tipi di patch e tipi di
