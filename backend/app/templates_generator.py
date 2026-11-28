@@ -701,7 +701,19 @@ def generate_cfmesh_dict(case_dir: Path, config: CaseConfig):
     Il dizionario e' volutamente minimale: le chiavi che cfMesh ignora o
     che richiedono patch specifiche (patchBoundaryLayers con nomi noti)
     restano fuori. `boundaryLayers` senza `patchBoundaryLayers` si applica a
-    tutte le pareti, che e' il comportamento che ci serve."""
+    tutte le pareti, che e' il comportamento che ci serve.
+
+    Verificato con cartesianMesh di OpenFOAM v2406 su un cubo chiuso:
+    cartesianMesh mescola il volume DELIMITATO dalla superficie, quindi per
+    aerodinamica esterna lo STL deve descrivere il dominio (un contenitore
+    con la cavità dell'oggetto), non il solo oggetto. Con il solo oggetto la
+    mesh e' il suo interno: e' una proprieta' di cfMesh, non un bug del
+    generatore, e la UI lo ricorda.
+
+    `surfaceFile` e' relativo alla radice del caso: cfMesh non cerca in
+    constant/triSurface come snappyHexMesh (senza il prefisso si ferma con
+    "No such file <case>/box.stl").
+    """
     stl_name = Path(config.mesh.stl_file).name
     if not stl_name:
         return
@@ -750,7 +762,10 @@ def generate_cfmesh_dict(case_dir: Path, config: CaseConfig):
 
 """
 
-    content = f"""surfaceFile \"{stl_name}\";
+    # cfMesh risolve surfaceFile rispetto alla radice del caso, non a
+    # constant/triSurface come snappyHexMesh: con il solo nome del file
+    # cartesianMesh si ferma con "No such file <case>/box.stl".
+    content = f"""surfaceFile \"constant/triSurface/{stl_name}\";
 
 maxCellSize             {max_cell_size:.8g};
 boundaryCellSize        {boundary_cell_size:.8g};

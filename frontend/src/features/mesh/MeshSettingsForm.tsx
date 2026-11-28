@@ -115,6 +115,14 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               <p className="text-xs text-muted-foreground">cartesianMesh: robusta su STL “sporchi” e geometrie complesse</p>
             </button>
           </div>
+
+          {settings.meshType === 'cfMesh' && (
+            <p className="mt-2 text-[11px] text-amber-600">
+              `cartesianMesh` mescola il volume <strong>delimitato</strong> dallo STL: per
+              aerodinamica esterna serve un STL di dominio (un contenitore con la cavità
+              dell'oggetto), non il solo oggetto — altrimenti la mesh è il suo interno.
+            </p>
+          )}
         </div>
 
         <div>

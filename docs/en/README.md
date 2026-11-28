@@ -60,6 +60,9 @@ Its security model and limits are described in [Security](#security).
   boundary layers, editable `locationInMesh`, `checkMesh` quality gates
   (zero cells, inverted cells, excessive skewness/non-orthogonality
   block the run with a reason).
+  Note: `cartesianMesh` meshes the volume bounded by the surface, so
+  external aerodynamics needs a domain STL (a container with the object
+  cavity), not the bare object.
 - **Solvers**: `simpleFoam`, `pimpleFoam`, `pisoFoam`, `icoFoam`,
   `rhoSimpleFoam`, `rhoPimpleFoam`, `buoyantSimpleFoam`,
   `buoyantPimpleFoam`; serial or `mpirun`. Multiphase solvers are not

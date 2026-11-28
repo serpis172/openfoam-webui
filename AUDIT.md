@@ -149,6 +149,10 @@ Known limits of this addendum:
 
 - vtk.js 38 ships no unstructured-grid reader, so `.vtu`/`.vtm` volumes are
   not opened natively; they remain on the Trame viewer.
+- `cfMesh` (`cartesianMesh`) meshes the volume **bounded by the supplied
+  surface** (verified on a closed cube with OpenFOAM v2406), so external
+  aerodynamics needs a domain surface with the object cavity, not the bare
+  object: the UI and docs say so.
 - The `cfMesh` build in `worker/Dockerfile` is best-effort (guarded); the
   image stays usable without it and `cfMesh` jobs fail with a clear message.
 - Redis is optional for the lock: if it is unreachable the job proceeds with

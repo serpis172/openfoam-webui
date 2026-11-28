@@ -62,6 +62,9 @@ utente**. Limiti e modello di sicurezza sono descritti in
   layer, `locationInMesh` modificabile, controlli di qualità da
   `checkMesh` (0 celle, celle invertite, skewness e non-ortogonalità
   eccessive bloccano la simulazione con il motivo).
+  Attenzione: `cartesianMesh` mescola il volume delimitato dalla superficie,
+  quindi per aerodinamica esterna serve uno STL di dominio (contenitore con
+  la cavità dell'oggetto), non il solo oggetto.
 - **Solver**: `simpleFoam`, `pimpleFoam`, `pisoFoam`, `icoFoam`,
   `rhoSimpleFoam`, `rhoPimpleFoam`, `buoyantSimpleFoam`,
   `buoyantPimpleFoam`; seriale o `mpirun`. I solver multifase non sono
