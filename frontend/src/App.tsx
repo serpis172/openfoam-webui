@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { ProjectLayout } from '@/components/layout/ProjectLayout'
@@ -9,7 +9,15 @@ import { MeshPage } from '@/features/mesh/MeshPage'
 import { PhysicsPage } from '@/features/physics/PhysicsPage'
 import { BoundaryConditionsPage } from '@/features/boundaryConditions/BoundaryConditionsPage'
 import { RunsPage } from '@/features/simulation/RunsPage'
-import { ResultsPage } from '@/features/results/ResultsPage'
+
+// La pagina risultati (viewport e controlli 3D) e' la piu' pesante e si
+// visita dopo aver girato un caso: si carica su richiesta invece che
+// all'avvio dell'app.
+const ResultsPage = lazy(() =>
+  import('@/features/results/ResultsPage').then((module) => ({
+    default: module.ResultsPage,
+  })),
+)
 
 export default function App() {
   return (
@@ -33,7 +41,18 @@ export default function App() {
             <Route path="physics" element={<PhysicsPage />} />
             <Route path="boundary-conditions" element={<BoundaryConditionsPage />} />
             <Route path="runs" element={<RunsPage />} />
-            <Route path="results" element={<ResultsPage />} />
+            <Route
+              path="results"
+              element={
+                <Suspense
+                  fallback={
+                    <div className="p-6 text-sm text-muted-foreground">Caricamento risultati…</div>
+                  }
+                >
+                  <ResultsPage />
+                </Suspense>
+              }
+            />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

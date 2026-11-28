@@ -233,9 +233,12 @@ request: test backend, test worker, lint + test + typecheck/build del
 frontend e `openfoam-integration`. Quest'ultimo installa OpenFOAM v2406
 con [`gerlero/setup-openfoam`](https://github.com/gerlero/setup-openfoam)
 — la stessa release ESI dell'immagine worker — genera casi reali ed
-esegue `blockMesh`, `snappyHexMesh`, `checkMesh` e `simpleFoam`. Gira
-anche ogni settimana su schedule e su richiesta (`workflow_dispatch`),
-cosi' una regressione nei dizionari non passa inosservata.
+esegue `blockMesh`, `snappyHexMesh` e `checkMesh`, più tutte le famiglie
+di solver supportate (`simpleFoam` con tutti i modelli di turbolenza,
+`pimpleFoam`, `pisoFoam`, `icoFoam`, `buoyantSimpleFoam`,
+`rhoSimpleFoam`, `rhoPimpleFoam`). Gira anche ogni settimana su schedule
+e su richiesta (`workflow_dispatch`), cosi' una regressione nei dizionari
+non passa inosservata.
 
 ## Sicurezza
 

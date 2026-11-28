@@ -231,9 +231,12 @@ typecheck/build, and `openfoam-integration`. The last one installs
 OpenFOAM v2406 with
 [`gerlero/setup-openfoam`](https://github.com/gerlero/setup-openfoam) —
 the same ESI release as the worker image — generates real cases and runs
-`blockMesh`, `snappyHexMesh`, `checkMesh` and `simpleFoam` on them. It
-also runs weekly on a schedule and on demand (`workflow_dispatch`), so a
-dictionary regression cannot go unnoticed.
+`blockMesh`, `snappyHexMesh` and `checkMesh` on them, plus every
+supported solver family (`simpleFoam` with all turbulence models,
+`pimpleFoam`, `pisoFoam`, `icoFoam`, `buoyantSimpleFoam`,
+`rhoSimpleFoam`, `rhoPimpleFoam`). It also runs weekly on a schedule and
+on demand (`workflow_dispatch`), so a dictionary regression cannot go
+unnoticed.
 
 ## Security
 

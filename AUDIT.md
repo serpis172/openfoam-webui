@@ -48,6 +48,12 @@ that gap is listed under [Verification](#verification).
 | 32 | Medium | A hand-edited, invalid `config.json` made `GET /cases/{id}` return 500, so the project could not even be opened to fix it. | The case opens with an empty config and a visible `config_error` toast; runs stay blocked by the precise pre-queue validation. |
 | 33 | Low | Cloning a case copied its run history and a stale `.mesh_lock`. | Clones start with no runs and no lock. |
 | 34 | Medium | Backend derived the cases folder from `DATA_ROOT`, while the worker read a separate `CASE_ROOT`; changing one made them work on different folders. | One `DATA_ROOT`; all services use `$DATA_ROOT/cases`. |
+| 35 | Critical | The generated `fvSchemes` had no `wallDist` block, so every solver with a wall-distance model (kOmegaSST and the rest) aborted at the first timestep: `Entry 'method' not found in dictionary system/fvSchemes/wallDist`. It went unseen because the only solver test was `simpleFoam` — which now also needs it. | `fvSchemes` writes `wallDist { method meshWave; }`; the integration suite runs every supported solver family. |
+| 36 | Critical | Transient solvers (`pisoFoam`, `pimpleFoam`, `icoFoam`, `rhoPimpleFoam`) aborted with `Entry 'pFinal' not found in dictionary system/fvSolution/solvers`: no `<field>Final` entries were written. | `PISO`/`PIMPLE` solutions get `<field>Final` entries for pressure, U, turbulence, and rho/energy where they exist. |
+| 37 | High | The same transient solutions wrote `residualControl` as plain scalars, which the solver rejects with `Residual data for p must be specified as a dictionary`. | `residualControl` is written for `SIMPLE` only (the transient solvers take the number of correctors, as in the tutorials). |
+| 38 | Critical | Compressible cases used the incompressible viscous scheme and a gauge pressure: `rhoSimpleFoam`/`rhoPimpleFoam`/`buoyantSimpleFoam` stopped with `Entry 'div(((rho*nuEff)*dev2(T(grad(U)))))' not found`, or produced a zero density and NaN at the first timestep (`rho = p/(R*T)`). | `div(((rho*nuEff)*dev2(T(grad(U)))))` for compressible solvers, and `0/p`/`0/p_rgh` written as absolute pressure (`pressure + 1 atm`, the UI value being a gauge pressure). |
+| 39 | Critical | Compressible cases used the incompressible `alphat`/`nut` wall functions, which look up `constant/transportProperties` — absent in a compressible case, where viscosity comes from the thermodynamics — so startup failed with `failed lookup of transportProperties`. | `compressible::alphatWallFunction` and `nutUWallFunction`. |
+| 40 | Medium | ECharts (~1 MB) was in the initial payload even though only the residuals panel uses it, because a `manualChunks` entry tied it to the entry chunk. | The chart and the results route are lazy; Rollup isolates ECharts in an on-demand chunk and `index.html` preloads only `three`/`react-three`. |
 
 ## Verification
 
@@ -64,8 +70,9 @@ cd frontend && npm run build
 
 Results:
 
-- backend: **108 passed, 4 skipped** (the 4 skipped are the real-OpenFOAM
-  integration tests; they run in CI, not in this sandbox).
+- backend: **108 passed, 16 skipped** (the skipped ones are the
+  real-OpenFOAM integration tests, which run locally with
+  `OPENFOAM_BASHRC` set and in CI).
 - worker: **46 passed**.
 - frontend typecheck: clean.
 - ESLint: **0 errors, 0 warnings**.
@@ -77,11 +84,16 @@ Not verified here:
 - `docker compose build` and runtime: Docker is not available in the
   audit sandbox. The Dockerfiles and Compose file were reviewed, not
   built.
-- Real OpenFOAM meshing/solving: no OpenFOAM installation in the audit
-  sandbox, so the integration suite was never executed here. The
-  `openfoam-integration` CI job now installs OpenFOAM v2406 and runs it on
-  every push/PR, weekly, and on demand; the first CI run is the real
-  verification.
+- Real OpenFOAM meshing/solving: verified afterwards, against ESI v2406
+  (the same release as the worker image) both locally and in the
+  `openfoam-integration` CI job, which runs on every push/PR, weekly, and
+  on demand. All 16 integration cases pass: `blockMesh` +
+  `checkMesh`, snappyHexMesh with an STL patch, and every supported
+  solver family and turbulence model (`simpleFoam` with kOmegaSST,
+  kEpsilon, realizableKE, RNGkEpsilon, SpalartAllmaras and laminar,
+  `pimpleFoam`, `pisoFoam`, `icoFoam`, `buoyantSimpleFoam`,
+  `rhoSimpleFoam`, `rhoPimpleFoam`). The last CI run on this branch is
+  green.
 - Browser interaction: no manual click-through; UI correctness beyond
   typecheck/build and the mapping tests is not claimed.
 
@@ -96,8 +108,9 @@ Not verified here:
    partitioned per job.
 4. **No database** — case metadata is JSON on disk; concurrent edits from
    multiple API workers are not supported.
-5. **Large chart chunk** — ECharts is ~1 MB minified; acceptable for a
-   local tool, could be lazy-loaded.
+5. **Large chart chunk** — ECharts is ~1 MB minified. It is now loaded
+   on demand (lazy chart + lazy results route), so it only costs the
+   first visit to the residuals/results panel.
 6. **No end-to-end browser test** — no Playwright suite, so the UI flow
    (wizard → save → run → results) is not exercised automatically.
 7. **No licence file** — redistribution rights are not granted yet.

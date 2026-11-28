@@ -1,9 +1,16 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
-import { ResidualsChart } from '@/components/charts/ResidualsChart'
 import { LogConsole } from '@/components/panels/LogConsole'
 import { runsApi } from '@/api/runs'
+
+// ECharts pesa ~1 MB: entra nel bundle solo quando il pannello dei residui
+// viene mostrato, non al caricamento della dashboard.
+const ResidualsChart = lazy(() =>
+  import('@/components/charts/ResidualsChart').then((module) => ({
+    default: module.ResidualsChart,
+  })),
+)
 
 interface RunMonitoringProps {
   projectId: string
@@ -31,7 +38,15 @@ export function RunMonitoring({ projectId }: RunMonitoringProps) {
           <CardTitle>Residui</CardTitle>
         </CardHeader>
         <CardContent>
-          <ResidualsChart residuals={residuals?.residuals || {}} />
+          <Suspense
+            fallback={
+              <div className="h-64 flex items-center justify-center text-sm text-muted-foreground">
+                Caricamento grafico…
+              </div>
+            }
+          >
+            <ResidualsChart residuals={residuals?.residuals || {}} />
+          </Suspense>
         </CardContent>
       </Card>
 
