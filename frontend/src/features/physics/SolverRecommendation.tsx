@@ -2,13 +2,22 @@ import React, { useEffect } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { useWizardStore } from '@/stores/wizardStore'
-import { estimateAero } from '@/lib/aeroEstimates'
+import { AERO_ASSUMPTIONS, estimateAero } from '@/lib/aeroEstimates'
 
 const REGIME_LABEL = {
   laminar: 'Laminare',
   transitional: 'Transizione',
   turbulent: 'Turbolento',
 } as const
+
+// Valori usati quando il progetto non ne ha ancora salvati: aria a 15 °C,
+// 10 m/s su 1 m. Sono modificabili qui sotto — non sono più "nascosti".
+const DEFAULT_REFERENCE = {
+  velocity: 10,
+  length: 1,
+  density: 1.225,
+  viscosity: 1.5e-5,
+}
 
 function getRecommendedSolver(physicsConfig: ReturnType<typeof useWizardStore.getState>['physicsConfig']) {
   if (physicsConfig.compressibility === 'compressible') {
@@ -22,20 +31,29 @@ function getRecommendedSolver(physicsConfig: ReturnType<typeof useWizardStore.ge
   return physicsConfig.analysisType === 'steady' ? 'simpleFoam' : 'pimpleFoam'
 }
 
+function formatLength(meters: number): string {
+  if (meters >= 0.01) return `${(meters * 1000).toFixed(3)} mm`
+  return `${(meters * 1e6).toFixed(1)} µm`
+}
+
 export function SolverRecommendation() {
   const { physicsConfig, setPhysicsConfig } = useWizardStore()
   const solver = getRecommendedSolver(physicsConfig)
 
-  // Stime da lastra piana: dicono solo se il caso è laminare/turbolento e
-  // quanto deve essere sottile la prima cella per stare a y+ = 1. Non
-  // toccano la configurazione, sono un'informazione per chi sceglie la
-  // mesh.
-  const reference = physicsConfig.referenceValues
+  const reference = { ...DEFAULT_REFERENCE, ...(physicsConfig.referenceValues ?? {}) }
+
+  // Le stime sono informative: non toccano mesh né boundary condition.
+  // Velocità, lunghezza e viscosità vengono dai valori di riferimento del
+  // progetto, che ora sono modificabili da qui.
   const aero = estimateAero({
-    velocity: reference?.velocity ?? 10,
-    length: reference?.length ?? 1,
-    nu: reference?.viscosity ?? 1.5e-5,
+    velocity: reference.velocity,
+    length: reference.length,
+    nu: reference.viscosity,
   })
+
+  const updateReference = (patch: Partial<typeof DEFAULT_REFERENCE>) => {
+    setPhysicsConfig({ referenceValues: { ...reference, ...patch } })
+  }
 
   // ponytail: prima questo pannello CALCOLAVA il solver consigliato ma
   // non lo scriveva mai in physicsConfig.solver - l'utente vedeva
@@ -67,7 +85,7 @@ export function SolverRecommendation() {
             {solver === 'buoyantSimpleFoam' && 'Solver steady-state con trasferimento di calore e buoyancy'}
             {solver === 'buoyantPimpleFoam' && 'Solver transient con trasferimento di calore e buoyancy'}
           </p>
-          
+
           <div className="space-y-2 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Tipo:</span>
@@ -87,22 +105,98 @@ export function SolverRecommendation() {
             </div>
           </div>
 
-          {aero && (
+          {/* Valori di riferimento: prima erano fissi (10 m/s, 1 m) e non
+              modificabili, quindi la stima parlava di un caso che non era
+              quello dell'utente. */}
+          <div className="mt-4 border-t pt-3">
+            <p className="text-xs font-medium mb-2">Valori di riferimento</p>
+            <div className="grid grid-cols-3 gap-2 text-xs">
+              <label className="block">
+                <span className="text-muted-foreground">Velocità [m/s]</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  className="mt-1 w-full px-2 py-1.5 rounded-lg border bg-background text-sm"
+                  value={reference.velocity}
+                  onChange={e => updateReference({ velocity: Number(e.target.value) })}
+                />
+              </label>
+              <label className="block">
+                <span className="text-muted-foreground">Lunghezza [m]</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  className="mt-1 w-full px-2 py-1.5 rounded-lg border bg-background text-sm"
+                  value={reference.length}
+                  onChange={e => updateReference({ length: Number(e.target.value) })}
+                />
+              </label>
+              <label className="block">
+                <span className="text-muted-foreground">ν [m²/s]</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1e-6}
+                  className="mt-1 w-full px-2 py-1.5 rounded-lg border bg-background text-sm"
+                  value={reference.viscosity}
+                  onChange={e => updateReference({ viscosity: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-1">
+              La lunghezza è quella caratteristica del caso (corda, diametro o lunghezza del dominio), non
+              sempre 1 m.
+            </p>
+          </div>
+
+          {aero ? (
             <div className="mt-4 border-t pt-3 space-y-2 text-xs">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Reynolds stimato:</span>
-                <span className="font-mono">{aero.reynolds.toExponential(2)}</span>
+                <span className="font-mono">
+                  {aero.reynolds.toExponential(2)} (U·L/ν)
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Regime:</span>
                 <span>{REGIME_LABEL[aero.regime]}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Prima cella (y+ = 1):</span>
-                <span className="font-mono">{(aero.firstLayerYPlus1 * 1000).toFixed(3)} mm</span>
-              </div>
+
+              {aero.wallEstimateApplicable && aero.firstLayerYPlus1 !== null && aero.firstLayerYPlus30 !== null ? (
+                <>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Prima cella (y+ = 1):</span>
+                    <span className="font-mono">{formatLength(aero.firstLayerYPlus1)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Prima cella (y+ = 30):</span>
+                    <span className="font-mono">{formatLength(aero.firstLayerYPlus30)}</span>
+                  </div>
+                </>
+              ) : (
+                <p className="text-[10px] text-muted-foreground">
+                  Stima della prima cella non mostrata: la correlazione usata descrive uno strato limite
+                  turbolento e in regime laminare non è applicabile.
+                </p>
+              )}
+
               <p className="text-[10px] text-muted-foreground pt-1">{aero.advice}</p>
+
+              <div className="pt-1">
+                <p className="text-[10px] font-medium text-muted-foreground">Ipotesi:</p>
+                <ul className="list-disc pl-4 text-[10px] text-muted-foreground space-y-0.5">
+                  {AERO_ASSUMPTIONS.map(line => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              </div>
             </div>
+          ) : (
+            <p className="mt-4 border-t pt-3 text-[10px] text-muted-foreground">
+              Stima non disponibile: servono velocità, lunghezza e viscosità maggiori di zero.
+            </p>
           )}
         </div>
       </CardContent>
