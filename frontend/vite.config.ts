@@ -26,10 +26,22 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     port: 5173,
+    // Hostname extra ammessi dal dev server, separati da virgola. Serve alle
+    // anteprime su host pubblici (proxy/container): senza, Vite risponde
+    // "Blocked request. This host is not allowed" e la pagina non si apre.
+    // Vuoto = solo localhost, come prima; niente wildcard.
+    allowedHosts: process.env.VITE_ALLOWED_HOSTS
+      ?.split(',')
+      .map(host => host.trim())
+      .filter(Boolean),
     proxy: {
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
+        // Il live dei log e' un WebSocket su /api/live/case/{id}: senza ws
+        // il proxy rifiuta l'upgrade e la UI resta in polling (il badge
+        // "live" non compare mai in sviluppo).
+        ws: true,
       },
       '/ws': {
         target: 'ws://localhost:8000',

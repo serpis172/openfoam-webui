@@ -197,6 +197,12 @@ class RefinementBox(BaseModel):
 
 class MeshSettings(BaseModel):
     mesh_type: str = "blockMesh"
+    # Solo cfMesh: "internal" mescola il volume racchiuso dallo STL (l'interno
+    # di un condotto), "external" il fluido attorno all'oggetto (aerodinamica
+    # esterna). cfMesh mescola sempre il volume delimitato dalla superficie:
+    # per l'esterno il generatore costruisce un dominio box + oggetto in
+    # cavita' (app/cfmesh_domain.py), non basta passargli l'oggetto.
+    cfmesh_domain: str = "internal"
     # Solo cfMesh: dimensione massima/minima di cella per system/meshDict.
     # Se assenti si derivano dal dominio e dalla dimensione globale
     # (templates_generator.generate_cfmesh_dict), cosi' una config vecchia
@@ -227,6 +233,16 @@ class MeshSettings(BaseModel):
         if v not in allowed:
             raise ValueError(
                 f"mesh_type non supportato: {v!r} (ammessi: {', '.join(sorted(allowed))})"
+            )
+        return v
+
+    @field_validator("cfmesh_domain")
+    @classmethod
+    def known_cfmesh_domain(cls, v: str) -> str:
+        allowed = {"internal", "external"}
+        if v not in allowed:
+            raise ValueError(
+                f"cfmesh_domain non supportato: {v!r} (ammessi: {', '.join(sorted(allowed))})"
             )
         return v
 
@@ -365,6 +381,12 @@ class CaseConfig(BaseModel):
         correttamente anche filename con più punti, es.
         "geometry.v2.final.stl" -> "geometry.v2.final")."""
         patches = {"inlet", "outlet", "walls"}
+
+        if self.mesh.mesh_type == "cfMesh" and self.mesh.cfmesh_domain == "external":
+            # Dominio esterno: le patch sono il box (inlet/outlet) e l'oggetto,
+            # che il generatore rinomina `walls` (app/cfmesh_domain.py). Non
+            # esiste nessuna patch col nome del file STL.
+            return sorted(patches)
 
         if self.mesh.mesh_type in ("snappyHexMesh", "cfMesh") and self.mesh.stl_file:
             patches.add(Path(self.mesh.stl_file).stem)

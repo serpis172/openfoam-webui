@@ -325,6 +325,19 @@ def check_mesh_inputs(case_dir: Path, mesh: dict, mesh_type: str) -> None:
             "configurazione del caso per rigenerarlo."
         )
 
+    if mesh_type == "cfMesh" and mesh.get("cfmesh_domain") == "external":
+        # Il dominio box+oggetto lo costruisce il backend al salvataggio della
+        # config (perche' li' c'e' gia' lo STL). Se manca, cartesianMesh
+        # partirebbe con un surfaceFile inesistente e fallirebbe dopo aver
+        # ripulito il caso.
+        domain_stl = case_dir / "constant/triSurface" / f"{Path(stl_file).stem}_domain.stl"
+        if not domain_stl.is_file():
+            raise RuntimeError(
+                f"Dominio cfMesh {domain_stl.name!r} mancante: salva di nuovo la "
+                "configurazione del caso (il dominio esterno viene rigenerato "
+                "dal STL della geometria)."
+            )
+
 
 def _generate_mesh(self, job_id: str, case_dir: Path, config: dict) -> dict:
     """Meshing + checkMesh + preview WebGL: fattorizzato fuori da
@@ -366,6 +379,12 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
         # (e anzi verrebbe sovrascritto). cartesianMesh legge
         # system/meshDict e constant/triSurface.
         run_step(self, job_id, case_dir, "cartesianMesh", ["cartesianMesh"])
+
+        if mesh.get("cfmesh_domain") == "external":
+            # cfMesh marca ogni patch come `wall`, compreso il box del
+            # dominio: senza questo passo le wall function e la distanza di
+            # parete verrebbero applicate anche a inlet/outlet.
+            run_step(self, job_id, case_dir, "changeDictionary", ["changeDictionary"])
     else:
         run_step(self, job_id, case_dir, "blockMesh", ["blockMesh"])
 
@@ -413,10 +432,10 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
     # foamToVTK sulla sola mesh (nessun campo risolto ancora, ma la
     # geometria si', e' quello che ci serve sia per il viewer trame
     # esistente sia per il preview WebGL qui sotto)
-    # -ascii: vtk.js legge i .vtp di bordo direttamente nel browser, ma i
-    # file XML con sezione binaria "appended" (default di foamToVTK) non
-    # sono interpretabili dal reader. ASCII costa spazio su disco, ma evita
-    # un viewer che non apre nulla.
+    # -ascii: il parser del viewer nativo (frontend/src/lib/vtp.ts) legge
+    # solo DataArray ASCII, mentre i file XML con sezione binaria
+    # "appended" (default di foamToVTK) non sono interpretabili. ASCII
+    # costa spazio su disco, ma evita un viewer che non apre nulla.
     run_step(self, job_id, case_dir, "foamToVTK", ["foamToVTK", "-latestTime", "-ascii"])
 
     try:
@@ -542,6 +561,17 @@ def _run_solver(self, job_id: str, case_dir: Path, config: dict, solver: str, pr
     mesh_report["solver"] = solver
     mesh_report["processors"] = processors
     mesh_report["completed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    # Anteprima per la dashboard (ROADMAP 5.2): extra visivo, non un passo
+    # della simulazione. Se il render non e' disponibile (niente xvfb, niente
+    # OpenGL, nessun campo) il job resta riuscito e il motivo finisce nel
+    # report, che la UI puo' mostrare.
+    try:
+        from thumbnails import render_case_thumbnail
+
+        mesh_report["thumbnail"] = render_case_thumbnail(case_dir)
+    except Exception as exc:
+        mesh_report["thumbnail_error"] = str(exc)
 
     (post_dir / "report.json").write_text(json.dumps(mesh_report, indent=2))
 

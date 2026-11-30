@@ -101,6 +101,9 @@ export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string | null)
 
   return {
     mesh_type: mesh.meshType,
+    // Significativo solo per cfMesh; il backend valida comunque il valore
+    // (internal | external) perche' finisce nella scelta del surfaceFile.
+    cfmesh_domain: mesh.meshType === 'cfMesh' ? mesh.cfmeshDomain ?? 'internal' : 'internal',
     domain_min: [...mesh.domainMin],
     domain_max: [...mesh.domainMax],
     cells: mesh.cells.map(Math.round),
@@ -125,6 +128,9 @@ export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string | null)
     // cfMesh ragiona per dimensioni assolute, non per conteggi: la
     // "dimensione globale" dello slider e' il maxCellSize di meshDict.
     max_cell_size: mesh.meshType === 'cfMesh' ? mesh.globalSize : null,
+    // minCellSize esiste solo in meshDict di cfMesh; per gli altri mesher
+    // resta null e il generatore lo ignora.
+    min_cell_size: mesh.meshType === 'cfMesh' ? mesh.minCellSize : null,
   }
 }
 
@@ -262,12 +268,26 @@ export function hydrateMesh(raw: any): Partial<MeshSettings> {
   const sizes = [0, 1, 2].map(i => (domainMax[i] - domainMin[i]) / cellsRaw[i])
   const globalSize = sizes.reduce((a, b) => a + b, 0) / 3
 
+  // Prima qui cfMesh cadeva su blockMesh: riaprendo un progetto cfMesh il
+  // wizard mostrava una mesh strutturata e il salvataggio successivo
+  // riscriveva la config con un mesher diverso da quello scelto.
+  const meshType: MeshSettings['meshType'] =
+    raw.mesh_type === 'snappyHexMesh'
+      ? 'snappyHexMesh'
+      : raw.mesh_type === 'cfMesh'
+        ? 'cfMesh'
+        : 'blockMesh'
+
   return {
-    meshType: raw.mesh_type === 'snappyHexMesh' ? 'snappyHexMesh' : 'blockMesh',
+    meshType,
+    cfmeshDomain: raw.cfmesh_domain === 'external' ? 'external' : 'internal',
     domainMin,
     domainMax,
     cells: cellsRaw,
     globalSize: Number.isFinite(globalSize) && globalSize > 0 ? globalSize : 0.1,
+    // I margini del dominio automatico non sono nella config OpenFOAM (sono
+    // input del calcolo, non del caso): restano quelli di default dello
+    // store e non vengono sovrascritti all'idratazione.
     // Il default deve stare nel fluido: l'angolo del dominio e' quasi
     // sempre fuori dal solido, l'origine quasi mai.
     locationInMesh: vector3(raw.location_in_mesh, [
@@ -275,6 +295,7 @@ export function hydrateMesh(raw: any): Partial<MeshSettings> {
       domainMin[1] + (domainMax[1] - domainMin[1]) * 0.05,
       domainMin[2] + (domainMax[2] - domainMin[2]) * 0.05,
     ]),
+    minCellSize: typeof raw.min_cell_size === 'number' ? raw.min_cell_size : null,
     surfaceRefinement: typeof raw.surface_refinement === 'number' ? raw.surface_refinement : 3,
     volumeRefinement: typeof raw.refinement_levels === 'number' ? raw.refinement_levels : 2,
     boundaryLayers: typeof raw.layers === 'number' ? raw.layers : 3,

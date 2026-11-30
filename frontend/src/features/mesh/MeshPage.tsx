@@ -99,7 +99,7 @@ export function MeshPage() {
         <Button
           onClick={() => generateMeshMutation.mutate()}
           disabled={isGenerating || !currentProject || needsGeometry}
-          title={needsGeometry ? 'Carica e seleziona una geometria STL prima di usare snappyHexMesh' : undefined}
+          title={needsGeometry ? 'Carica e seleziona una geometria STL prima di usare snappyHexMesh o cfMesh' : undefined}
           className="gap-2"
         >
           {isGenerating ? (
@@ -125,7 +125,7 @@ export function MeshPage() {
 
       {needsGeometry && (
         <div className="rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-sm text-amber-700">
-          snappyHexMesh richiede un file STL. Carica la geometria e premi
+          {meshSettings.meshType} richiede un file STL. Carica la geometria e premi
           "Usa" nella pagina Geometria: senza, il meshing non può partire.
         </div>
       )}
@@ -134,6 +134,8 @@ export function MeshPage() {
         <MeshSettingsForm
           settings={meshSettings}
           onChange={setMeshSettings}
+          projectId={currentProject?.id}
+          stlFileName={stlFileName}
         />
 
         <div className="space-y-6">

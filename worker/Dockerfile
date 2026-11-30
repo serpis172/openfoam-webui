@@ -18,6 +18,9 @@ RUN apt-get update && apt-get install -y \
     libgl1 \
     libglu1-mesa \
     libxrender1 \
+    # xvfb serve a pyvista per l'anteprima dei risultati in un container
+    # senza display (thumbnails.py chiama pyvista.start_xvfb()).
+    xvfb \
     && rm -rf /var/lib/apt/lists/*
 
 # Metodo 1: Installa OpenFOAM dalla repository ufficiale (ESI Group)
@@ -68,7 +71,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt
 
-COPY tasks.py mesh_export.py mesh_validation.py file_locking.py .
+COPY tasks.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
 
 # ponytail: prima girava come utente "foam" non-root, ma il container
 # api (backend/Dockerfile) gira come root di default e crea le cartelle
@@ -80,4 +83,12 @@ COPY tasks.py mesh_export.py mesh_validation.py file_locking.py .
 # multi-container per vederlo. Stessa fiducia (root) di entrambi i
 # lati del volume condiviso, non una via di mezzo con UID che devono
 # combaciare per sempre.
-CMD ["celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=1"]
+# --pool=solo: con il pool prefork (default) il processo figlio di celery
+# lancia i binari OpenFOAM e questi muoiono subito con SIGSEGV (exit -11),
+# senza stampare nulla. SysV/MPI e' inizializzato in una Python che ha gia'
+# thread aperti (kombu, backend Redis): il fork lascia lo stato del loader
+# incoerente e il primo OpenFOAM che parte crasha. Verificato su
+# blockMesh e cartesianMesh: prefork -> -11, solo -> mesh generata. Il
+# worker qui e' gia' limitato a un job alla volta (mem_limit/cpus nel
+# compose), quindi il pool solo non toglie parallelismo utile.
+CMD ["celery", "-A", "tasks", "worker", "--loglevel=info", "--pool=solo", "--concurrency=1"]

@@ -3,15 +3,34 @@ import { ExternalLink } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { VtkViewer } from '@/components/viewport/VtkViewer'
+import { VolumeViewer } from '@/components/viewport/VolumeViewer'
 
 interface ResultsViewerProps {
   projectId: string
 }
 
-type ViewerMode = 'native' | 'trame'
+type ViewerMode = 'surface' | 'volume' | 'trame'
+
+const MODES: { id: ViewerMode; label: string; hint: string }[] = [
+  {
+    id: 'surface',
+    label: 'Superfici (patch)',
+    hint: 'Campi sulle patch di bordo: .vtp scritti da foamToVTK',
+  },
+  {
+    id: 'volume',
+    label: 'Volume',
+    hint: 'Campo interno .vtu: sezioni, iso-superfici, linee di flusso',
+  },
+  {
+    id: 'trame',
+    label: 'Trame',
+    hint: 'Viewer PyVista/Trame affiancato, con lo stesso volume casi in sola lettura',
+  },
+]
 
 export function ResultsViewer({ projectId }: ResultsViewerProps) {
-  const [mode, setMode] = useState<ViewerMode>('native')
+  const [mode, setMode] = useState<ViewerMode>('surface')
 
   if (!projectId) {
     return (
@@ -40,60 +59,51 @@ export function ResultsViewer({ projectId }: ResultsViewerProps) {
     .replace(/\/$/, '') || undefined
   const viewerUrl = `${configuredVizUrl ?? `${window.location.protocol}//${window.location.hostname}:8081`}/?case_id=${encodeURIComponent(projectId)}`
 
-  if (mode === 'native') {
-    return (
-      <Card>
-        <CardContent className="p-4 space-y-4">
-          <div className="flex items-center gap-2">
-            <button
-              className="text-xs px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground"
-              onClick={() => setMode('native')}
-            >
-              Viewer nativo
-            </button>
-            <button
-              className="text-xs px-2.5 py-1.5 rounded-lg border hover:bg-muted"
-              onClick={() => setMode('trame')}
-            >
-              Trame (volume)
-            </button>
-          </div>
-
-          <VtkViewer projectId={projectId} />
-        </CardContent>
-      </Card>
-    )
-  }
-
   return (
     <Card>
-      <CardContent className="p-0 relative">
-        <div className="absolute top-3 left-3 z-10 flex items-center gap-2">
-          <button
-            className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-900/80 text-white hover:bg-slate-900"
-            onClick={() => setMode('native')}
-          >
-            Viewer nativo
-          </button>
-          <button className="text-xs px-2.5 py-1.5 rounded-lg bg-slate-900 text-white">
-            Trame (volume)
-          </button>
+      <CardContent className="p-4 space-y-4">
+        {/* Il selettore resta dentro la card e non nella toolbar del viewer:
+            cambiare vista e' una scelta di pagina, non un'opzione di scena. */}
+        <div className="flex flex-wrap items-center gap-2">
+          {MODES.map(option => (
+            <button
+              key={option.id}
+              type="button"
+              title={option.hint}
+              onClick={() => setMode(option.id)}
+              className={
+                mode === option.id
+                  ? 'text-xs px-2.5 py-1.5 rounded-lg bg-primary text-primary-foreground'
+                  : 'text-xs px-2.5 py-1.5 rounded-lg border hover:bg-muted'
+              }
+            >
+              {option.label}
+            </button>
+          ))}
+
+          {mode === 'trame' && (
+            <a
+              href={viewerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-auto flex items-center gap-1.5 text-xs bg-slate-900 text-white px-2.5 py-1.5 rounded-lg hover:bg-slate-800"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Schermo intero
+            </a>
+          )}
         </div>
-        <a
-          href={viewerUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="absolute top-3 right-3 z-10 flex items-center gap-1.5 text-xs bg-slate-900/80 text-white px-2.5 py-1.5 rounded-lg hover:bg-slate-900"
-        >
-          <ExternalLink className="w-3.5 h-3.5" />
-          Schermo intero
-        </a>
-        <iframe
-          src={viewerUrl}
-          className="w-full h-[600px] border-0"
-          title="Results Viewer"
-          allow="fullscreen"
-        />
+
+        {mode === 'surface' && <VtkViewer projectId={projectId} />}
+        {mode === 'volume' && <VolumeViewer projectId={projectId} />}
+        {mode === 'trame' && (
+          <iframe
+            src={viewerUrl}
+            className="w-full h-[600px] border-0 rounded-lg"
+            title="Results Viewer"
+            allow="fullscreen"
+          />
+        )}
       </CardContent>
     </Card>
   )

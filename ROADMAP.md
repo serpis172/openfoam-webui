@@ -6,6 +6,41 @@
 > l'audit. Per lo stato reale vedi [`README.md`](README.md),
 > [`docs/it/README.md`](docs/it/README.md) e [`AUDIT.md`](AUDIT.md).
 
+> **Aggiornamento novembre 2026.** Le fasi 1 (core e sicurezza), 2
+> (layout, WebSocket), 3 (meshing/cfMesh esterno) e la parte di
+> visualizzazione nativa (viewer `.vtp`, viewer `.vtu` con sezione,
+> iso-superficie e linee di flusso) sono realizzate; il resto del
+> documento resta il piano originale e va letto come tale. Lo stato
+> verificato è in [`README.md`](README.md) e [`AUDIT.md`](AUDIT.md), la
+> documentazione tecnica in [`docs/it/`](docs/it/README.md) e
+> [`docs/en/`](docs/en/README.md).
+
+### Stato reale del piano (novembre 2026)
+
+Per la verifica vale questa tabella, non il resto del documento: ogni voce
+ha uno stato, e "non fatto" ha sempre il motivo. Una roadmap che finge di
+essere completa non serve a nessuno.
+
+| § | Voce del piano | Stato |
+|---|---|---|
+| 0 | Palette | adottata dove conta: viewport `#071013`, legende mint→salmone, dettagli negativi in rosso. Non è un vincolo globale di tutte le schermate, che usano i token del tema. |
+| 1.1 | Migrazione a `foamlib` | **parziale, per scelta**: i campi in `0/` sono scritti da `foamlib` (`backend/app/foam_templates/fields.py`); `system/` e `constant/` restano testo con header esplicito. L'iniezione è già chiusa a monte da whitelist in `models.py` (nomi patch, tipi patch, solver, valori numerici), quindi migrare anche i dizionari non aggiunge sicurezza e rischia una regressione su tutti i mesher. |
+| 1.2 | Validazione BC | fatto: `CaseConfig.validate_boundary_patches_exist` blocca patch inesistenti e patch senza BC, con l'elenco di quelle disponibili. |
+| 1.3 | Mesh degeneri | fatto: `worker/mesh_validation.py` scrive `mesh_report.json` e ferma la run prima del solver. |
+| 1.4 | Lock distribuito | fatto: Redis `SET NX` per caso sopra al lock `fcntl`, con fallback se Redis manca. |
+| 2.1 | Layout a 3 pannelli | fatto: `ProjectLayout` + `ProjectWorkspace` (viewport centrale, pannello proprietà, pannello inferiore con log/residui/file). |
+| 2.2 | WebSocket al posto del polling | fatto: `WS /api/live/case/{id}`, il polling resta come fallback. |
+| 3.1 | Metriche CAD (`trimesh`) | fatto in Python puro (`backend/app/stl_geometry.py`): bbox, area, volume, **area frontale**, lunghezza caratteristica, chiusura della superficie e riparazione. Niente `trimesh`: servono poche metriche e un controllo di manifoldità, non un motore CAD, e una dipendenza in più andrebbe validata su STL industriali. |
+| 3.1 | Re, modello di turbolenza, prima cella | fatto lato client (`lib/aeroEstimates.ts` + `SolverRecommendation`, con ipotesi dichiarate); la lunghezza caratteristica si preleva ora dal pannello Geometria invece di misurarla a mano. |
+| 3.2 | Named selections dal viewport | **parziale**: regioni box nominate (`refinement_boxes` → `refinementRegions` per snappy, `objectRefinements` per cfMesh) configurabili in UI. Il click sulla patch nel viewport non c'è: il preview mesh non conserva la mappa faccia→patch, quindi una selezione sarebbe decorativa. |
+| 3.2 | cfMesh come alternativa | fatto (immagine worker, `meshDict`, selettore in UI, dominio esterno). |
+| 4.1 | Abbandono del container `viz` | **parziale**: il viewer nativo copre superfici e volumi; Trame resta per i formati che il parser non legge (`.vtm`, `.vtp` binari). |
+| 4.2 | Viewer VTK (`vtk.js`) | fatto con **three.js** invece di vtk.js: three era già la dipendenza di geometria e mesh, e una sola libreria 3D pesa meno di due. Clip plane, iso-superfici e streamlines ci sono. |
+| 5.1 | Ginkgo (GPU) | **non fatto, per scelta**: richiede OpenFOAM compilato contro Ginkgo e una GPU visibile al worker. Scriverlo "alla cieca" produrrebbe una configurazione che fallisce in produzione e che nessun test qui può smentire. Cosa serve: immagine CUDA + Ginkgo + OpenFOAM patchato, `fvSolution` con i solver Ginkgo, benchmark misurato su un caso reale (DrivAer). |
+| 5.2 | Thumbnail dalla dashboard | fatto: `worker/thumbnails.py` rende la sezione a fine run, `GET /api/jobs/case/{id}/thumbnail` la serve, la card la mostra. |
+| 7.1 | "Zero parser regex" | **non fatto, per scelta**: i parser di log e residui leggono l'output testuale di OpenFOAM, non dizionari; `foamlib` non li sostituisce e riscriverli non cambierebbe il comportamento. |
+| 7.6 | Speedup GPU misurabile | non fatto: dipende da 5.1 e da un benchmark con GPU. |
+
 > 🇮🇹 Diario tecnico interno e piano di implementazione graduale.
 > Questo documento sostituisce le precedenti iterazioni della roadmap e definisce il percorso ingegneristico esatto per portare la piattaforma da un wrapper OpenFOAM a una piattaforma CFD web nativa, in grado di competere con software commerciali come SimFlow.
 

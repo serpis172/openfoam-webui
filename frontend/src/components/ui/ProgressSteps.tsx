@@ -10,7 +10,11 @@ interface ProgressStepsProps {
 
 export function ProgressSteps({ steps, current, onStepClick }: ProgressStepsProps) {
   return (
-    <div className="flex items-center gap-2 overflow-x-auto pb-2">
+    // flex-wrap invece di overflow-x-auto: a 1024px le sei tappe non
+    // entrano e la barra diventava un riquadro scrollabile con le frecce,
+    // nascondendo Simulazione e Risultati (le due che l'utente cerca di
+    // piu'). Andando a capo restano tutte visibili.
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-2">
       {steps.map((step, index) => {
         const isCompleted = index < current
         const isCurrent = index === current
@@ -25,7 +29,7 @@ export function ProgressSteps({ steps, current, onStepClick }: ProgressStepsProp
           <React.Fragment key={step}>
             {index > 0 && (
               <div className={cn(
-                'h-0.5 w-8 flex-shrink-0',
+                'hidden h-0.5 w-6 flex-shrink-0 sm:block',
                 isCompleted ? 'bg-success' : 'bg-muted'
               )} />
             )}
@@ -34,7 +38,7 @@ export function ProgressSteps({ steps, current, onStepClick }: ProgressStepsProp
               onClick={() => isClickable && onStepClick(index)}
               disabled={!isClickable}
               className={cn(
-                'flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors',
+                'flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs transition-colors sm:px-3 sm:text-sm',
                 isCurrent && 'bg-primary/10 text-primary font-medium',
                 isCompleted && 'text-success',
                 !isCompleted && !isCurrent && 'text-muted-foreground',

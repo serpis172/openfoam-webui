@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/Card'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import type { Project } from '@/types/project'
 import { formatDate } from '@/lib/utils'
+import { ProjectThumbnail } from './ProjectThumbnail'
 
 interface ProjectCardProps {
   project: Project
@@ -49,6 +50,7 @@ export function ProjectCard({ project, viewMode }: ProjectCardProps) {
     <Link to={`/projects/${project.id}`}>
       <Card className="hover:shadow-md transition-shadow h-full">
         <CardContent className="p-6">
+          {project.hasThumbnail && <ProjectThumbnail projectId={project.id} />}
           <div className="flex items-start justify-between mb-4">
             <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center">
               <Box className="w-6 h-6 text-primary" />

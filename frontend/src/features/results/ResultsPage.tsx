@@ -16,12 +16,15 @@ export function ResultsPage() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <div className="lg:col-span-3">
+      {/* min-w-0 sui figli della grid: senza, un contenuto non comprimibile
+          (la barra del viewer) allargava la colonna e i testi del pannello
+          destro uscivano dalla pagina. */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-4">
+        <div className="min-w-0 xl:col-span-3">
           <ResultsViewer projectId={currentProject?.id || ''} />
         </div>
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <ResultsControls />
           <ResultsExport projectId={currentProject?.id || ''} />
         </div>

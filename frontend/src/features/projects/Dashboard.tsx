@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Plus, Search, Filter, Grid, List } from 'lucide-react'
+import { Plus, Search, Grid, List } from 'lucide-react'
 import { projectsApi } from '@/api/projects'
 import { Button } from '@/components/ui/Button'
 import { ProjectCard } from './ProjectCard'
@@ -11,11 +11,12 @@ import { SkeletonLoader } from '@/components/ui/SkeletonLoader'
 export function Dashboard() {
   const [search, setSearch] = useState('')
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
+  const [solver, setSolver] = useState('')
   const [createModalOpen, setCreateModalOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['projects', search],
-    queryFn: () => projectsApi.list({ q: search }),
+    queryKey: ['projects', search, solver],
+    queryFn: () => projectsApi.list({ q: search, solver: solver || undefined }),
   })
 
   const projects = data?.items || []
@@ -50,9 +51,24 @@ export function Dashboard() {
           />
         </div>
 
-        <Button variant="outline" size="icon" disabled title="Filtri avanzati non ancora implementati">
-          <Filter className="w-4 h-4" />
-        </Button>
+        {/* Il backend filtra gia' per solver (GET /cases/?solver=): il
+            pulsante "Filtri" era disabilitato con un titolo che rimandava a
+            una feature inesistente. Un select fa la stessa cosa con meno
+            UI. */}
+        <select
+          value={solver}
+          onChange={(e) => setSolver(e.target.value)}
+          className="px-3 py-2 rounded-lg border bg-background text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+          title="Filtra per solver"
+        >
+          <option value="">Tutti i solver</option>
+          <option value="simpleFoam">simpleFoam</option>
+          <option value="pimpleFoam">pimpleFoam</option>
+          <option value="icoFoam">icoFoam</option>
+          <option value="rhoSimpleFoam">rhoSimpleFoam</option>
+          <option value="rhoPimpleFoam">rhoPimpleFoam</option>
+          <option value="buoyantSimpleFoam">buoyantSimpleFoam</option>
+        </select>
 
         <div className="flex rounded-lg border overflow-hidden">
           <Button

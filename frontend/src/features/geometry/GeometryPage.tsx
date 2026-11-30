@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState } from 'react'
 import { GeometryUpload } from './GeometryUpload'
 import { GeometryStats } from './GeometryStats'
 import { GeometryValidation } from './GeometryValidation'
+import { GeometryAnalysis } from './GeometryAnalysis'
 import { useProjectStore } from '@/stores/projectStore'
 import type { GeometryStats as GeometryStatsType, GeometryValidation as GeometryValidationType } from '@/types/geometry'
 
@@ -34,6 +35,7 @@ export function GeometryPage() {
         <div className="space-y-6">
           <GeometryUpload projectId={currentProject?.id || ''} />
           <GeometryStats stats={stats} />
+          <GeometryAnalysis projectId={currentProject?.id || ''} />
         </div>
 
         <div className="space-y-6">

@@ -3,6 +3,7 @@ import type { PhysicsConfig } from '@/types/physics'
 import type { MeshSettings } from '@/types/mesh'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
 import { recommendedSolver, configToWizard } from '@/lib/configMapping'
+import { reconcileBoundaries } from '@/lib/patchBoundaries'
 
 export type WizardStep =
   | 'geometry'
@@ -80,12 +81,14 @@ const defaultBoundaries: BoundaryCondition[] = [
 const defaultMeshSettings: MeshSettings = {
   meshType: 'blockMesh',
   globalSize: 0.1,
+  minCellSize: null,
   surfaceRefinement: 3,
   volumeRefinement: 2,
   boundaryLayers: 3,
   firstLayerThickness: 0.001,
   growthRatio: 1.2,
   processors: 4,
+  cfmeshDomain: 'internal',
   domainMin: [-1, -1, -1],
   domainMax: [5, 1, 1],
   cells: [60, 20, 20],
@@ -94,6 +97,12 @@ const defaultMeshSettings: MeshSettings = {
   locationInMesh: [-0.9, -0.9, -0.9],
   refinementDistances: [],
   refinementBoxes: [],
+  // Regole classiche del calcolo esterno: 1 lunghezza a monte, 3 a valle,
+  // 1 lateralmente. Sono i default di backend/app/domain_auto.py.
+  domainUpstream: 1,
+  domainDownstream: 3,
+  domainLateral: 1,
+  domainVertical: 1,
 }
 
 const defaultPhysicsConfig: PhysicsConfig = {
@@ -125,38 +134,35 @@ export const useWizardStore = create<WizardState>((set) => ({
   })),
   setGeometryFile: (file) => set({ geometryFile: file }),
   setStlFileName: (name) => set((state) => {
-    if (!name) return { stlFileName: null }
+    const stlFileName = name ?? null
 
-    // snappyHexMesh crea un patch col nome del file STL: senza una
-    // boundary condition per quel patch, 0/U e 0/p non coprono tutte le
-    // patch della mesh e il solver si ferma a runtime. Aggiungerla qui
-    // rende il flusso "carica STL -> genera mesh -> esegui" lineare.
-    const patchName = name.replace(/\.[^.]+$/, '')
-    const alreadyPresent = state.boundaryConditions.some(bc => bc.patchName === patchName)
-
+    // Le boundary condition seguono le patch che il mesher produce davvero:
+    // con snappyHexMesh (o cfMesh interno) nasce una patch col nome del file
+    // STL, con cfMesh esterno l'oggetto diventa `walls` e quella patch non
+    // esiste. Aggiungerla/toglierla qui rende lineare il flusso "carica STL
+    // -> scegli mesher -> genera": senza, il backend rifiuta la config per
+    // una patch mancante o inesistente.
     return {
-      stlFileName: name,
-      boundaryConditions: alreadyPresent
-        ? state.boundaryConditions
-        : [
-            ...state.boundaryConditions,
-            {
-              id: `bc_geometry_${patchName}`,
-              name: patchName,
-              patchName,
-              type: 'noSlipWall',
-              parameters: {},
-              faceIds: [],
-              color: '#a78bfa',
-              valid: true,
-              errors: [],
-            },
-          ],
+      stlFileName,
+      boundaryConditions: reconcileBoundaries(
+        state.meshSettings,
+        stlFileName,
+        state.boundaryConditions,
+      ),
     }
   }),
-  setMeshSettings: (settings) => set((state) => ({
-    meshSettings: { ...state.meshSettings, ...settings },
-  })),
+  setMeshSettings: (settings) => set((state) => {
+    const meshSettings = { ...state.meshSettings, ...settings }
+
+    return {
+      meshSettings,
+      boundaryConditions: reconcileBoundaries(
+        meshSettings,
+        state.stlFileName,
+        state.boundaryConditions,
+      ),
+    }
+  }),
   setPhysicsConfig: (config) => set((state) => {
     const merged = { ...state.physicsConfig, ...config }
     // Il solver segue sempre le scelte di analisi/comprimibilita'/termica:

@@ -1,13 +1,40 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Plus, Trash2, AlertTriangle } from 'lucide-react'
+import { Plus, Trash2, AlertTriangle, Loader2, Wand2 } from 'lucide-react'
 import type { MeshSettings } from '@/types/mesh'
 import { baseCellSize, cellSizeAtLevel, estimateCellCount } from '@/lib/meshEstimate'
+import { domainApi } from '@/api/domain'
+
+// Le tre scelte erano tre colonne fisse: a finestre da 1024px ogni colonna
+// era larga ~110px e "snappyHexMesh" usciva dal proprio riquadro,
+// sovrapponendosi al titolo della successiva. Una riga per mesher (titolo a
+// sinistra, descrizione a destra) regge qualunque larghezza.
+const MESH_TYPES: { id: MeshSettings['meshType']; name: string; description: string }[] = [
+  {
+    id: 'blockMesh',
+    name: 'blockMesh',
+    description: 'Mesh strutturata uniforme, per domini semplici',
+  },
+  {
+    id: 'snappyHexMesh',
+    name: 'snappyHexMesh',
+    description: 'Mesh automatica da STL, con raffinamento locale',
+  },
+  {
+    id: 'cfMesh',
+    name: 'cfMesh',
+    description: 'cartesianMesh: robusta su STL “sporchi” e geometrie complesse',
+  },
+]
 
 interface MeshSettingsFormProps {
   settings: MeshSettings
   onChange: (settings: Partial<MeshSettings>) => void
+  /** Progetto sul server: serve al calcolo del dominio automatico, che legge
+   * il bounding box dell'STL gia' caricato. */
+  projectId?: string
+  stlFileName?: string | null
 }
 
 function round(n: number, decimals = 4): number {
@@ -15,7 +42,51 @@ function round(n: number, decimals = 4): number {
   return Math.round(n * f) / f
 }
 
-export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) {
+export function MeshSettingsForm({ settings, onChange, projectId, stlFileName }: MeshSettingsFormProps) {
+  const [domainBusy, setDomainBusy] = useState(false)
+  const [domainError, setDomainError] = useState<string | null>(null)
+  const [domainInfo, setDomainInfo] = useState<
+    { reference: number; blockage: number } | null
+  >(null)
+
+  const computeDomain = async () => {
+    if (!projectId) {
+      setDomainError('Apri un progetto per calcolare il dominio dalla geometria.')
+      return
+    }
+
+    setDomainBusy(true)
+    setDomainError(null)
+
+    try {
+      const suggestion = await domainApi.suggest(projectId, {
+        stl_file: stlFileName ?? '',
+        upstream: settings.domainUpstream,
+        downstream: settings.domainDownstream,
+        lateral: settings.domainLateral,
+        vertical: settings.domainVertical,
+        // La dimensione di cella dello slider e' anche il passo del dominio:
+        // cosi' i conteggi proposti corrispondono a quello che l'utente
+        // stava gia' guardando.
+        cell_size: settings.globalSize,
+      })
+
+      onChange({
+        domainMin: suggestion.domain_min,
+        domainMax: suggestion.domain_max,
+        cells: suggestion.cells,
+      })
+      setDomainInfo({
+        reference: suggestion.reference_length,
+        blockage: suggestion.blockage_ratio,
+      })
+    } catch (error: any) {
+      setDomainError(error?.message ?? 'Calcolo del dominio non riuscito')
+    } finally {
+      setDomainBusy(false)
+    }
+  }
+
   const base = baseCellSize(settings)
   const avgBase = (base[0] + base[1] + base[2]) / 3
   const estimate = estimateCellCount(settings)
@@ -86,42 +157,89 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
       <CardContent className="space-y-6">
         <div>
           <label className="block text-sm font-medium mb-2">Tipo Mesh</label>
-          <div className="grid grid-cols-3 gap-3">
-            <button
-              onClick={() => onChange({ meshType: 'blockMesh' })}
-              className={`p-4 rounded-lg border-2 text-left transition-all ${
-                settings.meshType === 'blockMesh' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
-              }`}
-            >
-              <h3 className="font-medium text-sm mb-1">blockMesh</h3>
-              <p className="text-xs text-muted-foreground">Mesh strutturata uniforme, per domini semplici</p>
-            </button>
-            <button
-              onClick={() => onChange({ meshType: 'snappyHexMesh' })}
-              className={`p-4 rounded-lg border-2 text-left transition-all ${
-                settings.meshType === 'snappyHexMesh' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
-              }`}
-            >
-              <h3 className="font-medium text-sm mb-1">snappyHexMesh</h3>
-              <p className="text-xs text-muted-foreground">Mesh automatica da STL, con raffinamento locale</p>
-            </button>
-            <button
-              onClick={() => onChange({ meshType: 'cfMesh' })}
-              className={`p-4 rounded-lg border-2 text-left transition-all ${
-                settings.meshType === 'cfMesh' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
-              }`}
-            >
-              <h3 className="font-medium text-sm mb-1">cfMesh</h3>
-              <p className="text-xs text-muted-foreground">cartesianMesh: robusta su STL “sporchi” e geometrie complesse</p>
-            </button>
+          <div className="space-y-2">
+            {MESH_TYPES.map(option => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => onChange({ meshType: option.id })}
+                className={`flex w-full items-start gap-3 rounded-lg border-2 p-3 text-left transition-all ${
+                  settings.meshType === option.id ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
+                }`}
+              >
+                <h3 className="w-32 shrink-0 text-sm font-medium">{option.name}</h3>
+                <p className="text-xs text-muted-foreground">{option.description}</p>
+              </button>
+            ))}
           </div>
 
           {settings.meshType === 'cfMesh' && (
-            <p className="mt-2 text-[11px] text-amber-600">
-              `cartesianMesh` mescola il volume <strong>delimitato</strong> dallo STL: per
-              aerodinamica esterna serve un STL di dominio (un contenitore con la cavità
-              dell'oggetto), non il solo oggetto — altrimenti la mesh è il suo interno.
-            </p>
+            <div className="mt-3 space-y-2">
+              <span className="block text-sm font-medium">Cosa meshare</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => onChange({ cfmeshDomain: 'external' })}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    settings.cfmeshDomain === 'external'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <h4 className="font-medium text-sm mb-1">Esterno (aerodinamica)</h4>
+                  <p className="text-xs text-muted-foreground">
+                    Il fluido attorno all'oggetto: dominio box + geometria in cavità
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChange({ cfmeshDomain: 'internal' })}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    settings.cfmeshDomain === 'internal'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <h4 className="font-medium text-sm mb-1">Interno</h4>
+                  <p className="text-xs text-muted-foreground">
+                    Il volume racchiuso dallo STL (condotti, valvole)
+                  </p>
+                </button>
+              </div>
+
+              <p className="text-[11px] text-muted-foreground">
+                `cartesianMesh` mescola sempre il volume <strong>delimitato</strong> dalla
+                superficie. In modalità esterna il dominio (Min/Max qui sotto) diventa il box
+                del tunnel e le patch prendono i nomi <code className="font-mono">inlet</code>{' '}
+                (faccia a x-min), <code className="font-mono">outlet</code> (le altre cinque) e{' '}
+                <code className="font-mono">walls</code> (l'oggetto), così le boundary condition
+                di default restano valide.
+              </p>
+
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  Dimensione minima cella (m)
+                </label>
+                <input
+                  type="number"
+                  step="0.0001"
+                  min="0"
+                  placeholder="automatica"
+                  value={settings.minCellSize ?? ''}
+                  onChange={(e) => {
+                    const value = e.target.value === '' ? null : parseFloat(e.target.value)
+                    onChange({ minCellSize: value !== null && Number.isFinite(value) && value > 0 ? value : null })
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
+                />
+                <p className="text-xs text-muted-foreground mt-1">
+                  <code className="font-mono">minCellSize</code> di <code className="font-mono">meshDict</code>:
+                  nessuna cella scende sotto questo valore. Vuoto = derivato dal raffinamento di
+                  superficie (cfMesh rifiuta un minimo piu' grande della cella di bordo, il backend lo
+                  limita comunque).
+                </p>
+              </div>
+            </div>
           )}
         </div>
 
@@ -274,6 +392,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               ))}
             </div>
 
+            {settings.meshType === 'snappyHexMesh' && (
             <div>
               <label className="block text-sm font-medium mb-2">Punto nel fluido (locationInMesh)</label>
               <input
@@ -293,6 +412,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                 cade quasi sempre dentro il solido e produce una mesh a 0 celle.
               </p>
             </div>
+            )}
 
             <div>
               <label className="block text-sm font-medium mb-2">Boundary Layers: {settings.boundaryLayers}</label>
@@ -328,6 +448,73 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
 
         <div className="space-y-4">
           <h3 className="font-medium">Dominio Computazionale</h3>
+
+          {/* Il dominio si dimensiona rispetto all'oggetto (1 lunghezza a
+              monte, 3 a valle, 1 lateralmente), non in metri assoluti: i
+              moltiplicatori qui sotto sono quelli, e il calcolo lo fa il
+              backend sul bounding box dell'STL gia' caricato. */}
+          <div className="border rounded-xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h4 className="text-sm font-medium">Dominio automatico dal modello</h4>
+                <p className="text-xs text-muted-foreground">
+                  Margini in lunghezze di riferimento (l'estensione in x dell'oggetto).
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 shrink-0"
+                onClick={() => void computeDomain()}
+                disabled={domainBusy}
+                title={stlFileName ? `Geometria: ${stlFileName}` : 'Carica e seleziona una geometria STL'}
+              >
+                {domainBusy
+                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  : <Wand2 className="w-3.5 h-3.5" />}
+                Calcola
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                { key: 'domainUpstream', label: 'A monte (L)' },
+                { key: 'domainDownstream', label: 'A valle (L)' },
+                { key: 'domainLateral', label: 'Laterale (L)' },
+                { key: 'domainVertical', label: 'Verticale (L)' },
+              ] as const).map(field => (
+                <div key={field.key}>
+                  <label className="block text-[10px] text-muted-foreground">{field.label}</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={settings[field.key]}
+                    onChange={(e) =>
+                      onChange({ [field.key]: Math.max(0, parseFloat(e.target.value) || 0) } as Partial<MeshSettings>)
+                    }
+                    className="w-full px-2 py-1.5 rounded-lg border bg-background text-sm"
+                  />
+                </div>
+              ))}
+            </div>
+
+            {domainInfo && (
+              <p className="text-xs text-muted-foreground">
+                Lunghezza di riferimento: <span className="font-mono">{domainInfo.reference.toPrecision(4)} m</span>
+                {' · '}rapporto di blocco:{' '}
+                <span className={domainInfo.blockage > 0.05 ? 'text-amber-600 font-medium' : 'font-mono'}>
+                  {(domainInfo.blockage * 100).toFixed(1)}%
+                </span>
+                {domainInfo.blockage > 0.05 && ' — sopra il 5% i contorni influenzano il risultato'}
+              </p>
+            )}
+
+            {domainError && (
+              <p className="text-xs text-destructive">{domainError}</p>
+            )}
+          </div>
+
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs text-muted-foreground mb-1">Min (x y z)</label>

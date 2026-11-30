@@ -170,3 +170,108 @@ def test_celery_app_is_the_one_under_test():
     # resterebbe silenziosamente inefficace: questo ancoraggio lo rende
     # rumoroso.
     assert jobs_router.celery_app is celery_app
+
+
+class FakeAsyncResult:
+    def __init__(self, state: str):
+        self.state = state
+
+
+def test_delete_run_removes_only_the_history_entry(monkeypatch):
+    """Rimuovere una run non deve toccare i file: lo storico e' solo
+    case.json. Una run conclusa sparisce, le altre restano."""
+
+    case_id = make_case()
+    path = case_file(case_id, "case.json")
+    meta = json.loads(path.read_text())
+    meta["runs"] = [
+        {"job_id": "job-old", "kind": "run", "processors": 1, "dispatched_at": "2026-01-01T00:00:00Z"},
+        {"job_id": "job-new", "kind": "run", "processors": 2, "dispatched_at": "2026-01-02T00:00:00Z"},
+    ]
+    meta["last_job_id"] = "job-new"
+    path.write_text(json.dumps(meta))
+
+    monkeypatch.setattr(
+        jobs_router.celery_app,
+        "AsyncResult",
+        lambda job_id: FakeAsyncResult("SUCCESS"),
+    )
+
+    response = client.delete(f"/api/jobs/case/{case_id}/runs/job-new")
+
+    assert response.status_code == 200
+    meta = json.loads(path.read_text())
+    assert [run["job_id"] for run in meta["runs"]] == ["job-old"]
+    # last_job_id segue lo storico invece di puntare a una run sparita.
+    assert meta["last_job_id"] == "job-old"
+
+
+def test_delete_run_refuses_while_the_job_is_running(monkeypatch):
+    case_id = make_case()
+    path = case_file(case_id, "case.json")
+    meta = json.loads(path.read_text())
+    meta["runs"] = [{"job_id": "job-live", "kind": "run", "processors": 1}]
+    path.write_text(json.dumps(meta))
+
+    monkeypatch.setattr(
+        jobs_router.celery_app,
+        "AsyncResult",
+        lambda job_id: FakeAsyncResult("STARTED"),
+    )
+
+    response = client.delete(f"/api/jobs/case/{case_id}/runs/job-live")
+
+    assert response.status_code == 409
+    assert "annulla" in response.json()["detail"]
+
+
+def test_delete_unknown_run_is_404(monkeypatch):
+    case_id = make_case()
+
+    monkeypatch.setattr(
+        jobs_router.celery_app,
+        "AsyncResult",
+        lambda job_id: FakeAsyncResult("SUCCESS"),
+    )
+
+    assert client.delete(f"/api/jobs/case/{case_id}/runs/nope").status_code == 404
+
+
+def test_thumbnail_is_served_when_the_run_left_one():
+    case_id = make_case()
+    path = case_file(case_id, "postProcessing/thumbnail.png")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Un PNG non serve davvero: l'endpoint restituisce il file, non lo
+    # interpreta. Basta che i byte tornino identici.
+    path.write_bytes(b"\x89PNG\r\n\x1a\nthumb")
+
+    response = client.get(f"/api/jobs/case/{case_id}/thumbnail")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.content.startswith(b"\x89PNG")
+
+
+def test_thumbnail_is_404_before_a_run():
+    case_id = make_case()
+
+    response = client.get(f"/api/jobs/case/{case_id}/thumbnail")
+
+    assert response.status_code == 404
+    assert "anteprima" in response.json()["detail"].lower()
+
+
+def test_case_list_marks_whether_a_thumbnail_exists():
+    case_id = make_case()
+    before = client.get("/api/cases/").json()["items"]
+
+    assert all(item["thumbnail"] is False for item in before if item["id"] == case_id)
+
+    thumb = case_file(case_id, "postProcessing/thumbnail.png")
+    thumb.parent.mkdir(parents=True, exist_ok=True)
+    thumb.write_bytes(b"\x89PNG\r\n\x1a\nthumb")
+
+    after = client.get("/api/cases/").json()["items"]
+    marked = next(item for item in after if item["id"] == case_id)
+    assert marked["thumbnail"] is True

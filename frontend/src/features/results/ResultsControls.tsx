@@ -3,10 +3,26 @@ import { Layers, Palette, Wind, Radio } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 
 const VIEWER_CONTROLS = [
-  { icon: Palette, label: 'Campo', description: 'pressione, velocità, k, omega — dipende dai campi scritti dal solver' },
-  { icon: Layers, label: 'Tempo', description: 'ogni timestep salvato, aggiornato in automatico durante una run live' },
-  { icon: Wind, label: 'Slice / Streamlines / Iso-surface', description: 'visualizzazioni combinabili tra loro' },
-  { icon: Radio, label: 'Live', description: 'segue l\'ultimo risultato mentre il solver gira, o resta fermo su un istante scelto' },
+  {
+    icon: Palette,
+    label: 'Campo',
+    description: 'pressione, velocità, k, omega — dipende dai campi scritti dal solver',
+  },
+  {
+    icon: Layers,
+    label: 'Range colore',
+    description: 'completo (min/max) oppure 2–98%, che ignora le celle fuori scala',
+  },
+  {
+    icon: Wind,
+    label: 'Viste',
+    description: 'superfici delle patch, sezione/iso-superficie/linee di flusso sul volume',
+  },
+  {
+    icon: Radio,
+    label: 'Live e animazione',
+    description: 'segue l\'ultimo risultato mentre il solver gira, o riproduce i tempi salvati',
+  },
 ]
 
 export function ResultsControls() {
@@ -17,9 +33,8 @@ export function ResultsControls() {
       </CardHeader>
       <CardContent>
         <p className="text-sm text-muted-foreground mb-4">
-          I controlli sono nella barra in alto del viewer 3D qui a fianco (rendering
-          server-side: su mesh da milioni di celle un controllo separato qui non
-          reggerebbe comunque il volume di dati).
+          File, campo, vista e camera si comandano dalla barra sopra il viewer 3D.
+          Qui sotto cosa contiene ciascun controllo.
         </p>
 
         <div className="space-y-3">

@@ -5,10 +5,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
 
 from app.config import settings
+from app.domain_auto import suggest_domain_from_file
+from app.cfmesh_domain import read_stl
 from app.models import CaseConfig, CaseCreate
 from app.security import safe_join, validate_case_id
+from app.stl_geometry import analyse, analyse_stl, repair as repair_geometry, write_ascii_stl
 from app.templates_generator import generate_case_files
 
 router = APIRouter(tags=["cases"])
@@ -117,6 +121,11 @@ def list_cases(
         if solver and meta.get("solver") != solver:
             continue
 
+        # Segnale per la dashboard: l'anteprima esiste gia' su disco? Costa
+        # una stat per caso, mentre generarla o scaricarla costerebbe molto
+        # di piu' per una card che magari non si guarda nemmeno.
+        meta["thumbnail"] = (p / "postProcessing/thumbnail.png").is_file()
+
         items.append(meta)
 
     # ponytail: prima ordinava sorted(iterdir(), reverse=True), cioe' per
@@ -219,3 +228,120 @@ def update_config(case_id: str, config: CaseConfig):
         "case_id": case_id,
                 "solver": config.physics.solver,
     }
+
+
+class DomainSuggestionRequest(BaseModel):
+    """Margini del dominio in lunghezze di riferimento della geometria.
+    I limiti superiori non sono arbitrari: oltre ~10 lunghezze a valle una
+    mesh diventa ingestibile senza cambiare il risultato."""
+
+    stl_file: str = ""
+    upstream: float = Field(default=1.0, ge=0, le=20)
+    downstream: float = Field(default=3.0, ge=0, le=50)
+    lateral: float = Field(default=1.0, ge=0, le=20)
+    vertical: float = Field(default=1.0, ge=0, le=20)
+    cell_size: float | None = Field(default=None, gt=0)
+
+
+def _resolve_geometry(case_dir: Path, stl_file: str) -> Path:
+    """Percorso dell'STL richiesto, o del primo STL del caso se il nome e'
+    vuoto. Un nome vuoto non e' un errore: la UI puo' chiedere "analizza la
+    geometria" senza sapere quale sia la piu' recente."""
+    tri_surface = case_dir / "constant/triSurface"
+    name = Path(stl_file).name if stl_file else ""
+
+    if name:
+        path = safe_join(tri_surface, name)
+        if not path.is_file():
+            raise HTTPException(
+                status_code=404,
+                detail=f"STL {name!r} non trovato in constant/triSurface: caricalo di nuovo.",
+            )
+        return path
+
+    candidates = sorted(
+        p for p in tri_surface.glob("*.stl")
+        if p.is_file() and not p.name.endswith("_domain.stl")
+    )
+    if not candidates:
+        raise HTTPException(
+            status_code=404,
+            detail="Nessuna geometria STL nel caso: carica un file prima di analizzarlo.",
+        )
+    return candidates[0]
+
+
+@router.get("/{case_id}/geometry")
+def geometry(case_id: str, stl_file: str = Query("", description="Nome STL in constant/triSurface")):
+    """Metriche geometriche dello STL: bbox, area, volume, area frontale,
+    lunghezza caratteristica, chiusura della superficie.
+
+    Serve al pannello Geometria e alla stima di Reynolds: la lunghezza
+    caratteristica e' quella che l'utente deve inserire in Fisica, e finora
+    doveva misurarla a mano nel CAD.
+    """
+    case_dir = case_dir_or_404(case_id)
+    path = _resolve_geometry(case_dir, stl_file)
+
+    try:
+        result = analyse_stl(path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return {"case_id": case_id, **result}
+
+
+@router.post("/{case_id}/geometry/repair")
+def geometry_repair(case_id: str, stl_file: str = Query("", description="Nome STL in constant/triSurface")):
+    """Scrive `<nome>_repaired.stl` accanto all'originale (che non viene
+    toccato) con vertici saldati, triangoli degeneri/duplicati rimossi e
+    normali coerenti. I buchi non vengono tappati: restano nel report."""
+    case_dir = case_dir_or_404(case_id)
+    path = _resolve_geometry(case_dir, stl_file)
+
+    try:
+        triangles = read_stl(path)
+        before = analyse(triangles, stl_file=path.name)
+        repaired, summary = repair_geometry(triangles)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    target = path.with_name(f"{path.stem}_repaired.stl")
+    write_ascii_stl(target, repaired, name=target.stem)
+
+    return {
+        "case_id": case_id,
+        "source_file": path.name,
+        "repaired_file": target.name,
+        "summary": summary,
+        "before": before,
+        "after": analyse_stl(target),
+    }
+
+
+@router.post("/{case_id}/domain-suggestion")
+def domain_suggestion(case_id: str, payload: DomainSuggestionRequest):
+    """Dominio box calcolato dal bounding box della geometria.
+
+    Il calcolo e' nel backend, non nel browser, perche' il bounding box
+    esatto sta nell'STL sul server: il frontend conosce solo i byte che ha
+    caricato, e dopo un reload non li ha piu'. Il risultato e' una proposta:
+    l'utente puo' modificarla a mano prima di salvare.
+    """
+    case_dir = case_dir_or_404(case_id)
+
+    path = _resolve_geometry(case_dir, payload.stl_file)
+
+    try:
+        suggestion = suggest_domain_from_file(
+            path,
+            upstream=payload.upstream,
+            downstream=payload.downstream,
+            lateral=payload.lateral,
+            vertical=payload.vertical,
+            cell_size=payload.cell_size,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return {"case_id": case_id, **suggestion}

@@ -9,6 +9,8 @@ export interface Project {
   createdAt: string
   updatedAt: string
   thumbnailUrl?: string
+  /** true quando il worker ha salvato un'anteprima PNG della run. */
+  hasThumbnail?: boolean
   tags: string[]
   lastRunId?: string
   owner?: string

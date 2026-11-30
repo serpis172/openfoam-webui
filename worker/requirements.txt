@@ -1,4 +1,10 @@
 celery[redis]==5.3.6
+# kombu non e' pinnato da celery: le versioni recenti (5.7) rifiutano
+# redis-py 5.x all'avvio del worker ("Redis transport requires redis-py
+# versions 6.1.0 or later"). Con tutte le altre dipendenze bloccate,
+# lasciare libero kombu rende l'immagine non riproducibile: il worker
+# funziona o no a seconda del giorno in cui e' stata costruita.
+kombu==5.3.6
 redis==5.0.1
 # per l'export del preview mesh WebGL (worker/mesh_export.py)
 pyvista==0.43.2

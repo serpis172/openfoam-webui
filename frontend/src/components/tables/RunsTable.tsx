@@ -11,13 +11,39 @@ import { useToast } from '@/hooks/useToast'
 interface RunsTableProps {
   runs: Run[]
   onCancelled?: () => void
+  /** Caso a cui appartiene lo storico: serve a rimuovere una run. */
+  caseId?: string
+  onDeleted?: () => void
 }
 
 const CANCELLABLE_STATUSES = new Set(['queued', 'preparing', 'meshing', 'running', 'postprocessing'])
 
-export function RunsTable({ runs, onCancelled }: RunsTableProps) {
+export function RunsTable({ runs, onCancelled, caseId, onDeleted }: RunsTableProps) {
   const { toast } = useToast()
   const [cancellingId, setCancellingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  // Rimuove la voce dallo storico, non i file della run: quelli restano
+  // scaricabili (vedi DELETE /jobs/case/{id}/runs/{job_id}). Una run in corso
+  // risponde 409 e va prima annullata.
+  const handleDelete = async (runId: string) => {
+    if (!caseId) return
+
+    setDeletingId(runId)
+    try {
+      await runsApi.deleteRun(caseId, runId)
+      toast({ title: 'Run rimossa dallo storico', description: 'I file della simulazione restano sul disco.' })
+      onDeleted?.()
+    } catch (err: any) {
+      toast({
+        title: 'Impossibile rimuovere la run',
+        description: err?.message || 'Errore sconosciuto',
+        variant: 'destructive',
+      })
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   const handleCancel = async (runId: string) => {
     setCancellingId(runId)
@@ -80,8 +106,20 @@ export function RunsTable({ runs, onCancelled }: RunsTableProps) {
                        * ha nessun endpoint backend che cancelli una run
                        * storica - disabilitato onestamente invece di un
                        * bottone che non fa nulla. */}
-                      <Button variant="ghost" size="icon" disabled title="Non ancora implementato">
-                        <Trash2 className="w-4 h-4 text-destructive" />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => void handleDelete(run.id)}
+                        disabled={!caseId || cancellable || deletingId === run.id}
+                        title={
+                          cancellable
+                            ? 'Annulla la run prima di rimuoverla dallo storico'
+                            : 'Rimuovi dallo storico (i file restano)'
+                        }
+                      >
+                        {deletingId === run.id
+                          ? <Loader className="w-4 h-4 animate-spin" />
+                          : <Trash2 className="w-4 h-4 text-destructive" />}
                       </Button>
                     </div>
                   </td>

@@ -70,20 +70,22 @@ cd frontend && npm run build
 
 Results:
 
-- backend: **130 passed, 28 skipped** (the skipped ones are the
+- backend: **161 passed, 28 skipped** (the skipped ones are the
   real-OpenFOAM integration tests, which run locally with
   `OPENFOAM_BASHRC` set and in CI). The API tests cover `/jobs/run`
-  validation before queueing, the run history, and cancellation (Redis
-  flag set, revoke without `terminate`).
+  validation before queueing, the run history and its deletion,
+  cancellation (Redis flag set, revoke without `terminate`), the CSV
+  exports and the domain suggestion.
 - worker: **48 passed**.
 - frontend typecheck: clean.
 - ESLint: **0 errors, 0 warnings**.
-- Vitest: **16 passed** (mapping and hydration round-trips, plus the
-  Reynolds/first-layer estimates).
-- production build: success. Initial payload is the entry chunk only
-  (~343 kB, 103 kB gzipped): `three`/`@react-three` (~833 kB) and ECharts
-  (~1 MB) are dynamic chunks loaded when the geometry/mesh preview or the
-  residuals panel is opened.
+- Vitest: **30 passed** (mapping and hydration round-trips, the
+  Reynolds/first-layer estimates, and the VTU parser, slice, iso-surface,
+  streamline and colour-range tests).
+- production build: success. The initial payload is the entry chunk only:
+  `three`/`@react-three` and ECharts are dynamic chunks loaded when the
+  geometry/mesh preview, a results viewer or the residuals panel is
+  opened.
 
 Not verified here:
 
@@ -141,18 +143,49 @@ Not verified here:
 | 42 | Licensing | `LICENSE` (Apache-2.0) and `"license"` in `frontend/package.json`; README no longer says redistribution is unlicensed. |
 | 43 | Authentication | `AUTH_PASSWORD`/`AUTH_PASSWORD_HASH` (scrypt) plus server-side sessions in Redis, `HttpOnly` + `SameSite=Lax` cookie, logout revokes the token, login rate-limited per IP. `API_KEY` still accepted for scripts and CI. |
 | 44 | Live updates | `WS /api/live/case/{id}` pushes only the log tails that changed plus the latest residuals; the frontend falls back to HTTP polling when the socket is not connected. |
-| 45 | Results viewer | Native vtk.js viewer in `ResultsPage` (boundary `.vtp` / legacy `.vtk`, field selector, mint→red colour legend), `foamToVTK` writes `-ascii`, Trame stays available for volumes. |
+| 45 | Results viewer | Native viewer in `ResultsPage` built on three.js (the stack already used for the geometry and mesh previews): a small parser for the boundary `.vtp` written by `foamToVTK -ascii` (`frontend/src/lib/vtp.ts`), file and field selectors (vectors as magnitude), mint→salmon legend with the real min/max, X clip plane, latest time preselected. Trame stays available for volumes. |
 | 46 | Meshing backends | `cfMesh` (`cartesianMesh`) as a third backend: `system/meshDict` generator, worker step, UI selector, mapping and patch validation. |
 | 47 | Concurrency | Redis `SET NX` per-case lock around mesh+solve+post, on top of the existing `fcntl` lock. |
+| 48 | External cfMesh | `meshSettings.cfmesh_domain = "external"` builds one STL whose facets are named `inlet` (box x-min), `outlet` (the other five box faces) and `walls` (the object), so `cartesianMesh` meshes the fluid around the object instead of its interior; `changeDictionary` then turns `inlet`/`outlet` into `patch`. Verified on a 1 m cube: 3348 cells of fluid (3456 would be the solid box), `checkMesh` OK, patches `inlet`/`outlet` = `patch`, `walls` = `wall`. |
+| 49 | Worker pool | Celery runs with `--pool=solo`: prefork made OpenFOAM die with SIGSEGV (-11) during meshing. |
+
+## Addendum 2 — volume viewer, exports, domain sizing, documentation
+
+| # | Area | Change |
+|---|---|---|
+| 50 | Volume viewer | `Results → Volume` reads the internal `.vtu` written by `foamToVTK -ascii` (`frontend/src/lib/vtu.ts`) and derives three views in `lib/volume.ts`: cross-section on X/Y/Z, iso-surface at a chosen level, and streamlines integrated from `U`. One convex-polygon routine serves all cell types (hex, tet, wedge, pyramid), so neighbouring cells share their edge intersections and the surface has no cracks. |
+| 51 | Colour range | Full min/max or 2–98% percentiles (`lib/colorRange.ts`), shared by both native viewers. `NaN`/infinite values are ignored; a flat field is labelled `uniforme` instead of showing a fabricated range. |
+| 52 | Logs | One tab per `log.<step>` with error highlighting, follow toggle, copy and size; the workspace bottom panel is wired to the same live stream instead of showing placeholders. |
+| 53 | Domain sizing | `POST /api/cases/{id}/domain-suggestion` + `app/domain_auto.py`: domain from the STL bounding box using reference-length ratios (1 upstream, 3 downstream, 1 lateral) and a **blockage ratio** the UI highlights above 5%. The proposal is applied to the form and stays editable. |
+| 54 | cfMesh refinement | Distance bands now produce a `localRefinement` block (`cellSize` = finest band, `refinementThickness` = widest distance / cell size, in cells); `minCellSize` is exposed in the UI and mapped both ways. With no bands nothing is emitted, so existing cases keep their behaviour. |
+| 55 | Exports | `GET /api/jobs/case/{id}/export/{forces,residuals}.csv` (`app/case_series.py`) with UI buttons; screenshot (PNG) and time animation in the patch viewer. The disabled placeholders in `ResultsExport` are gone: each action lives where it works. |
+| 56 | Run history | `DELETE /api/jobs/case/{id}/runs/{job_id}` removes a history entry (files are kept) and refuses with 409 while the run is still active; the table row action is enabled. |
+| 57 | Documentation | `docs/{it,en}/README.md`, `ARCHITECTURE.md`, `MESHING.md`, `RESULTS.md`, `API.md` rewritten/added; this audit extended; root README refreshed. |
+
+Verification for this addendum:
+
+- backend: **161 passed, 28 skipped** (new suites: `test_domain_auto.py`,
+  `test_case_series.py`, `test_cfmesh_refinement.py`), worker: **48 passed**.
+- frontend: `tsc --noEmit` clean, ESLint 0 errors/0 warnings, Vitest
+  **30 passed** (`volume.test.ts` covers the `.vtu` parser, slice,
+  iso-surface, streamlines and the colour range on a synthetic
+  hexahedron), production build succeeds.
+- The volume algorithms are unit-tested against a hand-written VTU; no
+  real multi-million-cell case was opened in a browser here (no OpenFOAM
+  installation in this environment), so the geometry is verified
+  numerically, not visually.
 
 Known limits of this addendum:
 
-- vtk.js 38 ships no unstructured-grid reader, so `.vtu`/`.vtm` volumes are
-  not opened natively; they remain on the Trame viewer.
+- The native viewer draws boundary polydata only: `.vtu`/`.vtm` volumes (and
+  `.vtp` files with a binary `appended` section) are not read and remain on
+  the Trame viewer.
 - `cfMesh` (`cartesianMesh`) meshes the volume **bounded by the supplied
-  surface** (verified on a closed cube with OpenFOAM v2406), so external
-  aerodynamics needs a domain surface with the object cavity, not the bare
-  object: the UI and docs say so.
+  surface** (verified on a closed cube with OpenFOAM v2406). Internal mode
+  keeps the previous behaviour; external mode gets the domain box built by
+  `backend/app/cfmesh_domain.py`. The box margins are fixed multiples of the
+  object bounding box, so a very thin object (a flat plate) needs a domain
+  tuned by hand. `inlet` is always the x-min face: the flow direction is +X.
 - The `cfMesh` build in `worker/Dockerfile` is best-effort (guarded); the
   image stays usable without it and `cfMesh` jobs fail with a clear message.
 - Redis is optional for the lock: if it is unreachable the job proceeds with
@@ -160,3 +193,42 @@ Known limits of this addendum:
 - No browser click-through was performed, so the new UI (login page, live
   panel, VTK viewer, cfMesh selector) was typechecked, built and unit-tested
   but not visually verified. `docker compose build` was not run here.
+- The volume viewer renders only ASCII `.vtu`; binary/`appended` sections
+  are skipped. Streamlines interpolate on mesh vertices (inverse-distance
+  weighted, 8 nearest) rather than per-cell barycentrically, and the
+  cross-section assumes convex cells — both stated in the UI and in
+  `docs/*/RESULTS.md`.
+
+## Addendum 3 — roadmap gaps closed (geometry analysis, thumbnails, filters)
+
+| # | Area | Change |
+|---|---|---|
+| 58 | Geometry analysis | `GET /api/cases/{id}/geometry` (`app/stl_geometry.py`) computes, from the STL on the server: bounding box, surface area, signed-volume magnitude, **frontal area** (silhouette projected on y-z, exact for a closed surface), characteristic length along the flow direction, and the closing of the surface — open edges, non-manifold edges, edges traversed the same way by two triangles (flipped normal), duplicate and degenerate triangles. Written in plain Python over `read_stl`, not `trimesh`: a handful of metrics and a manifold check do not justify a CAD engine. Above ~400k triangles the per-edge pass is skipped and the response says so (`topology_checked: false`, `closed: null`). |
+| 59 | Geometry repair | `POST /api/cases/{id}/geometry/repair` welds coincident vertices, drops degenerate and duplicate triangles, propagates a consistent orientation per connected component and flips each component whose own signed volume is negative (a disconnected solid with inverted normals used to survive a total volume near zero; the summary reports `components` and `inverted_components`), writing `<name>_repaired.stl` next to the untouched original. Holes are **not** filled: an automatically generated face is not the face the CAD drew, and the remaining open edges stay in the report. The panel offers *Use L in physics* (characteristic length → reference values) and *Use `<name>_repaired.stl`* for meshing. |
+| 60 | Dashboard thumbnails | `worker/thumbnails.py` renders the mid-domain pressure section with PyVista at the end of a run (960×540, `#071013` background) into `postProcessing/thumbnail.png`; `GET /api/jobs/case/{id}/thumbnail` serves it and `GET /api/cases/` reports a `thumbnail` flag from a `stat`, so the dashboard requests images only for cards that have one. Rendering is best-effort: a failure is written to `report.json` as `thumbnail_error` and never fails the run. `xvfb` added to the worker image for `pyvista.start_xvfb()`. |
+| 61 | Dashboard filters | The disabled *Filters* button (tooltip: "not implemented yet") is gone; a solver select uses the `solver` query parameter the API already supported. |
+| 62 | Documents | `ROADMAP.md` now carries a status table for every roadmap item, including the three deliberate omissions (Ginkgo, full `foamlib` migration, "zero regex parsers") with their reasons; `docs/{it,en}/{README,MESHING,RESULTS,API}.md` document analysis, repair, thumbnail and the new endpoints. |
+
+Verification for this addendum:
+
+- backend: **176 passed, 28 skipped** (`test_stl_geometry.py` covers closed
+  cube metrics, hole detection, duplicates, flipped normals, weld/dedupe
+  repair, inward normals, skipped topology, round-trip through disk and the
+  three API endpoints; `test_jobs_api.py` covers the thumbnail endpoint and
+  the list flag).
+- worker: **51 passed** (`test_thumbnails.py`: newest-VTK selection and the
+  clear error without output).
+- frontend: `tsc --noEmit` clean, ESLint 0 errors/0 warnings, Vitest
+  **30 passed**, production build succeeds.
+
+Known limits of this addendum:
+
+- The thumbnail **render** was not executed: PyVista/VTK inside a headless
+  container is not available in this environment. What is tested is file
+  selection and the error path; the rendered pixels are unverified, and the
+  Dockerfile change (`xvfb`) was not built.
+- The geometry panel and the dashboard thumbnails were typechecked and
+  built, not opened in a browser.
+- Frontal area is a silhouette approximation: exact for a closed surface,
+  an over-estimate for an open one (stated in the API response advice and in
+  the panel).

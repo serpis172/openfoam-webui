@@ -1,13 +1,15 @@
 import asyncio
 import json
 import time
+from datetime import datetime
 from pathlib import Path
 
 import redis
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
+from app.case_series import forces_csv, residuals_csv
 from app.celery_app import celery_app
 from app.config import settings
 from app.models import CaseConfig
@@ -110,7 +112,7 @@ def _map_run_status(celery_state: str, kind: str, step: str | None) -> str:
     if celery_state == "STARTED":
         if kind == "mesh":
             return "meshing"
-        if step in ("blockMesh", "snappyHexMesh", "surfaceFeatureExtract", "checkMesh"):
+        if step in ("blockMesh", "snappyHexMesh", "cartesianMesh", "changeDictionary", "surfaceFeatureExtract", "checkMesh"):
             return "meshing"
         if step == "foamToVTK":
             return "postprocessing"
@@ -196,6 +198,20 @@ def list_runs(case_id: str):
         info = result.info if isinstance(result.info, dict) else {}
         step = info.get("step") if isinstance(info, dict) else None
 
+        finished_at = result.date_done.strftime("%Y-%m-%dT%H:%M:%SZ") if result.date_done else None
+
+        # Durata calcolata qui: la tabella Run ha una colonna "Durata" che
+        # restava sempre "-" perche' il backend non mandava il campo. Solo
+        # per le run concluse (una run in corso non ha una durata, e
+        # mostrarla come 0 sarebbe una bugia).
+        duration = None
+        if result.date_done and entry.get("dispatched_at"):
+            try:
+                started = datetime.strptime(entry["dispatched_at"], "%Y-%m-%dT%H:%M:%SZ")
+                duration = max(0, int((result.date_done.replace(tzinfo=None) - started).total_seconds()))
+            except ValueError:
+                duration = None
+
         runs.append({
             "id": entry["job_id"],
             "case_id": case_id,
@@ -204,7 +220,8 @@ def list_runs(case_id: str):
             "current_step": step,
             "processors": entry.get("processors"),
             "started_at": entry.get("dispatched_at"),
-            "finished_at": result.date_done.strftime("%Y-%m-%dT%H:%M:%SZ") if result.date_done else None,
+            "finished_at": finished_at,
+            "duration": duration,
             "error": str(result.info) if result.state == "FAILURE" else None,
         })
 
@@ -227,6 +244,48 @@ def cancel_job(job_id: str):
         "job_id": job_id,
         "status": "cancel_requested",
     }
+
+
+@router.delete("/case/{case_id}/runs/{job_id}")
+def delete_run(case_id: str, job_id: str):
+    """Toglie una run dallo storico del caso.
+
+    Cancella solo la voce in `case.json`: i file della run (log, VTK, campi)
+    restano sul disco e sono ancora scaricabili. Cancellare anche quelli
+    vorrebbe dire decidere quali tempi sono "della run" invece che del caso,
+    e con restart/`clean_start` la corrispondenza non e' piu' biunivoca.
+
+    Una run in corso non si cancella: prima si annulla (il worker deve
+    poterla fermare), poi la voce si rimuove. Senza questo controllo lo
+    storico sparirebbe mentre OpenFOAM sta ancora scrivendo i file.
+    """
+    case_dir = case_dir_or_404(case_id)
+    meta_file = case_dir / "case.json"
+
+    if not meta_file.exists():
+        raise HTTPException(status_code=404, detail="case.json mancante")
+
+    meta = json.loads(meta_file.read_text())
+    runs = meta.get("runs") or []
+
+    entry = next((item for item in runs if item.get("job_id") == job_id), None)
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Run non trovata nello storico del caso")
+
+    state = celery_app.AsyncResult(job_id).state
+    if state in ("STARTED", "RETRY"):
+        raise HTTPException(
+            status_code=409,
+            detail="La run è ancora in corso: annullala prima di rimuoverla dallo storico.",
+        )
+
+    meta["runs"] = [item for item in runs if item.get("job_id") != job_id]
+    if meta.get("last_job_id") == job_id:
+        meta["last_job_id"] = meta["runs"][-1]["job_id"] if meta["runs"] else None
+
+    meta_file.write_text(json.dumps(meta, indent=2))
+
+    return {"status": "deleted", "case_id": case_id, "job_id": job_id}
 
 
 @router.get("/case/{case_id}/residuals")
@@ -288,7 +347,7 @@ def case_log_content(case_id: str, log_name: str, tail: int = 200):
 def case_vtk_files(case_id: str):
     """File VTK prodotti da foamToVTK, per il viewer nativo nel browser.
 
-    Il viewer (vtk.js) legge i file da /api/files/{case}/download/{path}:
+    Il viewer nativo legge i file da /api/files/{case}/download/{path}:
     qui si espone solo l'elenco (path, dimensione, tempo) cosi' la UI sa
     cosa puo' aprire senza scaricare megabyte per scoprirlo. Sta nel router
     dei job, non in quello live: /api/live non ha la dependency di
@@ -309,6 +368,66 @@ def case_vtk_files(case_id: str):
         })
 
     return {"case_id": case_id, "files": files}
+
+
+@router.get("/case/{case_id}/export/{kind}.csv")
+def case_export(case_id: str, kind: str):
+    """Serie temporali in CSV: `kind` = `forces` oppure `residuals`.
+
+    Il CSV si genera qui e non nel browser: i sorgenti sono file di testo sul
+    server (`postProcessing/forces/*/forces.dat`, `residuals.json`) che il
+    frontend non ha, e un download diretto evita di trasferire due volte gli
+    stessi numeri (prima come JSON, poi come CSV).
+    """
+    case_dir = case_dir_or_404(case_id)
+
+    builders = {
+        "forces": forces_csv,
+        "residuals": residuals_csv,
+    }
+
+    builder = builders.get(kind)
+    if builder is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Esportazione {kind!r} non disponibile (ammesse: {', '.join(sorted(builders))})",
+        )
+
+    return PlainTextResponse(
+        builder(case_dir),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{case_id}-{kind}.csv"',
+            # I numeri cambiano a ogni run: nessuna cache intermedia.
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.get("/case/{case_id}/thumbnail")
+def case_thumbnail(case_id: str):
+    """Anteprima PNG scritta dal worker a fine run (`worker/thumbnails.py`).
+
+    Il file e' gia' pronto su disco: l'endpoint non renderizza nulla, quindi
+    una dashboard con molti casi non costa CPU. 404 con un messaggio chiaro
+    quando la run non ha prodotto l'anteprima (job di sola mesh, render non
+    disponibile nel container).
+    """
+    case_dir = case_dir_or_404(case_id)
+    thumbnail = case_dir / "postProcessing/thumbnail.png"
+
+    if not thumbnail.is_file():
+        raise HTTPException(
+            status_code=404,
+            detail="Nessuna anteprima per questo caso: viene generata al termine di una run completa.",
+        )
+
+    return FileResponse(
+        thumbnail,
+        media_type="image/png",
+        # L'anteprima cambia a ogni run: nessuna cache intermedia.
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.get("/case/{case_id}/report")

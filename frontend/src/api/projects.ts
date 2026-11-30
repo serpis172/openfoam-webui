@@ -1,4 +1,4 @@
-import { get, post, del } from './client'
+import { apiClient, get, post, del } from './client'
 import type { Project, ProjectListResponse, CreateProjectRequest } from '@/types/project'
 
 interface RawCaseMeta {
@@ -9,6 +9,8 @@ interface RawCaseMeta {
   created_at: string
   updated_at: string
   last_job_id?: string | null
+  /** true quando la run ha lasciato un'anteprima in postProcessing/. */
+  thumbnail?: boolean
 }
 
 // ponytail: il backend (CaseMeta in models.py) non ha mai avuto un
@@ -34,13 +36,23 @@ function normalizeProject(raw: RawCaseMeta): Project {
     updatedAt: raw.updated_at,
     tags: [],
     lastRunId: raw.last_job_id ?? undefined,
+    hasThumbnail: raw.thumbnail === true,
   }
 }
 
 export const projectsApi = {
-  list: async (params?: { q?: string; page?: number; size?: number }): Promise<ProjectListResponse> => {
+  list: async (params?: { q?: string; solver?: string; page?: number; size?: number }): Promise<ProjectListResponse> => {
     const res = await get<{ items: RawCaseMeta[]; total: number; page: number; size: number }>('/cases/', params)
     return { ...res, items: res.items.map(normalizeProject) }
+  },
+
+  /**
+   * Blob URL dell'anteprima della run. Passa da axios perche' l'endpoint
+   * richiede autenticazione: un <img src> nudo non manderebbe la chiave API.
+   */
+  thumbnailUrl: async (id: string): Promise<string> => {
+    const response = await apiClient.get(`/cases/${id}/thumbnail`, { responseType: 'blob' })
+    return URL.createObjectURL(response.data)
   },
 
   get: async (id: string): Promise<{ meta: Project; config: any; configError?: string }> => {

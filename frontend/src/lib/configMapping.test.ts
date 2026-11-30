@@ -26,6 +26,7 @@ const physics: PhysicsConfig = {
 
 const mesh: MeshSettings = {
   meshType: 'snappyHexMesh',
+  cfmeshDomain: 'internal',
   globalSize: 0.1,
   surfaceRefinement: 2,
   volumeRefinement: 1,
@@ -39,7 +40,36 @@ const mesh: MeshSettings = {
   locationInMesh: [-0.9, -0.9, -0.9],
   refinementDistances: [{ distance: 0.2, level: 2 }],
   refinementBoxes: [],
+  minCellSize: null,
+  domainUpstream: 1,
+  domainDownstream: 3,
+  domainLateral: 1,
+  domainVertical: 1,
 }
+
+describe('mesh mapping cfMesh', () => {
+  const cfmesh: MeshSettings = {
+    ...mesh,
+    meshType: 'cfMesh',
+    cfmeshDomain: 'external',
+    minCellSize: 0.002,
+  }
+
+  it('manda max/min cell size solo per cfMesh', () => {
+    const mapped = mapMeshSettings(cfmesh, 'car.stl')
+    expect(mapped.max_cell_size).toBe(0.1)
+    expect(mapped.min_cell_size).toBe(0.002)
+
+    // snappyHexMesh non ha minCellSize: il campo resta null invece di
+    // arrivare al generatore come se fosse una scelta dell'utente.
+    expect(mapMeshSettings(mesh, 'car.stl').min_cell_size).toBeNull()
+  })
+
+  it('rilegge minCellSize dalla config salvata', () => {
+    const hydrated = configToWizard({ mesh: mapMeshSettings(cfmesh, 'car.stl') })
+    expect(hydrated?.meshSettings.minCellSize).toBe(0.002)
+  })
+})
 
 function bc(overrides: Partial<BoundaryCondition>): BoundaryCondition {
   return {
