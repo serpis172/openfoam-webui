@@ -16,8 +16,8 @@ from pydantic import ValidationError
 
 from app.foam_templates.dicts import FoamGenerationError, assert_parses, generate_case_files
 from app.models import (
-    CaseConfig, FunctionObject, MeshSettings, PhysicsConfig, RefinementBox,
-    RefinementDistance, RunSettings,
+    BoundaryCondition, CaseConfig, FunctionObject, MeshSettings, PhysicsConfig,
+    RefinementBox, RefinementDistance, RunSettings,
 )
 
 SOLVERS = ["simpleFoam", "pimpleFoam", "pisoFoam", "icoFoam", "rhoSimpleFoam",
@@ -40,10 +40,8 @@ def test_every_generated_dict_parses(solver, mesh_type):
         refinement_distances=[RefinementDistance(distance=0.1, level=3)],
         refinement_boxes=[RefinementBox(name="wake", min=[1, 0, 0], max=[2, 1, 1], level=2)],
     )
-    boundaries = None
     kw = {"mesh": mesh}
     if mesh_type == "snappyHexMesh":
-        from app.models import BoundaryCondition
         kw["boundaries"] = [BoundaryCondition(name="inlet"), BoundaryCondition(name="outlet"),
                             BoundaryCondition(name="walls", patch_type="wall", U_type="noSlip"),
                             BoundaryCondition(name="car", patch_type="wall", U_type="noSlip")]
@@ -70,7 +68,7 @@ def test_distance_refinement_region_uses_surface_name():
     d = _gen(mesh=MeshSettings(
         mesh_type="snappyHexMesh", stl_file="car.stl", location_in_mesh=[3, 0.5, 0.5],
         refinement_distances=[RefinementDistance(distance=0.1, level=3)]),
-        boundaries=[__import__("app.models", fromlist=["BoundaryCondition"]).BoundaryCondition(name="car", patch_type="wall", U_type="noSlip")])
+        boundaries=[BoundaryCondition(name="car", patch_type="wall", U_type="noSlip")])
     regions = FoamFile(d / "system/snappyHexMeshDict")["castellatedMeshControls"]["refinementRegions"]
     assert "car" in regions and "geometry" not in regions
 
@@ -78,7 +76,7 @@ def test_distance_refinement_region_uses_surface_name():
 def test_layers_use_user_first_layer_thickness():
     d = _gen(mesh=MeshSettings(mesh_type="snappyHexMesh", stl_file="car.stl",
                                location_in_mesh=[3, 0.5, 0.5], layers=3, first_layer_thickness=0.0005),
-             boundaries=[__import__("app.models", fromlist=["BoundaryCondition"]).BoundaryCondition(name="car", patch_type="wall", U_type="noSlip")])
+             boundaries=[BoundaryCondition(name="car", patch_type="wall", U_type="noSlip")])
     ctl = FoamFile(d / "system/snappyHexMeshDict")["addLayersControls"]
     assert ctl["relativeSizes"] is False
     assert ctl["firstLayerThickness"] == 0.0005

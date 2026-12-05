@@ -6,6 +6,18 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 const FILE = 'ui_state.json'
 const DEBOUNCE_MS = 1200
 
+function payloadOf(): PersistedState {
+  const s = useWizardStore.getState()
+  return {
+    version: 1,
+    geometryFileName: s.geometryFileName,
+    meshSettings: s.meshSettings,
+    physicsConfig: s.physicsConfig,
+    boundaryConditions: s.boundaryConditions,
+    runSettings: s.runSettings,
+  }
+}
+
 /** Carica lo stato UI del progetto dal server all'apertura e lo salva
  * (debounce) a ogni modifica. Il file ui_state.json sta accanto a
  * config.json: config.json e' il formato per OpenFOAM (lossy rispetto alla
@@ -15,10 +27,44 @@ export function useProjectPersistence(projectId: string | undefined) {
   const hydrated = useWizardStore((s) => s.hydrated)
   const revision = useWizardStore((s) => s.revision)
   const lastSaved = useRef(0)
+  // progetto con modifiche non ancora scritte: serve per il flush al cambio
+  // pagina/progetto, dove il timer del debounce verrebbe solo cancellato
+  const dirtyFor = useRef<string | null>(null)
+  const mounted = useRef(true)
+
+  const persist = async (id: string) => {
+    // lo stato si legge adesso, non quando e' stato programmato il salvataggio:
+    // cosi' il flush prende l'ultima modifica anche se il debounce non e'
+    // ancora scattato
+    const s = useWizardStore.getState()
+    const revisionAtSave = s.revision
+    if (!s.hydrated || revisionAtSave === lastSaved.current) {
+      dirtyFor.current = null
+      return
+    }
+    const payload = payloadOf()
+    dirtyFor.current = null
+    if (mounted.current) setStatus('saving')
+    try {
+      await apiClient.put(`/files/${id}/text/${FILE}`, { content: JSON.stringify(payload, null, 2) })
+      lastSaved.current = revisionAtSave
+      if (mounted.current) setStatus('saved')
+    } catch {
+      // rete caduta o caso bloccato da un job in corso (409): lo stato resta
+      // nello store e il prossimo tentativo lo risalva
+      dirtyFor.current = id
+      if (mounted.current) setStatus('error')
+    }
+  }
 
   // caricamento
   useEffect(() => {
     if (!projectId) return
+    // il progetto sta cambiando: prima di reset()/hydrate() scrivi le
+    // modifiche pendenti di quello precedente, che altrimenti andrebbero perse
+    const previous = dirtyFor.current
+    if (previous && previous !== projectId) void persist(previous)
+
     const { reset, hydrate, setGeometryFileName } = useWizardStore.getState()
     reset()
     let cancelled = false
@@ -50,27 +96,20 @@ export function useProjectPersistence(projectId: string | undefined) {
   // salvataggio debounced
   useEffect(() => {
     if (!projectId || !hydrated || revision === lastSaved.current) return
-    const timer = setTimeout(async () => {
-      const s = useWizardStore.getState()
-      const payload: PersistedState = {
-        version: 1,
-        geometryFileName: s.geometryFileName,
-        meshSettings: s.meshSettings,
-        physicsConfig: s.physicsConfig,
-        boundaryConditions: s.boundaryConditions,
-        runSettings: s.runSettings,
-      }
-      setStatus('saving')
-      try {
-        await apiClient.put(`/files/${projectId}/text/${FILE}`, { content: JSON.stringify(payload, null, 2) })
-        lastSaved.current = s.revision
-        setStatus('saved')
-      } catch {
-        setStatus('error')
-      }
-    }, DEBOUNCE_MS)
+    dirtyFor.current = projectId
+    const timer = setTimeout(() => { void persist(projectId) }, DEBOUNCE_MS)
     return () => clearTimeout(timer)
   }, [projectId, hydrated, revision])
+
+  // smontaggio (cambio passo, ritorno alla dashboard): il timeout pendente
+  // verrebbe solo cancellato e le ultime modifiche perse
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (dirtyFor.current) void persist(dirtyFor.current)
+    }
+  }, [])
 
   return status
 }

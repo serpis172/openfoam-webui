@@ -45,3 +45,11 @@ def test_snappy_location_outside_domain_rejected():
 
 def test_location_ignored_for_blockmesh():
     MeshSettings(mesh_type="blockMesh", location_in_mesh=[99, 99, 99])
+
+
+def test_default_location_is_safe_not_the_origin():
+    """Il default (0, 0, 0) cadeva dentro una geometria centrata
+    nell'origine: snappyHexMesh produceva 0 celle anche per i casi creati
+    via API o con un config.json scritto a mano. Il default e' ora lo stesso
+    punto sicuro del wizard."""
+    assert MeshSettings().location_in_mesh == [-0.8, -0.8, 0.8]

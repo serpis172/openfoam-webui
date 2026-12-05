@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.celery_app import celery_app
 from app.config import settings
+from app.fsutil import write_text_atomic
 from app.logs import tail_lines
 from app.models import CaseConfig
 from app.residuals import parse_latest_residuals
@@ -34,6 +35,10 @@ def make_async_redis():
 
 
 LOCK_PREFIX = "lock:case:"  # stessa chiave di worker/case_lock.py
+# Marcatore scritto dal worker quando run_step ferma il process group su
+# richiesta di cancel (vedi worker/tasks.py): il task chiude comunque in
+# FAILURE, questo dice alla UI che l'errore e' un annullamento volontario.
+CANCELLED_PREFIX = "cancelled:"
 
 
 def ensure_case_free(case_id: str) -> None:
@@ -46,6 +51,23 @@ def ensure_case_free(case_id: str) -> None:
         return  # Redis non raggiungibile: lo scoprira' send_task con un errore chiaro
     if busy:
         raise HTTPException(status_code=409, detail="Simulazione già in corso su questo caso")
+
+
+def cancelled_jobs(job_ids: list[str]) -> set[str]:
+    """Sottoinsieme di ``job_ids`` fermati da un cancel esplicito.
+
+    Una sola pipeline Redis: la dashboard puo' elencare fino a 50 run e un
+    EXISTS per run sarebbe 50 round trip a ogni refresh.
+    """
+    if not job_ids:
+        return set()
+    try:
+        pipe = redis_client().pipeline()
+        for job_id in job_ids:
+            pipe.exists(f"{CANCELLED_PREFIX}{job_id}")
+        return {job_id for job_id, hit in zip(job_ids, pipe.execute()) if hit}
+    except redis.RedisError:
+        return set()
 
 
 def load_validated_config(case_dir: Path, processors: int | None) -> dict:
@@ -101,13 +123,20 @@ def record_run(case_dir: Path, job_id: str, kind: str, processors: int | None):
     })
     meta["runs"] = runs[-50:]  # tetto per non far crescere case.json all'infinito
 
-    meta_file.write_text(json.dumps(meta, indent=2))
+    write_text_atomic(meta_file, json.dumps(meta, indent=2))
 
 
 # Celery ha 4 stati grezzi (PENDING/STARTED/SUCCESS/FAILURE, + REVOKED
 # su cancel); il frontend vuole una granularita' piu' leggibile legata
 # allo step corrente, che run_step() gia' scrive in result.info["step"].
-def _map_run_status(celery_state: str, kind: str, step: str | None) -> str:
+def _map_run_status(
+    celery_state: str, kind: str, step: str | None, cancelled: bool = False
+) -> str:
+    # Il cancel e' cooperativo: il worker ferma il process group e solleva,
+    # quindi Celery chiude il task in FAILURE. Senza il marcatore Redis un
+    # annullamento volontario apparirebbe come errore in dashboard.
+    if cancelled:
+        return "cancelled"
     if celery_state == "PENDING":
         return "queued"
     if celery_state == "SUCCESS":
@@ -162,6 +191,7 @@ def job_status(job_id: str):
     return {
         "job_id": job_id,
         "state": result.state,
+        "cancelled": job_id in cancelled_jobs([job_id]),
         "info": info,
     }
 
@@ -178,6 +208,7 @@ def list_runs(case_id: str):
 
     meta = json.loads(meta_file.read_text())
     runs = []
+    cancelled = cancelled_jobs([e["job_id"] for e in meta.get("runs", [])])
 
     for entry in reversed(meta.get("runs", [])):
         result = celery_app.AsyncResult(entry["job_id"])
@@ -188,7 +219,10 @@ def list_runs(case_id: str):
             "id": entry["job_id"],
             "case_id": case_id,
             "kind": entry.get("kind", "run"),
-            "status": _map_run_status(result.state, entry.get("kind", "run"), step),
+            "status": _map_run_status(
+                result.state, entry.get("kind", "run"), step,
+                cancelled=entry["job_id"] in cancelled,
+            ),
             "current_step": step,
             "processors": entry.get("processors"),
             "started_at": entry.get("dispatched_at"),

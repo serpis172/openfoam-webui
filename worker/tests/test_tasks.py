@@ -237,3 +237,27 @@ def test_busy_case_fails_fast_without_touching_files(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="già in corso"):
         tasks._run_locked(FakeTask(), "case123456", lambda: called.append(1))
     assert called == []
+
+
+def test_refresh_case_lock_extends_the_active_job_lock(monkeypatch):
+    """Le fasi senza subprocess (miniature, export GLB, parsing dei log)
+    possono superare il TTL di 120 s: senza rinnovo il caso sembrerebbe
+    libero mentre il job sta ancora lavorando."""
+    import fakeredis
+    from case_lock import CaseLock
+
+    fake = fakeredis.FakeRedis()
+    lock = CaseLock(fake, "case123456", ttl=120)
+    lock.acquire()
+    fake.expire(lock.key, 5)  # TTL quasi scaduto
+    tasks.ACTIVE_LOCKS["job-9"] = lock
+
+    try:
+        tasks.refresh_case_lock("job-9")
+        assert fake.ttl(lock.key) > 100
+    finally:
+        tasks.ACTIVE_LOCKS.pop("job-9", None)
+
+
+def test_refresh_case_lock_without_active_lock_is_a_noop():
+    tasks.refresh_case_lock("job-inesistente")

@@ -52,9 +52,9 @@ Response (abridged):
 | | |
 |---|---|
 | `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** busy · **422** invalid `config.json` · **404**. |
-| `GET /jobs/{job_id}` | Celery state. |
-| `POST /jobs/{job_id}/cancel` | Cooperative cancel. |
-| `GET /jobs/case/{id}/runs` | Run history with mapped status: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. |
+| `GET /jobs/{job_id}` | Celery state + `cancelled` (true when the run was stopped by an explicit cancel). |
+| `POST /jobs/{job_id}/cancel` | Cooperative cancel: sets `cancel:<job>`; the worker stops the process group and records `cancelled:<job>`. |
+| `GET /jobs/case/{id}/runs` | Run history with mapped status: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. A cancelled run ends in Celery `FAILURE`, the `cancelled` status comes from the worker's marker. |
 | `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
 | `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Log tails (reads only the end of the file). |
 | `GET /jobs/case/{id}/mesh-report` · `/report` | JSON reports. `mesh_valid=false` + `quality_issues` for unusable meshes. |

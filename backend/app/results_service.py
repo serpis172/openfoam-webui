@@ -68,14 +68,19 @@ def list_times(case_dir: Path) -> list[dict]:
             for i, p in enumerate(files)]
 
 
-@lru_cache(maxsize=3)
+# Una sola mesh in cache: un volume da milioni di celle occupa centinaia di
+# MB, e con 3 voci la API (nessun limite di memoria nel compose prima di
+# questo) poteva essere uccisa dall'OOM mentre si sfogliavano i risultati.
+@lru_cache(maxsize=1)
 def _read_cached(path: str, mtime: float) -> pv.DataSet:
     loaded = pv.read(path)
     mesh = loaded.combine() if isinstance(loaded, pv.MultiBlock) else loaded
     # i campi OpenFOAM sono per cella: i filtri (contour, streamlines,
-    # colorazione liscia) vogliono dati ai punti
+    # colorazione liscia) vogliono dati ai punti. pass_cell_data=False
+    # perche' qui si legge solo point_data (field_info, _scalar, encode):
+    # tenere anche gli array di cella raddoppiava la memoria per nulla.
     if mesh.n_cells and mesh.cell_data.keys():
-        mesh = mesh.cell_data_to_point_data(pass_cell_data=True)
+        mesh = mesh.cell_data_to_point_data(pass_cell_data=False)
     return mesh
 
 

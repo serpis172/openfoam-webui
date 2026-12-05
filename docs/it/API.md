@@ -52,9 +52,9 @@ Risposta (abbreviata):
 | | |
 |---|---|
 | `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** busy · **422** invalid `config.json` · **404**. |
-| `GET /jobs/{job_id}` | Stato Celery. |
-| `POST /jobs/{job_id}/cancel` | Annullamento cooperativo. |
-| `GET /jobs/case/{id}/runs` | Storico run con stato mappato: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. |
+| `GET /jobs/{job_id}` | Stato Celery + `cancelled` (true se la run è stata fermata da un cancel esplicito). |
+| `POST /jobs/{job_id}/cancel` | Annullamento cooperativo: imposta `cancel:<job>`; il worker ferma il process group e registra `cancelled:<job>`. |
+| `GET /jobs/case/{id}/runs` | Storico run con stato mappato: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. Una run annullata chiude in Celery `FAILURE`: lo stato `cancelled` viene dal marcatore del worker. |
 | `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
 | `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Code dei log (legge solo la fine del file). |
 | `GET /jobs/case/{id}/mesh-report` · `/report` | Report JSON. `mesh_valid=false` + `quality_issues` per mesh inutilizzabili. |

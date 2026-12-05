@@ -175,6 +175,11 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
                 if r.get(f"cancel:{job_id}"):
                     kill_process_group(proc)
                     tailer.flush(r, case_id, step_name)
+                    # Il task chiude comunque in FAILURE (l'eccezione e' il
+                    # modo per fermarlo): questo marcatore e' cio' che il
+                    # backend legge per mostrare "cancelled" invece di
+                    # "failed" (vedi jobs.py::cancelled_jobs).
+                    r.setex(f"cancelled:{job_id}", 86400, "1")
                     raise RuntimeError(f"Job annullato durante {step_name}")
 
                 if time.time() > deadline:
@@ -208,6 +213,21 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
     if rc != 0:
         tail = "\n".join(log_path.read_text(errors="ignore").splitlines()[-80:])
         raise RuntimeError(f"Step {step_name} fallito con codice {rc}\n{tail}")
+
+
+def refresh_case_lock(job_id: str, min_interval: float = 0.0) -> None:
+    """Rinnova il lock Redis del job anche fuori da ``run_step``.
+
+    Il TTL e' 120 s e ``run_step`` lo rinnova nel loop che aspetta il
+    subprocess. Le fasi che non lanciano nulla pero' possono durare di piu':
+    rendering delle miniature, parsing dei log, export del GLB. Senza questi
+    rinnovi il lock scade mentre il job lavora, e un secondo worker (o un
+    ``--concurrency`` piu' alto) farebbe partire un altro job sullo stesso
+    caso, con ``clean_case`` che cancella i file sotto i piedi.
+    """
+    lock = ACTIVE_LOCKS.get(job_id)
+    if lock is not None:
+        lock.extend(min_interval=min_interval)
 
 
 class _LogTailer:
@@ -487,6 +507,7 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
     # foamToVTK sulla sola mesh (nessun campo risolto ancora, ma la
     # geometria si', e' quello che ci serve sia per il viewer trame
     # esistente sia per il preview WebGL qui sotto)
+    refresh_case_lock(job_id)
     run_step(self, job_id, case_dir, "foamToVTK", ["foamToVTK", "-latestTime"])
 
     try:
@@ -496,9 +517,13 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
         vtk_files = find_internal_meshes(case_dir)
         if vtk_files:
             try:
+                # il decimate/export su mesh grandi puo' durare piu' del TTL
+                # del lock: rinnovarlo prima e dopo la fase piu' lenta
+                refresh_case_lock(job_id)
                 preview_stats = export_mesh_preview(
                     vtk_files[-1], post_dir / "mesh_preview.glb"
                 )
+                refresh_case_lock(job_id)
                 mesh_report["preview"] = preview_stats
             except DegenerateMeshError as exc:
                 # ROADMAP 1.3: mesh vuota/invertita -> report chiaro in UI,
@@ -635,6 +660,7 @@ def _run_openfoam_case(self, case_id):
     post_dir = case_dir / "postProcessing"
     post_dir.mkdir(exist_ok=True)
 
+    refresh_case_lock(job_id)
     residuals = parse_residuals(case_dir)
     (post_dir / "residuals.json").write_text(json.dumps(residuals, indent=2))
 
@@ -655,7 +681,11 @@ def _run_openfoam_case(self, case_id):
     try:
         from thumbnails import render_thumbnails
 
+        # renderizzare le miniature richiede secondi/minuti: senza rinnovo
+        # il lock scadrebbe a job ancora in corso
+        refresh_case_lock(job_id)
         final_report["thumbnails"] = render_thumbnails(case_dir)
+        refresh_case_lock(job_id)
         (post_dir / "report.json").write_text(json.dumps(final_report, indent=2))
     except Exception as exc:  # le miniature sono un extra, mai far fallire la run
         final_report["thumbnails_error"] = str(exc)

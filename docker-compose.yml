@@ -33,6 +33,10 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
+    # L'API tiene in memoria la mesh VTK letta per i risultati: senza limite
+    # un caso grande poteva far uccidere dall'OOM l'intera UI (il worker
+    # aveva gia' il suo).
+    mem_limit: 8g
     healthcheck:
       test:
         [

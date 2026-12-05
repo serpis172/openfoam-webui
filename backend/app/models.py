@@ -186,7 +186,13 @@ class MeshSettings(BaseModel):
     domain_max: List[float] = [5.0, 1.0, 1.0]
     cells: List[int] = [60, 20, 20]
     stl_file: str = ""
-    location_in_mesh: List[float] = [0.0, 0.0, 0.0]
+    # Default sicuro, allineato a frontend/src/stores/wizardStore.ts: un
+    # punto vicino al bordo del dominio di default, fuori da una geometria
+    # centrata nell'origine. Il vecchio (0, 0, 0) cadeva dentro la
+    # geometria e snappyHexMesh produceva 0 celle - la causa piu' frequente
+    # dei meshing errors, che restava anche per i casi creati via API o con
+    # un config.json scritto a mano.
+    location_in_mesh: List[float] = [-0.8, -0.8, 0.8]
     surface_refinement: int = 3
     refinement_levels: int = 2
     layers: int = 3

@@ -5,6 +5,15 @@ const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
 const MAX_LINES = 600
 const MAX_POINTS = 20000
 
+// Codici con cui il backend chiude la socket (vedi backend/app/routers/jobs.py):
+// 4401 API key errata, 4404 caso inesistente. Ritentare non puo' funzionare,
+// quindi la riconnessione si ferma e il motivo arriva alla UI invece di un
+// loop infinito di tentativi.
+const FATAL_CODES: Record<number, string> = {
+  4401: 'Eventi live disattivati: API key mancante o non valida.',
+  4404: 'Eventi live disattivati: caso non trovato.',
+}
+
 export interface CaseEvents {
   /** true se la WebSocket e' connessa: la UI puo' ridurre il polling */
   connected: boolean
@@ -13,6 +22,8 @@ export interface CaseEvents {
   step: string | null
   /** ultimo evento "done"/"mesh" ricevuto (utile per aggiornare le query) */
   lastEvent: { type: string; at: number } | null
+  /** Motivo per cui non si ritenta piu' la connessione (null = nessun errore). */
+  error: string | null
 }
 
 /** Sottoscrive gli eventi live del caso (log, residui, step) via WebSocket
@@ -20,7 +31,7 @@ export interface CaseEvents {
  * e' il primo messaggio (i browser non possono impostare header su una WS). */
 export function useCaseEvents(caseId: string | undefined): CaseEvents {
   const [state, setState] = useState<CaseEvents>({
-    connected: false, residuals: {}, lines: [], step: null, lastEvent: null,
+    connected: false, residuals: {}, lines: [], step: null, lastEvent: null, error: null,
   })
   const attempts = useRef(0)
 
@@ -30,7 +41,7 @@ export function useCaseEvents(caseId: string | undefined): CaseEvents {
     let timer: ReturnType<typeof setTimeout> | undefined
     let closed = false
 
-    setState({ connected: false, residuals: {}, lines: [], step: null, lastEvent: null })
+    setState({ connected: false, residuals: {}, lines: [], step: null, lastEvent: null, error: null })
 
     const connect = () => {
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
@@ -73,9 +84,13 @@ export function useCaseEvents(caseId: string | undefined): CaseEvents {
         })
       }
 
-      ws.onclose = () => {
-        setState((s) => ({ ...s, connected: false }))
-        if (closed) return
+      ws.onclose = (ev) => {
+        const fatal = FATAL_CODES[ev.code]
+        setState((s) => ({ ...s, connected: false, error: fatal ?? s.error }))
+        if (closed || fatal) {
+          closed = true
+          return
+        }
         attempts.current += 1
         timer = setTimeout(connect, Math.min(15000, 500 * 2 ** attempts.current))
       }

@@ -33,6 +33,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - Cancel is cooperative; the whole process group is stopped (SIGTERM, then SIGKILL after 5 s).
 - Boundary-layer generation uses the user's `firstLayerThickness` (absolute sizes) instead of fixed relative values.
 - `/api/files/{id}/list` accepts `prefix`. `GET /api/health` reports Redis state and version. Version 5.0.0 everywhere.
+- Results cache keeps a **single** volume mesh and drops cell arrays after the cell→point conversion
+  (`pass_cell_data=False`); the API container now has `mem_limit: 8g`, so browsing a large case can no longer
+  OOM-kill the UI.
+- WebSocket client stops reconnecting on 4401/4404 and surfaces the reason instead of retrying forever; the wizard
+  autosave is flushed when the page or project changes instead of dropping the pending debounce.
+- `.env.example` no longer ships a `REDIS_URL` with a placeholder password (compose derives it from `REDIS_PASSWORD`).
 - Fonts are system fonts (no Google Fonts request).
 
 ### Fixed
@@ -54,6 +60,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - **Lock bypassed by direct file writes**: the dictionary editor, upload, file delete and STL repair (`analyze` with
   `repair=true`) could rewrite `system/*`, `0/*` or the STL under a running job. They now answer 409 like
   `POST /config`; `ui_state.json` stays writable because OpenFOAM never reads it.
+- **`location_in_mesh` default was still `(0, 0, 0)`** in the backend model (only the wizard had the safe value): cases
+  created through the API or from a hand-edited `config.json` still produced 0-cell meshes.
+- **A cancelled run was reported as `failed`**: the cooperative cancel ends the Celery task in `FAILURE`, so the
+  dashboard showed an error. The worker now sets `cancelled:<job>` and the API reports `cancelled` (also in
+  `GET /jobs/{job_id}`).
+- **State files were written non-atomically**: `case.json`/`config.json` used `write_text`, which truncates, so a
+  concurrent `GET` could parse a truncated file and answer 500. They are now written to a temp file and `os.replace`d.
+- **Lock could expire mid-job**: the TTL was refreshed only while a subprocess ran, so long non-solver phases
+  (thumbnails, GLB export, log parsing) could outlive the 120 s TTL and let a second job start on the same case.
+- `clone` copied `VTK/` and `processor*`, making copies slow and heavy for nothing.
 - Non-functional "more" menu on project cards; `<img>` thumbnails would 401 with API key set (now fetched with the key).
 - Vite proxy did not forward WebSocket upgrades on `/api`.
 - Whole log files were read into memory on every poll (now tail-only reads).

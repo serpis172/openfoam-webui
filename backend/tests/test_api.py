@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 
@@ -240,3 +241,36 @@ def test_config_save_switches_solver_everywhere():
     assert (case_dir / "constant/thermophysicalProperties").exists()
     assert (case_dir / "0/T").exists()
     assert client.get(f"/api/cases/{case_id}").json()["meta"]["solver"] == "buoyantSimpleFoam"
+
+
+def test_new_case_uses_safe_default_location_in_mesh():
+    """Il default (0,0,0) del modello finiva in ogni config.json creato via
+    API: e' la stessa causa dei meshing error che il wizard aveva gia'
+    corretto solo lato frontend."""
+    from app.config import settings
+
+    case_id = client.post(
+        "/api/cases/", json={"name": "Caso default loc", "solver": "simpleFoam"}
+    ).json()["id"]
+
+    config = json.loads((settings.cases_root / case_id / "config.json").read_text())
+    assert config["mesh"]["location_in_mesh"] == [-0.8, -0.8, 0.8]
+
+
+def test_clone_skips_result_folders():
+    from app.config import settings
+
+    case_id = client.post(
+        "/api/cases/", json={"name": "Caso clone", "solver": "simpleFoam"}
+    ).json()["id"]
+    case_dir = settings.cases_root / case_id
+    (case_dir / "VTK" / "case_100").mkdir(parents=True)
+    (case_dir / "VTK" / "case_100" / "internal.vtu").write_text("x")
+    (case_dir / "processor0").mkdir()
+
+    clone_id = client.post(f"/api/cases/{case_id}/clone?new_name=copia").json()["id"]
+    clone_dir = settings.cases_root / clone_id
+
+    assert not (clone_dir / "VTK").exists()
+    assert not (clone_dir / "processor0").exists()
+    assert (clone_dir / "system" / "controlDict").exists()

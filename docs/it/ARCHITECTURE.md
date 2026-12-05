@@ -43,8 +43,8 @@ API e worker condividono il volume `cases` (`/data/cases/<case_id>/`). **Non esi
    e pubblica eventi `log` / `residuals` / `step` su `case:<id>:events`.
 6. **Post** — `foamToVTK`, parsing di `checkMesh`, `mesh_report.json` / `report.json`, miniature.
 7. **Osserva** — la WebSocket del browser riceve uno snapshot (residui + code dei log) poi gli eventi live.
-8. **Risultati** — `/api/results/{id}/…` legge il volume VTK (cache LRU da 3), calcola slice/clip/streamline/iso su richiesta e
-   restituisce geometria binaria compatta (`OFB1`).
+8. **Risultati** — `/api/results/{id}/…` legge il volume VTK (una sola voce in cache, senza array di cella dopo la conversione
+   cella→punto), calcola slice/clip/streamline/iso su richiesta e restituisce geometria binaria compatta (`OFB1`).
 
 ## Scelte progettuali principali
 
@@ -60,7 +60,9 @@ Un lock su file protegge solo processi che condividono il kernel e non vede un j
 breve rinnovato dallo step in corso (un worker morto libera il caso entro 2 minuti) e rilascia solo se il token coincide. L'API
 controlla la stessa chiave per rispondere subito 409, per ogni scrittura nel caso: salvataggio configurazione, editor dei
 dizionari, upload, cancellazione file, riparazione STL. Solo `ui_state.json` è esente dal controllo, perché OpenFOAM non
-lo legge mai e bloccarlo romperebbe soltanto l'autosave del wizard.
+lo legge mai e bloccarlo romperebbe soltanto l'autosave del wizard. Il TTL viene rinnovato dentro `run_step` e attorno alle
+fasi lunghe senza subprocess (miniature, export GLB, parsing dei log), che altrimenti potevano superare i 120 s con il job
+ancora in corso.
 
 ### Annullamento cooperativo
 `revoke(terminate=True)` uccide il processo del pool Celery *prima* che possa fermare OpenFOAM, lasciando `mpirun` orfano. Il

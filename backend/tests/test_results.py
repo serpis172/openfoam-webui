@@ -108,6 +108,17 @@ def test_encode_decode_roundtrip():
     np.testing.assert_allclose(b["positions"].reshape(-1, 3), poly.points, atol=1e-6)
 
 
+def test_loaded_mesh_keeps_only_point_data_and_single_cache_entry(case_id):
+    """I filtri leggono solo point_data: tenere anche gli array di cella
+    raddoppiava la memoria, e una cache da 3 mesh piene poteva far uccidere
+    dall'OOM la API (che non aveva un mem_limit)."""
+    mesh, entry = rs.load_mesh(settings.cases_root / case_id, None)
+
+    assert entry["time"] == 100
+    assert mesh.point_data.keys() and not mesh.cell_data.keys()
+    assert rs._read_cached.cache_info().maxsize == 1
+
+
 def test_legacy_layout_ignores_patch_directories():
     cid = client.post("/api/cases/", json={"name": "legacy"}).json()["id"]
     vtk = settings.cases_root / cid / "VTK"

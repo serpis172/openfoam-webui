@@ -43,8 +43,8 @@ The API and the worker share the `cases` volume (`/data/cases/<case_id>/`). Ther
    tails the log and publishes `log` / `residuals` / `step` events on `case:<id>:events`.
 6. **Post** — `foamToVTK`, `checkMesh` parsing, `mesh_report.json` / `report.json`, thumbnails.
 7. **Watch** — the browser WebSocket receives a snapshot (current residuals + log tails) and then the live events.
-8. **Results** — `/api/results/{id}/…` reads the VTK volume (LRU cache of 3), computes slice/clip/streamlines/iso on
-   demand and returns compact binary geometry (`OFB1`).
+8. **Results** — `/api/results/{id}/…` reads the VTK volume (single-entry cache, cell arrays dropped after the
+   cell→point conversion), computes slice/clip/streamlines/iso on demand and returns compact binary geometry (`OFB1`).
 
 ## Key design decisions
 
@@ -61,6 +61,8 @@ atomic, has a short TTL refreshed by the running step (a dead worker frees the c
 releases only if the token matches. The API pre-checks the same key to answer 409 immediately, for every write
 into the case: configuration save, dictionary editor, upload, file delete, STL repair. Only `ui_state.json` is
 exempt from the pre-check, because OpenFOAM never reads it and blocking it would only break the wizard autosave.
+The TTL is refreshed inside `run_step` and around the long non-solver phases (thumbnails, GLB export, log parsing),
+which could otherwise outlive 120 s while the job was still working.
 
 ### Cooperative cancellation
 `revoke(terminate=True)` kills the Celery pool process *before* it can stop OpenFOAM, leaving `mpirun` orphaned.

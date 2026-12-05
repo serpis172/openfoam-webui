@@ -194,6 +194,34 @@ def test_geometry_repair_blocked_while_job_running(fake, case_id):
     ).status_code == 200
 
 
+def test_cancelled_run_is_reported_as_cancelled_not_failed(fake, case_id, monkeypatch):
+    """Il cancel e' cooperativo: il worker ferma il process group e solleva,
+    quindi Celery chiude il task in FAILURE. Senza il marcatore Redis un
+    annullamento volontario appariva come errore in dashboard."""
+
+    class FakeResult:  # AsyncResult vero richiederebbe un Redis raggiungibile
+        state = "FAILURE"
+        info = {"step": "simpleFoam"}
+        date_done = None
+
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: FakeResult())
+
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    fake.redis.set("cancelled:job-abc", "1")
+
+    run = client.get(f"/api/jobs/case/{case_id}/runs").json()["runs"][0]
+    assert run["id"] == "job-abc"
+    assert run["status"] == "cancelled"
+
+    assert client.get("/api/jobs/job-abc").json()["cancelled"] is True
+
+
+def test_map_run_status_uses_cancel_marker():
+    assert jobs._map_run_status("FAILURE", "run", "simpleFoam") == "failed"
+    assert jobs._map_run_status("FAILURE", "run", "simpleFoam", cancelled=True) == "cancelled"
+    assert jobs._map_run_status("SUCCESS", "run", None) == "completed"
+
+
 def test_health_reports_version_and_redis(monkeypatch):
     r = client.get("/api/health").json()
     assert r["version"] == "5.0.0" and r["redis"] in (True, False)

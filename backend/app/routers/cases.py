@@ -11,6 +11,7 @@ from app.models import CaseConfig, CaseCreate
 from app.routers.jobs import ensure_case_free
 from app.security import safe_join, validate_case_id
 from app.foam_templates.dicts import FoamGenerationError, generate_case_files
+from app.fsutil import write_text_atomic
 
 router = APIRouter(tags=["cases"])
 
@@ -36,7 +37,9 @@ def read_meta(case_dir: Path) -> dict:
 
 def write_meta(case_dir: Path, meta: dict):
     meta["updated_at"] = datetime.now(timezone.utc).isoformat()
-    (case_dir / "case.json").write_text(json.dumps(meta, indent=2))
+    # lista e dettaglio del caso leggono questo file da altre richieste:
+    # una scrittura non atomica puo' far leggere JSON troncato (500).
+    write_text_atomic(case_dir / "case.json", json.dumps(meta, indent=2))
 
 
 def count_cases() -> int:
@@ -175,7 +178,10 @@ def clone_case(case_id: str, new_name: str = Query(..., min_length=1, max_length
     if target.exists():
         raise HTTPException(status_code=409, detail="Caso clone già esistente")
 
-    shutil.copytree(source, target)
+    # VTK/ e processor*/ sono risultati: copiarli rende il clone lento e
+    # pesante senza dare nulla, e le cartelle dei tempi verrebbero comunque
+    # cancellate dalla prima run con clean_start.
+    shutil.copytree(source, target, ignore=shutil.ignore_patterns("VTK", "processor*"))
 
     meta = read_meta(target)
     meta["id"] = new_id

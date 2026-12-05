@@ -16,6 +16,7 @@ from pathlib import Path
 
 from foamlib import FoamFile
 
+from app.fsutil import write_text_atomic
 from app.models import CaseConfig
 from app.foam_templates.fields import write_U, write_p, write_g, write_T, write_alphat, write_turbulence_fields
 from app.foam_templates.solver_info import (
@@ -75,7 +76,9 @@ def write_file(path: Path, content: str, class_name: str | None = None):
         header = foam_header(class_name, path.name, path.parent.name)
         content = header + content
 
-    path.write_text(content, encoding="utf-8")
+    # case.json/config.json sono letti da altre richieste mentre questa
+    # gira: una scrittura non atomica puo' far leggere JSON troncato.
+    write_text_atomic(path, content)
 
     if class_name is not None:
         assert_parses(path)
