@@ -1,31 +1,19 @@
-import React from 'react'
-import { ResultsViewer } from './ResultsViewer'
 import { ResultsControls } from './ResultsControls'
 import { ResultsExport } from './ResultsExport'
-import { useProjectStore } from '@/stores/projectStore'
+import { useParams } from 'react-router-dom'
 
+/** Il viewer 3D e' il viewport centrale; qui i controlli (ROADMAP 4). */
 export function ResultsPage() {
-  const { currentProject } = useProjectStore()
-
+  const { projectId = '' } = useParams<{ projectId: string }>()
+  const id = projectId
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 space-y-4">
       <div>
-        <h2 className="text-2xl font-bold mb-2">Risultati</h2>
-        <p className="text-muted-foreground">
-          Visualizza e analizza i risultati della simulazione
-        </p>
+        <h2 className="text-xl font-bold">Risultati</h2>
+        <p className="text-sm text-muted-foreground">Campi, piani di taglio, linee di flusso e isosuperfici calcolati sul server.</p>
       </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-        <div className="lg:col-span-3">
-          <ResultsViewer projectId={currentProject?.id || ''} />
-        </div>
-
-        <div className="space-y-6">
-          <ResultsControls />
-          <ResultsExport projectId={currentProject?.id || ''} />
-        </div>
-      </div>
+      <ResultsControls caseId={id} />
+      <ResultsExport projectId={id} />
     </div>
   )
 }

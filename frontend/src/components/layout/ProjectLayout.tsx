@@ -1,88 +1,142 @@
-import { useEffect } from 'react'
-import { Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Loader } from 'lucide-react'
+import {
+  AlertTriangle, ArrowLeft, BarChart3, Box, CheckCircle2, Circle, CloudOff, FolderOpen, Grid, Layers, Loader, Play, Wind,
+} from 'lucide-react'
 import { projectsApi } from '@/api/projects'
+import { meshApi } from '@/api/mesh'
+import { runsApi } from '@/api/runs'
 import { useProjectStore } from '@/stores/projectStore'
-import { ProgressSteps } from '@/components/ui/ProgressSteps'
+import { useWizardStore } from '@/stores/wizardStore'
+import { useProjectPersistence } from '@/hooks/useProjectPersistence'
+import { ProjectViewport } from '@/components/viewport/ProjectViewport'
+import { cn } from '@/lib/utils'
 
-// ponytail: prima esisteva un ProgressSteps solo dentro ProjectWorkspace
-// (bypassato, mai su dati reali). Il flusso live (queste stesse pagine)
-// non aveva NESSUN indicatore di avanzamento visibile - eppure e'
-// proprio quello il cuore visivo del workflow SimFlow/SimScale che
-// serviva copiare. Un solo posto (qui, sopra l'Outlet) invece di
-// duplicarlo in ognuna delle 6 pagine.
-const WORKFLOW_STEPS: { path: string; label: string }[] = [
-  { path: 'geometry', label: 'Geometria' },
-  { path: 'mesh', label: 'Mesh' },
-  { path: 'physics', label: 'Fisica' },
-  { path: 'boundary-conditions', label: 'Boundary Conditions' },
-  { path: 'runs', label: 'Simulazione' },
-  { path: 'results', label: 'Risultati' },
-]
+type StepState = 'done' | 'warn' | 'todo' | 'busy'
 
-/**
- * ponytail: prima nessuno chiamava mai setCurrentProject(). Ogni pagina
- * (Mesh/Runs/BoundaryConditions/...) legge useProjectStore().currentProject
- * per sapere su quale caso agire - restando sempre null, "Genera Mesh" e
- * "Avvia Simulazione" erano permanentemente disabilitati (!currentProject),
- * e GeometryPage passava currentProject?.id || '' -> stringa vuota ->
- * upload verso /files//upload/... (case_id vuoto nell'URL) -> 405 dal
- * backend, che si aspettava un path diverso.
- *
- * Un solo fetch qui, una sola volta per progetto aperto, non uno per
- * pagina.
- */
+const STEPS = [
+  { path: 'geometry', label: 'Geometria', icon: Box },
+  { path: 'mesh', label: 'Mesh', icon: Grid },
+  { path: 'physics', label: 'Fisica', icon: Wind },
+  { path: 'boundary-conditions', label: 'Condizioni al contorno', icon: Layers },
+  { path: 'runs', label: 'Simulazione', icon: Play },
+  { path: 'results', label: 'Risultati', icon: BarChart3 },
+  { path: 'files', label: 'File', icon: FolderOpen },
+] as const
+
+const MIN_W = 380
+const MAX_W = 760
+
+/** Workspace a tre pannelli (ROADMAP 2.1): albero dei passi (sinistra),
+ * viewport 3D persistente (centro), proprieta' del passo corrente (destra).
+ * Il fetch del progetto e il caricamento dello stato UI avvengono una volta. */
 export function ProjectLayout() {
   const { projectId } = useParams<{ projectId: string }>()
-  const location = useLocation()
-  const navigate = useNavigate()
-  const setCurrentProject = useProjectStore(s => s.setCurrentProject)
+  const setCurrentProject = useProjectStore((s) => s.setCurrentProject)
+  const saveStatus = useProjectPersistence(projectId)
+  const hydrated = useWizardStore((s) => s.hydrated)
+  const geometryFileName = useWizardStore((s) => s.geometryFileName)
+  const bcCount = useWizardStore((s) => s.boundaryConditions.length)
+
+  const [width, setWidth] = useState(() => Number(localStorage.getItem('ofw.propsWidth')) || 460)
+  const dragging = useRef(false)
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => projectsApi.get(projectId!),
     enabled: !!projectId,
   })
+  const meshQ = useQuery({ queryKey: ['meshReport', projectId], queryFn: () => meshApi.report(projectId!), enabled: !!projectId })
+  const runsQ = useQuery({
+    queryKey: ['runs', projectId], queryFn: () => runsApi.list(projectId!), enabled: !!projectId,
+    refetchInterval: (q) => ((q.state.data as any[] | undefined)?.some((r) => !['completed', 'failed', 'cancelled'].includes(r.status)) ? 3000 : 10000),
+  })
 
   useEffect(() => {
     setCurrentProject(data?.meta ?? null)
-    // pulizia quando si esce dal progetto o se ne apre un altro: niente
-    // stato del progetto precedente che sopravvive alla navigazione
     return () => setCurrentProject(null)
   }, [data, setCurrentProject])
 
-  if (!projectId) {
-    return <Navigate to="/projects" replace />
-  }
+  useEffect(() => {
+    const move = (e: MouseEvent) => {
+      if (!dragging.current) return
+      setWidth(Math.min(MAX_W, Math.max(MIN_W, window.innerWidth - e.clientX)))
+    }
+    const up = () => {
+      if (dragging.current) localStorage.setItem('ofw.propsWidth', String(width))
+      dragging.current = false
+      document.body.style.cursor = ''
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+    return () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+  }, [width])
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64 gap-2 text-muted-foreground">
-        <Loader className="w-5 h-5 animate-spin" />
-        Caricamento progetto...
-      </div>
-    )
+  if (!projectId) return <Navigate to="/projects" replace />
+  if (isLoading || !hydrated) {
+    return <div className="flex items-center justify-center h-full gap-2 text-muted-foreground"><Loader className="w-5 h-5 animate-spin" /> Caricamento progetto…</div>
   }
+  if (isError || !data?.meta) return <Navigate to="/projects" replace />
 
-  if (isError || !data?.meta) {
-    return <Navigate to="/projects" replace />
+  const lastRun = runsQ.data?.[0]
+  const state: Record<string, StepState> = {
+    geometry: geometryFileName ? 'done' : 'todo',
+    mesh: meshQ.data?.status === 'ready' ? (meshQ.data.valid === false ? 'warn' : 'done') : 'todo',
+    physics: 'done',
+    'boundary-conditions': bcCount > 0 ? 'done' : 'todo',
+    runs: !lastRun ? 'todo' : ['queued', 'preparing', 'meshing', 'running', 'postprocessing'].includes(lastRun.status) ? 'busy' : lastRun.status === 'completed' ? 'done' : 'warn',
+    results: lastRun?.status === 'completed' ? 'done' : 'todo',
+    files: 'todo',
   }
-
-  const currentStepIndex = WORKFLOW_STEPS.findIndex(
-    s => location.pathname === `/projects/${projectId}/${s.path}`
-  )
 
   return (
-    <div>
-      <div className="px-6 pt-4 border-b bg-card">
-        <ProgressSteps
-          steps={WORKFLOW_STEPS.map(s => s.label)}
-          current={currentStepIndex === -1 ? 0 : currentStepIndex}
-          onStepClick={(index) => navigate(`/projects/${projectId}/${WORKFLOW_STEPS[index].path}`)}
-        />
+    <div className="h-full flex flex-col">
+      <div className="h-10 shrink-0 border-b bg-panel text-slate-200 flex items-center gap-3 px-3 text-sm">
+        <Link to="/projects" className="flex items-center gap-1 text-slate-300 hover:text-white"><ArrowLeft className="w-4 h-4" /> Progetti</Link>
+        <span className="text-slate-500">/</span>
+        <span className="font-medium truncate">{data.meta.name}</span>
+        <span className="text-xs text-slate-400">{data.meta.solver}</span>
+        <div className="flex-1" />
+        <span className={cn('flex items-center gap-1 text-xs', saveStatus === 'error' ? 'text-bad' : 'text-slate-400')}>
+          {saveStatus === 'saving' && <><Loader className="w-3 h-3 animate-spin" /> Salvataggio…</>}
+          {saveStatus === 'saved' && <><CheckCircle2 className="w-3 h-3 text-ok" /> Salvato</>}
+          {saveStatus === 'error' && <><CloudOff className="w-3 h-3" /> Salvataggio non riuscito</>}
+        </span>
       </div>
-      <Outlet />
+
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
+        <nav className="dark panel-dark lg:w-56 shrink-0 border-b lg:border-b-0 lg:border-r border-white/10 flex lg:flex-col overflow-x-auto p-2 gap-1" aria-label="Passi del progetto">
+          {STEPS.map(({ path, label, icon: Icon }) => (
+            <NavLink
+              key={path}
+              to={`/projects/${projectId}/${path}`}
+              className={({ isActive }) => cn(
+                'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm whitespace-nowrap transition-colors',
+                isActive ? 'bg-white/15 text-white font-medium' : 'text-slate-300 hover:bg-white/10',
+              )}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="flex-1">{label}</span>
+              {state[path] === 'done' && <CheckCircle2 className="w-4 h-4 text-ok" aria-label="completato" />}
+              {state[path] === 'warn' && <AlertTriangle className="w-4 h-4 text-bad" aria-label="attenzione" />}
+              {state[path] === 'busy' && <Loader className="w-4 h-4 animate-spin text-ok" aria-label="in corso" />}
+              {state[path] === 'todo' && path !== 'files' && <Circle className="w-3.5 h-3.5 text-slate-500" aria-label="da fare" />}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="flex-1 min-w-0 h-64 lg:h-auto"><ProjectViewport projectId={projectId} /></div>
+
+        <div
+          className="hidden lg:block w-1 cursor-col-resize bg-black/20 hover:bg-ok/60 transition-colors"
+          onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
+          role="separator" aria-orientation="vertical" aria-label="Ridimensiona pannello proprietà"
+        />
+        <aside className="dark panel-dark shrink-0 overflow-y-auto lg:h-auto flex-1 lg:flex-none" style={{ width: window.innerWidth >= 1024 ? width : undefined }}>
+          <Outlet />
+        </aside>
+      </div>
     </div>
   )
 }

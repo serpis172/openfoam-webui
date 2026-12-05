@@ -1,62 +1,55 @@
-import React, { useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { useState } from 'react'
+import { Camera, Download, FileSpreadsheet, Loader } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-import { Download, FileText, Camera, Video, Loader } from 'lucide-react'
-import { useToast } from '@/hooks/useToast'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { filesApi } from '@/api/files'
+import { runsApi } from '@/api/runs'
+import { useToast } from '@/hooks/useToast'
+import { useViewportStore } from '@/stores/viewportStore'
 
-interface ResultsExportProps {
-  projectId: string
+function download(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url; a.download = name; a.click()
+  URL.revokeObjectURL(url)
 }
 
-export function ResultsExport({ projectId }: ResultsExportProps) {
+export function ResultsExport({ projectId }: { projectId: string }) {
   const { toast } = useToast()
-  const [downloading, setDownloading] = useState(false)
+  const capture = useViewportStore((s) => s.capture)
+  const [busy, setBusy] = useState<string | null>(null)
 
-  const handleDownloadAll = async () => {
-    setDownloading(true)
-    try {
-      await filesApi.downloadAll(projectId)
-    } catch (err: any) {
-      toast({
-        title: 'Download fallito',
-        description: err?.message || 'Errore sconosciuto',
-        variant: 'destructive',
-      })
-    } finally {
-      setDownloading(false)
-    }
+  const run = async (key: string, fn: () => Promise<void>) => {
+    setBusy(key)
+    try { await fn() } catch (e: any) { toast({ title: 'Esportazione fallita', description: e?.message, variant: 'destructive' }) } finally { setBusy(null) }
+  }
+
+  const exportCsv = () => run('csv', async () => {
+    const { residuals } = await runsApi.residuals(projectId)
+    const fields = Object.keys(residuals)
+    if (fields.length === 0) throw new Error('Nessun residuo da esportare')
+    const rows = Math.max(...fields.map((f) => residuals[f].length))
+    const lines = [['iterazione', ...fields].join(',')]
+    for (let i = 0; i < rows; i++) lines.push([i + 1, ...fields.map((f) => residuals[f][i] ?? '')].join(','))
+    download(`${projectId}-residui.csv`, new Blob([lines.join('\n')], { type: 'text/csv' }))
+  })
+
+  const screenshot = () => {
+    const url = capture?.()
+    if (!url) { toast({ title: 'Screenshot non disponibile', variant: 'destructive' }); return }
+    const a = document.createElement('a'); a.href = url; a.download = `${projectId}-risultati.png`; a.click()
   }
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>Esporta</CardTitle>
-      </CardHeader>
+      <CardHeader><CardTitle>Esporta</CardTitle></CardHeader>
       <CardContent className="space-y-2">
-        {/* ponytail: niente pulsanti finti. Screenshot/CSV/Animazione
-            richiederebbero funzioni lato server che non esistono ancora
-            (il pulsante "Screenshot" reale vive nella toolbar del
-            viewer trame, non qui). Meglio disabilitati con un motivo
-            chiaro che finti e silenziosamente rotti. */}
-        <Button variant="outline" className="w-full gap-2" disabled title="Usa il pulsante Screenshot nella toolbar del viewer 3D">
-          <Camera className="w-4 h-4" />
-          Screenshot (nel viewer 3D)
+        <Button variant="outline" className="w-full gap-2" onClick={screenshot}><Camera className="w-4 h-4" /> Screenshot PNG</Button>
+        <Button variant="outline" className="w-full gap-2" onClick={exportCsv} disabled={busy === 'csv'}>
+          {busy === 'csv' ? <Loader className="w-4 h-4 animate-spin" /> : <FileSpreadsheet className="w-4 h-4" />} Residui (CSV)
         </Button>
-
-        <Button variant="outline" className="w-full gap-2" disabled title="Non ancora implementato">
-          <FileText className="w-4 h-4" />
-          Esporta CSV
-        </Button>
-
-        <Button variant="outline" className="w-full gap-2" disabled title="Non ancora implementato">
-          <Video className="w-4 h-4" />
-          Animazione
-        </Button>
-
-        <Button className="w-full gap-2 mt-4" onClick={handleDownloadAll} disabled={downloading || !projectId}>
-          {downloading ? <Loader className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-          Scarica Tutto (ZIP)
+        <Button className="w-full gap-2" onClick={() => run('zip', () => filesApi.downloadAll(projectId))} disabled={busy === 'zip'}>
+          {busy === 'zip' ? <Loader className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} Scarica tutto (ZIP)
         </Button>
       </CardContent>
     </Card>

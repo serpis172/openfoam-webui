@@ -23,6 +23,7 @@ export function ResidualsChart({ residuals }: ResidualsChartProps) {
     name: field,
     type: 'line',
     data: residuals[field as keyof Residuals],
+    lineStyle: { width: 1.5 },
     smooth: true,
     showSymbol: false,
   }))
@@ -78,7 +79,7 @@ export function ResidualsChart({ residuals }: ResidualsChartProps) {
   }
 
   return (
-    <div className="h-64">
+    <div className="h-56">
       <ReactECharts option={option} style={{ height: '100%', width: '100%' }} />
     </div>
   )

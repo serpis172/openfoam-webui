@@ -7,6 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
+    libgl1 \
+    libxrender1 \
+    libx11-6 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

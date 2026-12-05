@@ -33,6 +33,8 @@ class CaseCreate(BaseModel):
     def check_solver(cls, v: str) -> str:
         if v not in ALLOWED_SOLVERS:
             raise ValueError(f"Solver non consentito: {v}")
+        if v in UNSUPPORTED_SOLVERS:
+            raise ValueError(f"Solver {v} non ancora supportato: {UNSUPPORTED_SOLVERS[v]}")
         return v
 
 
@@ -69,6 +71,8 @@ class PhysicsConfig(BaseModel):
     def check_solver(cls, v: str) -> str:
         if v not in ALLOWED_SOLVERS:
             raise ValueError(f"Solver non consentito: {v}")
+        if v in UNSUPPORTED_SOLVERS:
+            raise ValueError(f"Solver {v} non ancora supportato: {UNSUPPORTED_SOLVERS[v]}")
         return v
 
     @field_validator("turbulence")
@@ -97,10 +101,10 @@ class PhysicsConfig(BaseModel):
 
 
 # ponytail: geometrici, non fisici - il tipo di boundary condition per U/p/k
-# (fixedValue, zeroGradient...) resta libero perche' templates_generator.py lo
+# (fixedValue, zeroGradient...) resta libero perche' foam_templates/dicts.py lo
 # confronta sempre con un elif esplicito (un valore ignoto cade nel ramo
 # "else" sicuro). "name" e "patch_type" invece finiscono crudi dentro il
-# dict OpenFOAM generato (vedi templates_generator.py, boundary_field_*):
+# dict OpenFOAM generato (vedi foam_templates/dicts.py, boundary_field_*):
 # senza whitelist un nome tipo '"};\n#codeStream\n{...}' chiude il blocco
 # in anticipo e inietta una direttiva OpenFOAM arbitraria nel file scritto
 # su disco (potenzialmente RCE al primo run del solver). RefinementBox.name
@@ -129,7 +133,7 @@ class BoundaryCondition(BaseModel):
     # con un elif esplicito - un valore ignoto cade in un ramo sicuro,
     # il valore stesso non finisce mai nel dict), k_type/omega_type
     # venivano scritti CRUDI nel dict per i patch non-wall
-    # (templates_generator.py::boundary_field_scalar: f"type {bc.k_type};").
+    # (foam_templates/dicts.py::boundary_field_scalar: f"type {bc.k_type};").
     # Stessa classe di injection di S1 (bc.name) - trovata convertendo
     # questo campo a foamlib per la Fase 2, non nell'audit iniziale.
     k_type: str = Field(default="fixedValue", pattern=r"^[a-zA-Z0-9_]+$")
@@ -251,17 +255,53 @@ class MeshSettings(BaseModel):
         return v
 
 
+ALLOWED_FUNCTION_OBJECT_TYPES = {"forces", "probes", "wallHeatFlux"}
+_FOAM_NAME = r"^[a-zA-Z0-9_.-]+$"
+UNSUPPORTED_SOLVERS = {
+    # interFoam richiede alpha.water, proprieta' di fase e g: non generati
+    "interFoam": "richiede campi alpha e proprieta' di fase non ancora generati",
+}
+
+
 class FunctionObject(BaseModel):
+    """name/patches/fields finiscono CRUDI in system/controlDict: senza
+    questi vincoli un nome tipo 'x;}#codeStream{...' iniettava codice."""
     type: str = "forces"
-    name: str = "forces"
+    name: str = Field(default="forces", min_length=1, max_length=64, pattern=_FOAM_NAME)
     patches: List[str] = ["walls"]
     fields: List[str] = ["p", "U"]
     rho: float = 1.225
     origin: List[float] = [0.0, 0.0, 0.0]
     probe_locations: List[List[float]] = []
 
+    @field_validator("type")
+    @classmethod
+    def check_type(cls, v: str) -> str:
+        if v not in ALLOWED_FUNCTION_OBJECT_TYPES:
+            raise ValueError(f"Tipo di function object non consentito: {v!r}")
+        return v
+
+    @field_validator("patches", "fields")
+    @classmethod
+    def check_names(cls, v: List[str]) -> List[str]:
+        import re
+        for item in v:
+            if not re.match(_FOAM_NAME, item) or len(item) > 64:
+                raise ValueError(f"Nome non valido: {item!r}")
+        return v
+
+    @field_validator("probe_locations")
+    @classmethod
+    def check_probes(cls, v: List[List[float]]) -> List[List[float]]:
+        if any(len(p) != 3 for p in v):
+            raise ValueError("Ogni probe deve avere 3 coordinate")
+        return v
+
 
 class RunSettings(BaseModel):
+    # Accelerazione GPU/OpenMP dei solver lineari via OGL (ROADMAP 5.1).
+    # "none" = solver OpenFOAM standard. Richiede l'immagine worker GPU.
+    gpu_executor: str = Field(default="none", pattern=r"^(none|omp|cuda|hip)$")
     clean_start: bool = True
     vtk_all_times: bool = False
     run_check_mesh: bool = True
@@ -312,7 +352,7 @@ class CaseConfig(BaseModel):
 
     def _available_patches(self) -> list[str]:
         """blockMesh genera sempre questi 3 patch (vedi
-        generate_block_mesh_dict in templates_generator.py, hardcoded).
+        generate_block_mesh_dict in foam_templates/dicts.py, hardcoded).
         snappyHexMesh aggiunge un patch dalla geometria STL, con nome
         derivato dal filename senza estensione (Path.stem gestisce
         correttamente anche filename con più punti, es.

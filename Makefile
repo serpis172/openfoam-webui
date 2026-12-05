@@ -1,4 +1,4 @@
-.PHONY: help build up down logs frontend clean backup
+.PHONY: help build up down logs frontend test clean backup
 
 help:
 	@echo "Comandi disponibili:"
@@ -7,6 +7,7 @@ help:
 	@echo "  make down      - ferma il sistema"
 	@echo "  make logs      - mostra i log"
 	@echo "  make frontend  - costruisce il frontend"
+	@echo "  make test      - esegue tutti i test (backend, worker, frontend)"
 	@echo "  make backup    - backup dei casi"
 	@echo "  make clean     - rimuove volumi e cache"
 
@@ -24,6 +25,11 @@ logs:
 
 frontend:
 	cd frontend && npm install && npm run build
+
+test:
+	cd backend && python -m pytest tests -q
+	cd worker && xvfb-run -a python -m pytest tests -q
+	cd frontend && npm run typecheck && npm test
 
 backup:
 	bash scripts/backup.sh

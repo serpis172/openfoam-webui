@@ -1,0 +1,99 @@
+# Riferimento API
+
+> 🇬🇧 [English version](../en/API.md) · documentazione interattiva su `/docs` (Swagger) quando l'API è attiva.
+
+URL base `http://localhost:8000/api`. Se `API_KEY` è impostata, invia `X-API-Key: <chiave>` a ogni richiesta HTTP.
+Gli errori sono JSON `{"detail": "…"}`; gli errori di validazione (422) elencano i campi errati.
+
+## Health
+
+| | |
+|---|---|
+| `GET /health` | `{status, app, version, redis, auth_required}`; nessuna autenticazione richiesta. |
+
+## Casi
+
+| Method & path | Notes |
+|---|---|
+| `POST /cases/` | `{name, description?, solver}` → meta del caso (`id`). |
+| `GET /cases/` | Elenco con meta; `has_thumbnail` indica se esiste `postProcessing/thumb_p.png`. |
+| `GET /cases/{id}` | Meta + `config`. |
+| `POST /cases/{id}/config` | Body `CaseConfig`. Genera tutti i dizionari. **409** se un job è in corso, **422** se non valido. |
+| `POST /cases/{id}/clone?new_name=` | Copia senza storico run. |
+| `DELETE /cases/{id}` | 409 se un job è in corso. |
+
+## File
+
+| | |
+|---|---|
+| `GET /files/{id}/list?prefix=` | `{files:[{path,size}]}`; `prefix` limita a una sottocartella. |
+| `POST /files/{id}/upload/{path}` | multipart `file`; si applicano i limiti di estensione/dimensione. |
+| `GET /files/{id}/download/{path}` · `GET /files/{id}/download-all` | File / ZIP. |
+| `GET|PUT /files/{id}/text/{path}` | Legge / scrive testo (`{content}`). |
+| `DELETE /files/{id}/delete/{path}` | |
+
+## Geometria
+
+`POST /geometry/{id}/analyze` — body `{stl_file, velocity=10, nu=1.5e-5, target_yplus=1, repair=false}`.
+Risposta (abbreviata):
+
+```json
+{ "repair": {"applied": false, "watertight_before": true, "watertight_after": true, "actions": []},
+  "metrics": {"characteristic_length": 1.0, "frontal_area": 0.78, "watertight": true, "bounding_box": {"min": [], "max": []}},
+  "flow": {"reynolds": 666666, "regime": "turbulent", "turbulence_model": "kOmegaSST",
+           "first_cell_height_yplus1": 3.4e-5, "suggested_first_layer_thickness": 3.4e-5},
+  "suggested": {"domain_min": [], "domain_max": [], "location_in_mesh": [], "cells": [], "surface_refinement": 4, "blockage_ratio": 0.02},
+  "warnings": [] }
+```
+
+## Job
+
+| | |
+|---|---|
+| `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** busy · **422** invalid `config.json` · **404**. |
+| `GET /jobs/{job_id}` | Stato Celery. |
+| `POST /jobs/{job_id}/cancel` | Annullamento cooperativo. |
+| `GET /jobs/case/{id}/runs` | Storico run con stato mappato: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. |
+| `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
+| `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Code dei log (legge solo la fine del file). |
+| `GET /jobs/case/{id}/mesh-report` · `/report` | Report JSON. `mesh_valid=false` + `quality_issues` per mesh inutilizzabili. |
+| `GET /jobs/case/{id}/stream` | Server-Sent Events (legacy; preferire la WebSocket). |
+
+### WebSocket `/jobs/case/{id}/ws`
+
+1. Connettiti. Se `API_KEY` è impostata, invia **per primo** `{"type":"auth","api_key":"…"}` (altrimenti chiusura con 4401).
+2. Ricevi `{"type":"snapshot","residuals":{…},"logs":[{name,tail}]}` poi gli eventi:
+
+| `type` | Payload |
+|---|---|
+| `step` | `{step, state: started\|done\|failed, returncode?}` |
+| `log` | `{step, lines: string[]}` (blocchi ≤ 200 righe, ogni ~0,5 s) |
+| `residuals` | `{step, values: {field: number[]}}` — solo i punti nuovi |
+| `mesh` | `{mesh_valid}` |
+| `done` | `{status: "completed"}` |
+
+Codici di chiusura: 4404 caso inesistente, 4401 chiave errata, 4400 id non valido, 1011 Redis non disponibile.
+
+## Risultati
+
+Tutti accettano `time` opzionale (indice da `/times`; default l'ultimo).
+
+| | |
+|---|---|
+| `GET /results/{id}/times` | `{times:[{index,time,file}]}` |
+| `GET /results/{id}/fields` | bounds, numero di celle, campi con `min/max` (vettori per modulo). |
+| `GET /results/{id}/surface` | Superficie di bordo (binario). |
+| `GET /results/{id}/slice?normal=x\|y\|z&position=0..1` | Piano di taglio (binario). |
+| `GET /results/{id}/clip?normal=&position=&invert=` | Superficie del volume tagliato (binario). |
+| `GET /results/{id}/streamlines?seeds=2..30` | Linee (binario). |
+| `GET /results/{id}/isosurface?field=&value=` | Isosuperficie (binario); 422 fuori range. |
+
+### Formato binario OFB1
+
+`"OFB1"` (4 byte) · `header_len` u32 LE · header JSON (allineato a 4 byte) · buffer.
+Header: `{kind: "surface"|"lines", n_points, n_indices, buffers:{name:{offset,length,type:"f32"|"u32"}}, fields:{name:{buffer,min,max}}}`.
+Buffer: `positions` (f32 ×3), `indices` (u32; triangoli o segmenti), `f:<campo>` (f32 per punto). Decoder di riferimento: `backend/app/results_service.py::decode` (Python), `frontend/src/lib/ofb.ts` (TypeScript).
+
+## Terminale (disattivato di default)
+
+`GET /terminal/commands`, `POST /terminal/exec` — solo comandi in whitelist; richiede `ENABLE_TERMINAL=true`.

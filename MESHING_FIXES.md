@@ -915,3 +915,19 @@ Before marking as "fixed", verify:
 - [ ] Log parsing: test against OpenFOAM 2406, 2506, 2606 output formats
 - [ ] UI: mesh preview shows quality metrics, errors displayed clearly
 
+---
+
+## Addendum (release 5.0.0): root causes of "frequent meshing errors"
+
+1. **`location_in_mesh` hard-coded to (0, 0, 0)** in the frontend mapping. For any geometry
+   centred at the origin the seed fell inside the solid → `snappyHexMesh` produced 0 cells. Now an
+   explicit field, a viewport marker, a domain check in the form and a safe suggestion from the
+   geometry analysis (a point inside the domain but outside the geometry's bounding box).
+2. **Distance refinement region named `geometry`** instead of the actual geometry name → snappy aborted
+   whenever refinement distances were used.
+3. **Open or millimetre STL** went unnoticed until snappy lost the surface. The analysis now flags both and can repair.
+4. **Mesh preview always failed** in the worker image (VTK needed an X display); the failure was swallowed by
+   `preview_error`. Preview is now a trimesh GLB; degenerate meshes are reported as `mesh_valid: false`.
+5. **Inverted cells never detected**: `checkMesh` negative-volume output was not parsed, so the quality gate never fired.
+6. **Stale state**: wizard settings lived in memory only, so a reload silently reverted mesh parameters to defaults.
+7. **Dependency pin**: unpinned `vtk` broke `pyvista==0.43.2` at import time in the worker/viewer images.

@@ -61,18 +61,6 @@ services:
     mem_limit: 16g
     cpus: 8
 
-  viz:
-    build: ./viz
-    restart: unless-stopped
-    # niente "profiles: [viz]": il viewer 3D deve essere sempre attivo,
-    # non un extra opzionale da abilitare a mano.
-    env_file:
-      - .env
-    volumes:
-      - cases:/data:ro
-    ports:
-      - "8081:8080"
-
 volumes:
   cases:
   redis_data:

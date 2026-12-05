@@ -1,0 +1,38 @@
+# Immagine worker con OGL (OpenFOAM Ginkgo Layer, https://github.com/hpsim/OGL)
+# per risolvere i sistemi lineari su GPU NVIDIA (ROADMAP 5.1).
+#
+# STATO: sperimentale. Non e' stata costruita ne' eseguita in questo repo
+# (serve una macchina con GPU e driver NVIDIA + nvidia-container-toolkit).
+# Uso:  docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+# e in un caso imposta  run.gpu_executor = "cuda"  (UI: Simulazione > Acceleratore).
+FROM nvidia/cuda:12.4.1-devel-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
+
+RUN apt-get update && apt-get install -y \
+    software-properties-common curl gnupg lsb-release python3 python3-pip \
+    build-essential git cmake ca-certificates libgl1 libglu1-mesa libxrender1 xvfb \
+    && rm -rf /var/lib/apt/lists/*
+
+# OpenFOAM ESI v2406 con i file di sviluppo (servono a compilare OGL)
+RUN curl -fsSL https://dl.openfoam.com/add-debian-repo.sh | bash \
+    && apt-get update \
+    && apt-get install -y openfoam2406-default openfoam2406-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV OPENFOAM_BASHRC=/usr/lib/openfoam/openfoam2406/etc/bashrc
+
+# OGL: Ginkgo viene scaricato e compilato da cmake con backend CUDA + OpenMP
+RUN git clone --depth 1 https://github.com/hpsim/OGL.git /opt/OGL \
+    && bash -c 'source "$OPENFOAM_BASHRC" \
+        && cd /opt/OGL && mkdir build && cd build \
+        && cmake -DGINKGO_BUILD_CUDA=ON -DGINKGO_BUILD_OMP=ON .. \
+        && make -j"$(nproc)" install' \
+    || (echo "ERRORE: build di OGL fallita - vedi https://github.com/hpsim/OGL" >&2; exit 1)
+
+WORKDIR /app
+COPY requirements.txt .
+RUN pip3 install --no-cache-dir -r requirements.txt
+COPY tasks.py case_lock.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
+
+CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=1"]

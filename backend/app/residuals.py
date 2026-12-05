@@ -23,8 +23,11 @@ def parse_openfoam_log(log_path: Path):
 
     for match in PATTERN.finditer(text):
         field = match.group("field")
-        final = float(match.group("final"))
-        residuals.setdefault(field, []).append(final)
+        # Initial residual (non Final): e' il criterio di convergenza di
+        # OpenFOAM; il Final dipende dalla tolleranza del solver lineare e
+        # resta piatto (es. 1e-3 per p con relTol 0.01) anche se non converge.
+        initial = float(match.group("initial"))
+        residuals.setdefault(field, []).append(initial)
 
     return residuals
 

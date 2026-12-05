@@ -2,7 +2,10 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 
+import pkg from './package.json'
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [react()],
   resolve: {
     alias: {
@@ -19,7 +22,6 @@ export default defineConfig({
           'three': ['three'],
           'react-three': ['@react-three/fiber', '@react-three/drei'],
           'charts': ['echarts', 'echarts-for-react'],
-          'editor': ['@monaco-editor/react'],
         },
       },
     },
@@ -28,14 +30,17 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     proxy: {
+      // ws: true serve alla WebSocket degli eventi live (/api/jobs/case/<id>/ws)
       '/api': {
         target: 'http://localhost:8000',
         changeOrigin: true,
-      },
-      '/ws': {
-        target: 'ws://localhost:8000',
         ws: true,
       },
     },
+  },
+  preview: {
+    host: '0.0.0.0',
+    port: 4173,
+    proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: true, ws: true } },
   },
 })

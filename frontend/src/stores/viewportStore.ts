@@ -1,40 +1,34 @@
 import { create } from 'zustand'
+import type { GeometryStats, GeometryValidation } from '@/types/geometry'
 
-export type ViewMode = 'geometry' | 'mesh' | 'results'
-export type ShadingMode = 'solid' | 'wireframe' | 'surface'
-
+/** Stato condiviso fra il viewport centrale e i pannelli laterali. */
 interface ViewportState {
-  mode: ViewMode
-  shading: ShadingMode
-  showAxes: boolean
-  showGrid: boolean
-  showBoundingBox: boolean
-  selectedFaces: string[]
-  hoveredFace: string | null
-  
-  setMode: (mode: ViewMode) => void
-  setShading: (shading: ShadingMode) => void
-  toggleAxes: () => void
-  toggleGrid: () => void
-  toggleBoundingBox: () => void
-  setSelectedFaces: (faces: string[]) => void
-  setHoveredFace: (face: string | null) => void
+  wireframe: boolean
+  showDomain: boolean
+  resetTick: number
+  /** registrata dalla scena 3D: ritorna un PNG data URL del frame corrente */
+  capture: (() => string | null) | null
+  geometryStats: GeometryStats | null
+  geometryValidation: GeometryValidation | null
+
+  toggleWireframe: () => void
+  toggleDomain: () => void
+  resetView: () => void
+  setCapture: (fn: (() => string | null) | null) => void
+  setGeometryInfo: (stats: GeometryStats | null, validation: GeometryValidation | null) => void
 }
 
 export const useViewportStore = create<ViewportState>((set) => ({
-  mode: 'geometry',
-  shading: 'solid',
-  showAxes: true,
-  showGrid: true,
-  showBoundingBox: false,
-  selectedFaces: [],
-  hoveredFace: null,
-  
-  setMode: (mode) => set({ mode }),
-  setShading: (shading) => set({ shading }),
-  toggleAxes: () => set((state) => ({ showAxes: !state.showAxes })),
-  toggleGrid: () => set((state) => ({ showGrid: !state.showGrid })),
-  toggleBoundingBox: () => set((state) => ({ showBoundingBox: !state.showBoundingBox })),
-  setSelectedFaces: (faces) => set({ selectedFaces: faces }),
-  setHoveredFace: (face) => set({ hoveredFace: face }),
+  wireframe: false,
+  showDomain: true,
+  resetTick: 0,
+  capture: null,
+  geometryStats: null,
+  geometryValidation: null,
+
+  toggleWireframe: () => set((s) => ({ wireframe: !s.wireframe })),
+  toggleDomain: () => set((s) => ({ showDomain: !s.showDomain })),
+  resetView: () => set((s) => ({ resetTick: s.resetTick + 1 })),
+  setCapture: (fn) => set({ capture: fn }),
+  setGeometryInfo: (geometryStats, geometryValidation) => set({ geometryStats, geometryValidation }),
 }))

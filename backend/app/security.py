@@ -1,21 +1,23 @@
 import hmac
 import re
 from pathlib import Path
-from fastapi import HTTPException, Security
-from fastapi.security import APIKeyHeader
+from fastapi import HTTPException
+from starlette.requests import HTTPConnection
 
 from app.config import settings
 
-_api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+def require_api_key(conn: HTTPConnection) -> None:
+    """Lucchetto minimo sulla porta, non un sistema utenti (upgrade a
+    OAuth2/JWT quando servira' il multi-tenant). Senza API_KEY (deploy
+    locale/dev) non controlla nulla.
 
-
-def require_api_key(key: str | None = Security(_api_key_header)) -> None:
-    """ponytail: guardia minima. Senza questa, chiunque raggiunga l'app
-    puo' leggere/scrivere/cancellare file di caso e lanciare job (CPU/RAM
-    illimitati). Non e' un sistema utenti: e' un lucchetto sulla porta.
-    Upgrade a OAuth2/JWT multiutente quando servira' multi-tenant."""
-    if not settings.api_key:
-        return  # nessuna chiave configurata: deploy locale/dev, nessun controllo
+    Prende HTTPConnection e non APIKeyHeader: quest'ultimo richiede un
+    Request e fa crollare le route WebSocket con TypeError. Le WebSocket
+    si autenticano col primo messaggio (vedi routers/jobs.py::case_ws),
+    perche' i browser non possono impostare header su una WebSocket."""
+    if not settings.api_key or conn.scope["type"] == "websocket":
+        return
+    key = conn.headers.get("x-api-key")
     if not key or not hmac.compare_digest(key, settings.api_key):
         raise HTTPException(status_code=401, detail="API key mancante o non valida")
 

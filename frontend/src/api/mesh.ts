@@ -11,6 +11,8 @@ interface RawMeshReport {
   mesh_type?: string
   generated_at?: string
   preview_error?: string
+  mesh_valid?: boolean
+  quality_issues?: string[]
   preview?: {
     original_cells: number
     exported_triangles: number
@@ -26,6 +28,9 @@ export interface MeshReport {
   quality?: MeshQuality
   previewError?: string
   hasPreview: boolean
+  /** false se la mesh e' vuota/invertita/fuori soglia (ROADMAP 1.3) */
+  valid?: boolean
+  issues: string[]
 }
 
 // ponytail: il backend parla snake_case (e' Python), il resto del
@@ -33,7 +38,7 @@ export interface MeshReport {
 // solo punto, invece di far filtrare snake_case ovunque nei componenti.
 function normalizeMeshReport(raw: RawMeshReport | null): MeshReport {
   if (!raw || raw.cells === undefined) {
-    return { status: 'not_generated', hasPreview: false }
+    return { status: 'not_generated', hasPreview: false, issues: [] }
   }
 
   return {
@@ -41,6 +46,8 @@ function normalizeMeshReport(raw: RawMeshReport | null): MeshReport {
     meshType: raw.mesh_type,
     generatedAt: raw.generated_at,
     previewError: raw.preview_error,
+    valid: raw.mesh_valid,
+    issues: raw.quality_issues ?? [],
     hasPreview: !!raw.preview && !raw.preview_error,
     quality: {
       cells: raw.cells,
@@ -75,9 +82,9 @@ export const meshApi = {
     return normalizeMeshReport(res.mesh_report)
   },
 
-  /** URL del preview .gltf generato dal worker (worker/mesh_export.py).
+  /** URL del preview .glb generato dal worker (worker/mesh_export.py).
    * Il timestamp evita che il browser serva una cache stale dopo una
    * rigenerazione mesh. */
   previewUrl: (caseId: string, generatedAt?: string) =>
-    `/api/files/${caseId}/download/postProcessing/mesh_preview.gltf${generatedAt ? `?t=${encodeURIComponent(generatedAt)}` : ''}`,
+    `/api/files/${caseId}/download/postProcessing/mesh_preview.glb${generatedAt ? `?t=${encodeURIComponent(generatedAt)}` : ''}`,
 }

@@ -21,6 +21,9 @@ export interface MeshSettings {
   firstLayerThickness: number
   growthRatio: number
   processors: number
+  /** Punto in cui snappyHexMesh pianta il seme del fluido: deve stare
+   * dentro il dominio e FUORI dalla geometria (altrimenti 0 celle). */
+  locationInMesh: [number, number, number]
   domainMin: [number, number, number]
   domainMax: [number, number, number]
   cells: [number, number, number]

@@ -120,7 +120,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
       <div className="p-4 border-t">
         {!collapsed && (
           <p className="text-xs text-muted-foreground">
-            Versione 4.0.0
+            Versione {__APP_VERSION__}
           </p>
         )}
       </div>

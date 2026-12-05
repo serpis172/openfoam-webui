@@ -1,4 +1,5 @@
 import React from 'react'
+import { useLocation } from 'react-router-dom'
 import { Topbar } from './Topbar'
 import { Sidebar } from './Sidebar'
 import { CommandPalette } from './CommandPalette'
@@ -11,15 +12,17 @@ interface AppShellProps {
 
 export function AppShell({ children }: AppShellProps) {
   const { sidebarCollapsed } = useUIStore()
+  // dentro un progetto la navigazione e' l'albero dei passi del workspace
+  const inProject = /^\/projects\/[^/]+/.test(useLocation().pathname)
 
   return (
     <div className="h-screen flex flex-col bg-background">
       <Topbar />
       
       <div className="flex flex-1 overflow-hidden">
-        <Sidebar collapsed={sidebarCollapsed} />
+        {!inProject && <Sidebar collapsed={sidebarCollapsed} />}
         
-        <main className="flex-1 overflow-auto">
+        <main className={inProject ? 'flex-1 overflow-hidden' : 'flex-1 overflow-auto'}>
           {children}
         </main>
       </div>

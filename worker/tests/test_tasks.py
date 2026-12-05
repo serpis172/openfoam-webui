@@ -114,13 +114,16 @@ def test_bashrc_missing_gives_actionable_error(tmp_path, monkeypatch):
 
 
 def test_run_stops_on_invalid_mesh(tmp_path, monkeypatch):
-    case_dir = tmp_path / "abc"
+    import fakeredis
+
+    case_dir = tmp_path / "abcdef12"
     case_dir.mkdir()
     (case_dir / "config.json").write_text(json.dumps({
         "physics": {"solver": "simpleFoam"},
         "mesh": {"processors": 1},
     }))
     monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    monkeypatch.setattr(tasks, "redis_client", lambda: fakeredis.FakeRedis())
     monkeypatch.setattr(
         tasks, "_generate_mesh",
         lambda *a, **k: {"mesh_valid": False, "quality_issues": ["Mesh has zero cells"]},
@@ -129,6 +132,108 @@ def test_run_stops_on_invalid_mesh(tmp_path, monkeypatch):
     monkeypatch.setattr(tasks, "run_step", lambda *a, **k: solver_calls.append(a))
 
     with pytest.raises(RuntimeError, match="simulazione non avviata.*zero cells"):
-        tasks.run_openfoam_case.run("abc")
+        tasks.run_openfoam_case.run("abcdef12")
 
     assert solver_calls == []
+
+
+# ---- ROADMAP 1.4 / 2.2: lock, residui, eventi live ----------------------
+
+def test_extract_residuals_uses_initial_not_final():
+    text = (
+        "Solving for Ux, Initial residual = 0.5, Final residual = 0.01, No Iterations 3\n"
+        "Solving for p, Initial residual = 0.9, Final residual = 0.05, No Iterations 20\n"
+        "Solving for Ux, Initial residual = 0.25, Final residual = 0.005, No Iterations 2\n"
+    )
+    assert tasks.extract_residuals(text) == {"Ux": [0.5, 0.25], "p": [0.9]}
+
+
+def test_log_tailer_buffers_partial_lines(tmp_path):
+    log = tmp_path / "log.simpleFoam"
+    log.write_text("Solving for Ux, Initial residual = 0.5, Final residual = 0.01, No Itera")
+    tailer = tasks._LogTailer(log)
+    assert tailer.read_new_lines() == []  # riga incompleta: non va pubblicata/parsata
+
+    with log.open("a") as fh:
+        fh.write("tions 3\nprossima riga\n")
+    lines = tailer.read_new_lines()
+    assert lines[0].endswith("No Iterations 3")
+    assert tasks.extract_residuals("\n".join(lines)) == {"Ux": [0.5]}
+
+
+def test_log_tailer_publishes_only_new_content(tmp_path):
+    import fakeredis
+
+    r = fakeredis.FakeRedis()
+    pubsub = r.pubsub()
+    pubsub.subscribe("case:abc123:events")
+    pubsub.get_message(timeout=0.1)  # conferma sottoscrizione
+
+    log = tmp_path / "log.x"
+    log.write_text("uno\ndue\n")
+    tailer = tasks._LogTailer(log)
+    tailer.flush(r, "abc123", "x")
+    tailer.flush(r, "abc123", "x")  # niente di nuovo: nessun secondo evento
+
+    messages = []
+    while (m := pubsub.get_message(timeout=0.1)):
+        messages.append(json.loads(m["data"]))
+    assert messages == [{"type": "log", "step": "x", "lines": ["uno", "due"]}]
+
+
+def test_clean_case_removes_stale_postprocessing(tmp_path):
+    post = tmp_path / "postProcessing"
+    post.mkdir()
+    for name in ("residuals.json", "report.json", "mesh_report.json", "thumb_p.png", "keep.csv"):
+        (post / name).write_text("x")
+    tasks.clean_case(tmp_path)
+    assert {p.name for p in post.iterdir()} == {"keep.csv"}
+
+
+def test_parse_check_mesh_detects_negative_volume_cells(tmp_path):
+    (tmp_path / "log.checkMesh").write_text(
+        "    points:           1000\n    faces:            3000\n    cells:            500\n"
+        " ***Zero or negative cell volume detected.  Minimum negative volume: -1e-9, "
+        "Number of negative-volume cells: 7\n"
+        "Failed 1 mesh checks.\n"
+    )
+    report = tasks.parse_check_mesh(tmp_path)
+    assert report["cells"] == 500
+    assert report["n_inverted_cells"] == 7
+    assert report["failed_checks"] == 1
+    assert report["mesh_ok"] is False
+
+
+def test_parse_check_mesh_flags_negative_volume_without_count(tmp_path):
+    (tmp_path / "log.checkMesh").write_text("    cells: 10\n***Zero or negative cell volume detected\n")
+    assert tasks.parse_check_mesh(tmp_path)["n_inverted_cells"] == 1
+
+
+def test_parse_check_mesh_ok(tmp_path):
+    (tmp_path / "log.checkMesh").write_text("    cells: 10\nMesh OK.\n")
+    report = tasks.parse_check_mesh(tmp_path)
+    assert report["mesh_ok"] is True
+    assert "n_inverted_cells" not in report
+
+
+def test_task_rejects_malicious_case_id():
+    with pytest.raises(ValueError, match="case_id non valido"):
+        tasks._validate_case_id("../../etc")
+
+
+def test_busy_case_fails_fast_without_touching_files(tmp_path, monkeypatch):
+    import fakeredis
+    from case_lock import CaseLock
+
+    fake = fakeredis.FakeRedis()
+    monkeypatch.setattr(tasks, "redis_client", lambda: fake)
+    CaseLock(fake, "case123456").acquire()  # un altro job tiene il caso
+
+    class FakeTask:
+        class request:
+            id = "job-1"
+
+    called = []
+    with pytest.raises(RuntimeError, match="già in corso"):
+        tasks._run_locked(FakeTask(), "case123456", lambda: called.append(1))
+    assert called == []

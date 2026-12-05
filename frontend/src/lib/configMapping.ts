@@ -1,13 +1,16 @@
 import type { MeshSettings } from '@/types/mesh'
 import type { PhysicsConfig } from '@/types/physics'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
+import type { RunSettings } from '@/stores/wizardStore'
 import { getMaterial } from '@/lib/materials'
 
 // Deve restare sincronizzato con backend/app/models.py ALLOWED_SOLVERS
 // e ALLOWED_TURBULENCE_MODELS: il backend rifiuta (422) qualunque cosa
 // fuori da questi due insiemi, per bloccare injection nei dict OpenFOAM.
 const BACKEND_ALLOWED_SOLVERS = new Set([
-  'simpleFoam', 'pimpleFoam', 'interFoam', 'pisoFoam', 'icoFoam',
+  // interFoam e' ammesso dalla whitelist di sicurezza del backend ma non e'
+  // ancora supportato (servono campi alpha): qui non e' offerto.
+  'simpleFoam', 'pimpleFoam', 'pisoFoam', 'icoFoam',
   'rhoSimpleFoam', 'rhoPimpleFoam', 'buoyantSimpleFoam', 'buoyantPimpleFoam',
 ])
 
@@ -32,7 +35,7 @@ function toSnakeVector(v: [number, number, number]): number[] {
   return [v[0], v[1], v[2]]
 }
 
-export function mapPhysicsConfig(physics: PhysicsConfig) {
+export function mapPhysicsConfig(physics: PhysicsConfig, run?: RunSettings) {
   if (!BACKEND_ALLOWED_SOLVERS.has(physics.solver)) {
     throw new ConfigMappingError(`Solver "${physics.solver}" non supportato dal backend.`)
   }
@@ -68,13 +71,13 @@ export function mapPhysicsConfig(physics: PhysicsConfig) {
     rho: physics.referenceValues?.density ?? material.density,
     turbulence,
     laminar: physics.turbulenceModel === 'laminar',
-    velocity: physics.referenceValues ? [physics.referenceValues.velocity, 0, 0] : [10, 0, 0],
+    velocity: [run?.velocity ?? physics.referenceValues?.velocity ?? 10, 0, 0],
     pressure: 0,
     temperature: physics.temperature ?? 300,
     gravity: physics.gravity ?? [0, 0, -9.81],
-    end_time: 1000,
-    write_interval: 100,
-    delta_t: 1,
+    end_time: run?.endTime ?? 1000,
+    write_interval: run?.writeInterval ?? 100,
+    delta_t: run?.deltaT ?? 1,
   }
 }
 
@@ -91,7 +94,7 @@ export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string) {
     domain_max: toSnakeVector(mesh.domainMax),
     cells: toSnakeVector(mesh.cells).map(Math.round),
     stl_file: stlFileName ?? '',
-    location_in_mesh: [0, 0, 0],
+    location_in_mesh: toSnakeVector(mesh.locationInMesh),
     surface_refinement: mesh.surfaceRefinement,
     refinement_levels: mesh.volumeRefinement,
     layers: mesh.boundaryLayers,
@@ -185,6 +188,7 @@ export function buildCaseConfig(input: {
   mesh: MeshSettings
   boundaries: BoundaryCondition[]
   stlFileName?: string
+  run?: RunSettings
 }) {
   const wallPatchNames = input.boundaries
     .filter(bc => bc.type === 'wall' || bc.type === 'movingWall' || bc.type === 'noSlipWall' || bc.type === 'slipWall')
@@ -199,10 +203,15 @@ export function buildCaseConfig(input: {
     : []
 
   return {
-    physics: mapPhysicsConfig(input.physics),
+    physics: mapPhysicsConfig(input.physics, input.run),
     mesh: mapMeshSettings(input.mesh, input.stlFileName),
     boundaries: mapBoundaryConditions(input.boundaries),
     function_objects: functionObjects,
-    run: { clean_start: true, vtk_all_times: false, run_check_mesh: true },
+    run: {
+      clean_start: input.run?.cleanStart ?? true,
+      vtk_all_times: false,
+      run_check_mesh: true,
+      gpu_executor: input.run?.gpuExecutor ?? 'none',
+    },
   }
 }

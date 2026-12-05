@@ -18,6 +18,7 @@ RUN apt-get update && apt-get install -y \
     libgl1 \
     libglu1-mesa \
     libxrender1 \
+    xvfb \
     && rm -rf /var/lib/apt/lists/*
 
 # Metodo 1: Installa OpenFOAM dalla repository ufficiale (ESI Group)
@@ -48,7 +49,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt
 
-COPY tasks.py mesh_export.py mesh_validation.py file_locking.py .
+COPY tasks.py case_lock.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
 
 # ponytail: prima girava come utente "foam" non-root, ma il container
 # api (backend/Dockerfile) gira come root di default e crea le cartelle
@@ -60,4 +61,6 @@ COPY tasks.py mesh_export.py mesh_validation.py file_locking.py .
 # multi-container per vederlo. Stessa fiducia (root) di entrambi i
 # lati del volume condiviso, non una via di mezzo con UID che devono
 # combaciare per sempre.
-CMD ["celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=1"]
+# xvfb-run: le miniature (thumbnails.py) renderizzano con VTK, che anche
+# "off screen" richiede un display X. -a sceglie un numero di display libero.
+CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=1"]

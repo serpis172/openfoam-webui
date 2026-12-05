@@ -131,6 +131,32 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
         </div>
 
         {settings.meshType === 'snappyHexMesh' && (
+          <div className="space-y-2">
+            <label className="block text-sm font-medium">Punto di seed nel fluido (location in mesh)</label>
+            <input
+              type="text"
+              value={settings.locationInMesh.join(' ')}
+              onChange={(e) => {
+                const v = e.target.value.trim().split(/\s+/).map(Number)
+                if (v.length === 3 && v.every((n) => !Number.isNaN(n))) onChange({ locationInMesh: v as [number, number, number] })
+              }}
+              className="w-full px-3 py-1.5 rounded-md border bg-background font-mono text-sm"
+              aria-describedby="seed-help"
+            />
+            {(() => {
+              const inside = settings.locationInMesh.every((c, i) => c > settings.domainMin[i] && c < settings.domainMax[i])
+              return (
+                <p id="seed-help" className={`text-xs ${inside ? 'text-muted-foreground' : 'text-bad'}`}>
+                  {inside
+                    ? 'Deve stare nel fluido, FUORI dalla geometria (pallino verde nel viewport). Se cade dentro il solido la mesh ha 0 celle. "Analizza" in Geometria ne propone uno sicuro.'
+                    : 'Il punto è fuori dal dominio: snappyHexMesh fallirebbe.'}
+                </p>
+              )
+            })()}
+          </div>
+        )}
+
+        {settings.meshType === 'snappyHexMesh' && (
           <>
             <div>
               <label className="block text-sm font-medium mb-2">

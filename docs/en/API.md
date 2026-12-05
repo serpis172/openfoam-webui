@@ -1,0 +1,100 @@
+# API reference
+
+> 🇮🇹 [Versione italiana](../it/API.md) · interactive docs at `/docs` (Swagger) when the API is running.
+
+Base URL `http://localhost:8000/api`. If `API_KEY` is set, send `X-API-Key: <key>` on every HTTP request.
+Errors are JSON `{"detail": "…"}`; validation errors (422) list the offending fields.
+
+## Health
+
+| | |
+|---|---|
+| `GET /health` | `{status, app, version, redis, auth_required}`; no auth required. |
+
+## Cases
+
+| Method & path | Notes |
+|---|---|
+| `POST /cases/` | `{name, description?, solver}` → case meta (`id`). |
+| `GET /cases/` | List with meta; `has_thumbnail` tells whether `postProcessing/thumb_p.png` exists. |
+| `GET /cases/{id}` | Meta + `config`. |
+| `POST /cases/{id}/config` | Body `CaseConfig`. Generates all dictionaries. **409** if a job runs, **422** if invalid. |
+| `POST /cases/{id}/clone?new_name=` | Copy without run history. |
+| `DELETE /cases/{id}` | 409 if a job runs. |
+
+## Files
+
+| | |
+|---|---|
+| `GET /files/{id}/list?prefix=` | `{files:[{path,size}]}`; `prefix` limits to a sub-folder. |
+| `POST /files/{id}/upload/{path}` | multipart `file`; extension/size limits apply. |
+| `GET /files/{id}/download/{path}` · `GET /files/{id}/download-all` | File / ZIP. |
+| `GET|PUT /files/{id}/text/{path}` | Read / write text (`{content}`). |
+| `DELETE /files/{id}/delete/{path}` | |
+
+## Geometry
+
+`POST /geometry/{id}/analyze` — body `{stl_file, velocity=10, nu=1.5e-5, target_yplus=1, repair=false}`.
+Response (abridged):
+
+```json
+{ "repair": {"applied": false, "watertight_before": true, "watertight_after": true, "actions": []},
+  "metrics": {"characteristic_length": 1.0, "frontal_area": 0.78, "watertight": true, "bounding_box": {"min": [], "max": []}},
+  "flow": {"reynolds": 666666, "regime": "turbulent", "turbulence_model": "kOmegaSST",
+           "first_cell_height_yplus1": 3.4e-5, "suggested_first_layer_thickness": 3.4e-5},
+  "suggested": {"domain_min": [], "domain_max": [], "location_in_mesh": [], "cells": [], "surface_refinement": 4, "blockage_ratio": 0.02},
+  "warnings": [] }
+```
+
+## Jobs
+
+| | |
+|---|---|
+| `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** busy · **422** invalid `config.json` · **404**. |
+| `GET /jobs/{job_id}` | Celery state. |
+| `POST /jobs/{job_id}/cancel` | Cooperative cancel. |
+| `GET /jobs/case/{id}/runs` | Run history with mapped status: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. |
+| `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
+| `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Log tails (reads only the end of the file). |
+| `GET /jobs/case/{id}/mesh-report` · `/report` | JSON reports. `mesh_valid=false` + `quality_issues` for unusable meshes. |
+| `GET /jobs/case/{id}/stream` | Server-Sent Events (legacy; prefer WebSocket). |
+
+### WebSocket `/jobs/case/{id}/ws`
+
+1. Connect. If `API_KEY` is set, send **first** `{"type":"auth","api_key":"…"}` (closes with 4401 otherwise).
+2. Receive `{"type":"snapshot","residuals":{…},"logs":[{name,tail}]}` then events:
+
+| `type` | Payload |
+|---|---|
+| `step` | `{step, state: started\|done\|failed, returncode?}` |
+| `log` | `{step, lines: string[]}` (batches ≤ 200 lines, every ~0.5 s) |
+| `residuals` | `{step, values: {field: number[]}}` — new points only |
+| `mesh` | `{mesh_valid}` |
+| `done` | `{status: "completed"}` |
+
+Close codes: 4404 case not found, 4401 bad key, 4400 bad id, 1011 Redis unavailable.
+
+## Results
+
+All take optional `time` (index from `/times`; default last).
+
+| | |
+|---|---|
+| `GET /results/{id}/times` | `{times:[{index,time,file}]}` |
+| `GET /results/{id}/fields` | bounds, cell count, fields with `min/max` (vectors by magnitude). |
+| `GET /results/{id}/surface` | Boundary surface (binary). |
+| `GET /results/{id}/slice?normal=x\|y\|z&position=0..1` | Cut plane (binary). |
+| `GET /results/{id}/clip?normal=&position=&invert=` | Clipped volume surface (binary). |
+| `GET /results/{id}/streamlines?seeds=2..30` | Lines (binary). |
+| `GET /results/{id}/isosurface?field=&value=` | Iso-surface (binary); 422 outside range. |
+
+### Binary format OFB1
+
+`"OFB1"` (4 bytes) · `header_len` u32 LE · JSON header (padded to 4 bytes) · buffers.
+Header: `{kind: "surface"|"lines", n_points, n_indices, buffers:{name:{offset,length,type:"f32"|"u32"}}, fields:{name:{buffer,min,max}}}`.
+Buffers: `positions` (f32 ×3), `indices` (u32; triangles or line segments), `f:<field>` (f32 per point). Reference
+decoders: `backend/app/results_service.py::decode` (Python), `frontend/src/lib/ofb.ts` (TypeScript).
+
+## Terminal (disabled by default)
+
+`GET /terminal/commands`, `POST /terminal/exec` — whitelisted commands only; needs `ENABLE_TERMINAL=true`.

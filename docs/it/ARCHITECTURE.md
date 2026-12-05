@@ -1,119 +1,112 @@
 # Architettura
 
-*[🇬🇧 Read in English](../en/ARCHITECTURE.md)*
+> 🇬🇧 [English version](../en/ARCHITECTURE.md) · [Manuale](README.md) · [API](API.md)
 
-Quattro servizi Docker + Redis, un solo volume dati condiviso. Nessun
-reverse proxy: frontend e API sono serviti dallo stesso processo FastAPI
-sulla porta 8000, il viewer 3D è un servizio separato sulla 8081.
+## Panoramica
 
-```
-                    ┌─────────────────────────┐
-   browser ───────▶ │  api (FastAPI, :8000)   │
-                    │  serve anche i file      │
-                    │  statici del frontend    │◀── build ./frontend/dist
-                    │  (React/TS, montato read-│    (npm run build, non
-                    │  only in docker-compose) │     servito da Vite)
-                    └───────────┬─────────────┘
-                                │ celery_app.send_task(...)
-                                ▼
-                    ┌─────────────────────────┐
-                    │        redis             │  broker + backend
-                    │   (password richiesta)   │  dei task Celery
-                    └───────────┬─────────────┘
-                                │
-                                ▼
-                    ┌─────────────────────────┐
-                    │  worker (Celery, conc=1)│  esegue blockMesh/
-                    │  OpenFOAM 2406 installato│  snappyHexMesh/solver/
-                    │  nell'immagine           │  foamToVTK come
-                    └───────────┬─────────────┘  subprocess reali
-                                │
-                                ▼
-                    ┌─────────────────────────┐
-   browser ───────▶ │  viz (trame+PyVista,    │  legge lo stesso volume
-                    │  :8081), sola lettura   │  "cases" in read-only
-                    └─────────────────────────┘
-
-           volume Docker condiviso "cases" → /data/cases/{case_id}/
-           (api e worker: read-write · viz: read-only)
+```mermaid
+flowchart LR
+  B[Browser<br/>React + three.js] -- REST /api --> A[API<br/>FastAPI]
+  B -- WebSocket /api/jobs/case/:id/ws --> A
+  A -- send_task --> R[(Redis)]
+  R -- task --> W[Worker<br/>Celery + OpenFOAM ESI]
+  W -- Pub/Sub case:id:events --> R
+  R -- eventi --> A
+  W <-- file --> V[(volume cases)]
+  A <-- file --> V
+  A -- PyVista --> V
 ```
 
-## Flusso di un caso, dal caricamento al risultato
+Tre servizi persistenti più Redis:
 
-1. **Crea caso** — `POST /api/cases/` crea
-   `/data/cases/{case_id}/case.json` con i metadati (nome, solver, date).
-   `case_id` è un UUID esadecimale, generato server-side.
-2. **Carica geometria** — `POST /api/files/{case_id}/upload/{path}`
-   scrive il file (STL/OBJ) nella cartella del caso. Lo stream va a
-   `target.open("wb")`, chunk da 1 MB, con controllo dimensione contro
-   `MAX_UPLOAD_MB` durante lo streaming stesso (non dopo); la write vera e
-   propria di ogni chunk gira su un thread separato
-   (`anyio.to_thread.run_sync`) per non bloccare l'event loop di uvicorn
-   durante upload grossi.
-3. **Configura** — il wizard React costruisce un oggetto conforme ai
-   modelli Pydantic in `backend/app/models.py` (mesh, fisica, boundary
-   condition, controllo run) e lo salva via
-   `POST /api/cases/{case_id}/config`. A questo punto **l'api** (non il
-   worker) chiama `generate_case_files()` in
-   `backend/app/templates_generator.py`, che scrive subito tutti i dict
-   OpenFOAM (`controlDict`, `blockMeshDict`, `0/U`, `0/p`, ...) sul volume
-   condiviso — il worker li troverà già pronti quando parte un job. Da qui
-   in poi `config.json` è **anche editabile a mano** tramite l'editor di
-   testo integrato — per questo la validazione critica (nomi solver, nomi
-   boundary) è ripetuta lato worker, non solo qui (vedi `models.py` e
-   `worker/tasks.py`, commenti `ponytail:`).
-4. **Genera mesh** — `POST /api/jobs/mesh` accoda
-   `tasks.generate_mesh_only` su Celery. Il worker legge i dict già
-   scritti al passo precedente e lancia `blockMesh`/`snappyHexMesh`/
-   `checkMesh` come subprocess reali dentro l'ambiente OpenFOAM (sourcing
-   di `OPENFOAM_BASHRC`), scrive i log su file (`log.{step}`) e produce un
-   preview WebGL della mesh.
-5. **Esegui** — `POST /api/jobs/run` accoda `tasks.run_openfoam_case`:
-   mesh (se non già fatta) → `decomposePar` (se `processors > 1`) → solver
-   (`mpirun -np N {solver} -parallel` o `{solver}` seriale) →
-   `reconstructPar` → `foamToVTK`. Ogni step scrive il proprio `log.*` e
-   può essere interrotto: `POST /api/jobs/{job_id}/cancel` scrive un flag
-   su Redis (`cancel:{job_id}`) che il worker controlla a ogni iterazione,
-   poi fa `killpg` sul process group intero (non solo sul PID principale,
-   altrimenti `mpirun` lascerebbe processi figli orfani).
-6. **Comandi rapidi (opzionale)** — se `ENABLE_TERMINAL=true`,
-   `POST /api/terminal/exec` accoda `tasks.run_terminal_command` per un
-   set allowlisted di comandi di ispezione (`ls`, `pwd`, `foamInfo`,
-   `checkMesh`, `foamToVTK`), riusando la stessa infrastruttura di
-   log/timeout/cancellazione dei job normali. Non esiste ancora una UI
-   collegata a questo endpoint.
-7. **Segui l'avanzamento** — il frontend fa polling SSE
-   (`GET /api/jobs/{job_id}/stream`, ogni 2s) leggendo `log.*` e i residui
-   via `backend/app/residuals.py`. Non è WebSocket: per un utente singolo
-   con job che durano minuti/ore la latenza di 2s non è percepibile (vedi
-   `ROADMAP.md`, Fase 4, se questo dovesse cambiare).
-8. **Visualizza i risultati** — il servizio `viz` (trame + PyVista) monta
-   lo stesso volume `cases` in sola lettura, carica i VTK prodotti da
-   `foamToVTK` e serve un viewer 3D interattivo su `:8081`, agganciato da
-   un iframe nel frontend React.
+| Servizio | Immagine | Responsabilità |
+|---|---|---|
+| `api` | python:3.12-slim | REST + WebSocket, generazione dei dizionari (`foam_templates/`), analisi geometria (`geometry_analysis.py`), post-processing dei risultati (`results_service.py`), frontend statico. |
+| `worker` | Ubuntu 22.04 + OpenFOAM ESI v2406 | Esegue `blockMesh`, `snappyHexMesh`, `checkMesh`, solver, `foamToVTK`; esporta anteprima mesh (GLB) e miniature; pubblica eventi live. |
+| `redis` | redis:7 | Broker/result backend Celery, eventi Pub/Sub, lock per caso, flag di annullamento. |
 
-## Perché servizi separati (non un unico container)
+API e worker condividono il volume `cases` (`/data/cases/<case_id>/`). **Non esiste più un servizio viewer separato**
+(il container trame è stato rimosso).
 
-- **api** deve rispondere in millisecondi anche mentre un job gira per
-  ore — per questo il lavoro pesante è nel **worker**, non nel processo
-  FastAPI.
-- **worker** ha `mem_limit: 16g` / `cpus: 8` dedicati e concorrenza Celery
-  `= 1`: un solo job OpenFOAM alla volta, a piena potenza. Corretto per un
-  utente singolo; se in futuro serve eseguire più job leggeri in
-  parallelo, questo è il punto da ripensare (non basta alzare la
-  concorrenza senza anche ripartire la CPU/RAM per job — vedi
-  `ROADMAP.md`, voce A3).
-- **viz** è isolato perché trame/PyVista tengono uno stato di sessione
-  (mesh caricata, timestep corrente) che non ha senso condividere con
-  l'API stateless, e perché un crash del viewer 3D non deve poter
-  bloccare la generazione mesh o il polling dei job.
-- **redis** fa da broker/backend Celery **e** da posto dove il worker
-  controlla il flag di cancellazione — un solo servizio, due usi.
+## Vita di un caso
 
-## Limiti noti (per esteso in `ROADMAP.md`)
+1. **Crea** — `POST /api/cases/` crea `case.json` e un `config.json` di default.
+2. **Upload** — STL in `constant/triSurface/`. **Analisi** — `POST /api/geometry/{id}/analyze`.
+3. **Salva configurazione** — `POST /api/cases/{id}/config` valida l'intero `CaseConfig` (Pydantic), rifiuta se il caso è
+   occupato (409), genera ogni dizionario e rilegge ciascuno con foamlib (`assert_parses`).
+4. **Mesh / Run** — `POST /api/jobs/mesh|run`: l'API rivalida `config.json` (422 se errato), controlla il lock Redis (409 se
+   occupato), accoda il task Celery.
+5. **Worker** — acquisisce `lock:case:<id>` (`SET NX EX 120`, rinnovato ogni ≥10 s, rilasciato da uno script Lua
+   compare-and-delete), esegue ogni step OpenFOAM in un process group dedicato e, mentre il processo gira, legge in coda il log
+   e pubblica eventi `log` / `residuals` / `step` su `case:<id>:events`.
+6. **Post** — `foamToVTK`, parsing di `checkMesh`, `mesh_report.json` / `report.json`, miniature.
+7. **Osserva** — la WebSocket del browser riceve uno snapshot (residui + code dei log) poi gli eventi live.
+8. **Risultati** — `/api/results/{id}/…` legge il volume VTK (cache LRU da 3), calcola slice/clip/streamline/iso su richiesta e
+   restituisce geometria binaria compatta (`OFB1`).
 
-- Autenticazione a chiave singola pensata per deploy locale, non per
-  esposizione su rete pubblica senza ulteriori misure (voce S4).
-- Un solo "viewer" trame condiviso globalmente: due tab browser sullo
-  stesso processo `viz` vedono lo stesso stato (voce B3).
-- Concorrenza worker fissa a 1 job alla volta (voce A3).
+## Scelte progettuali principali
+
+### La generazione dei dizionari è tipizzata, poi verificata
+Nessun testo libero arriva a un file OpenFOAM: i numeri sono tipizzati da Pydantic, i nomi devono rispettare una regex o una
+whitelist (`FunctionObject.name/patches/fields`, solver, tipi di BC). Dopo la scrittura ogni dizionario è riletto con foamlib;
+un errore di sintassi diventa un HTTP 422 con il nome del file. I file dei campi (`0/*`) sono scritti nativamente con foamlib;
+`blockMeshDict`/`snappyHexMeshDict` restano template perché foamlib non rappresenta le liste eterogenee `blocks`/`vertices` di
+OpenFOAM: la verifica sostituisce l'ideale «niente f-string».
+
+### Lock del caso su Redis (non `fcntl`)
+Un lock su file protegge solo processi che condividono il kernel e non vede un job in coda. Il lock Redis è atomico, ha un TTL
+breve rinnovato dallo step in corso (un worker morto libera il caso entro 2 minuti) e rilascia solo se il token coincide. L'API
+controlla la stessa chiave per rispondere subito 409.
+
+### Annullamento cooperativo
+`revoke(terminate=True)` uccide il processo del pool Celery *prima* che possa fermare OpenFOAM, lasciando `mpirun` orfano. Il
+cancel imposta quindi `cancel:<job>`; `run_step` lo legge ogni 250 ms e invia SIGTERM (poi SIGKILL dopo 5 s) al **process group**.
+
+### Residui iniziali
+I grafici mostrano l'*Initial residual* del solver: è il criterio di convergenza. Il *Final residual* dipende dalla tolleranza del
+solver lineare e resta piatto (es. 10⁻³ per p) anche quando la soluzione non converge.
+
+### Anteprima mesh senza GPU/display
+L'anteprima è scritta in GLB con trimesh a partire da buffer numpy. L'implementazione precedente usava una finestra di rendering VTK,
+che richiede un display X anche «off screen» e falliva in silenzio nell'immagine del worker. Le miniature invece renderizzano, quindi il
+worker parte sotto `xvfb-run`.
+
+### Risultati lato server
+vtk.js non ha un reader per `vtkUnstructuredGrid` (il formato di `internal.vtu`), quindi il browser non può caricare il volume. Il
+server calcola la geometria; il client la colora (le colormap si applicano nel browser: cambiare colormap o range è istantaneo e non
+richiede richieste).
+
+### Pin di `vtk==9.3.1`
+`pyvista==0.43.2` va in crash con `vtk >= 9.4` (`AttributeError: _association_complex_names`); il pin è nei requirements di
+`backend/` e `worker/`.
+
+### Persistenza dello stato
+Lo stato del wizard vive in uno store Zustand idratato da `ui_state.json` (un file nel caso) e salvato con debounce; `config.json`
+resta la rappresentazione per OpenFOAM, con perdita di informazione rispetto alla UI.
+
+## Mappa delle cartelle
+
+```
+backend/app/
+  main.py                 app factory, CORS, health, router
+  models.py               CaseConfig e correlati (tutta la validazione)
+  security.py             API key, safe_join, validazione case-id
+  foam_templates/         dicts.py (system/constant), fields.py (0/*), solver_info.py
+  geometry_analysis.py    metriche/riparazione STL, flusso, suggerimenti dominio
+  results_service.py      VTK → slice/clip/streamline/iso, codec OFB1
+  routers/                cases, files, jobs (+WebSocket), geometry, results, terminal, validation
+worker/
+  tasks.py                task Celery, run_step, tailing dei log, parsing checkMesh
+  case_lock.py            lock Redis
+  mesh_export.py          ispezione mesh + export GLB
+  thumbnails.py           miniature dei risultati
+frontend/src/
+  components/layout/      AppShell, ProjectLayout (3 pannelli)
+  components/viewport/    ProjectViewport, ResultsScene, OfbLayers, loader STL/GLTF
+  features/               geometry, mesh, physics, boundaryConditions, simulation, results, files, projects
+  stores/ hooks/ lib/     wizardStore, resultsStore, viewportStore; hook di persistenza e WebSocket; ofb/colormaps/config mapping
+```
+
+## Limiti noti
+
+Vedi i [limiti](README.md#limiti-noti) del manuale e [`ROADMAP.md`](../../ROADMAP.md).

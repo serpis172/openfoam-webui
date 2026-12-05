@@ -4,6 +4,7 @@ import { Play, Square, RefreshCw, Loader } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { RunsTable } from '@/components/tables/RunsTable'
 import { RunMonitoring } from './RunMonitoring'
+import { RunSettingsCard } from './RunSettingsCard'
 import { runsApi } from '@/api/runs'
 import { projectsApi } from '@/api/projects'
 import { useProjectStore } from '@/stores/projectStore'
@@ -15,7 +16,7 @@ export function RunsPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { currentProject } = useProjectStore()
-  const { meshSettings, physicsConfig, boundaryConditions, geometryFile } = useWizardStore()
+  const { meshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings } = useWizardStore()
 
   // ponytail: prima leggeva runsApi.logs() (file di log, {name, tail})
   // e lo passava a RunsTable che si aspetta Run[] ({id, status, ...}) -
@@ -43,7 +44,8 @@ export function RunsPage() {
         physics: physicsConfig,
         mesh: meshSettings,
         boundaries: boundaryConditions,
-        stlFileName: geometryFile?.name,
+        stlFileName: geometryFileName ?? undefined,
+        run: runSettings,
       })
       await projectsApi.updateConfig(currentProject.id, config)
 
@@ -65,37 +67,23 @@ export function RunsPage() {
   })
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="p-4 space-y-4">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold mb-2">Simulazioni</h2>
-          <p className="text-muted-foreground">
-            Gestisci e monitora le simulazioni
-          </p>
+          <h2 className="text-xl font-bold">Simulazione</h2>
+          <p className="text-sm text-muted-foreground">Imposta i parametri di esecuzione e monitora il solver.</p>
         </div>
-
-        <div className="flex gap-2">
-          <Button variant="outline" className="gap-2" onClick={() => refetch()}>
-            <RefreshCw className="w-4 h-4" />
-            Aggiorna
-          </Button>
-          <Button
-            onClick={() => startRunMutation.mutate()}
-            disabled={startRunMutation.isPending || !currentProject}
-            className="gap-2"
-          >
-            {startRunMutation.isPending ? (
-              <Loader className="w-4 h-4 animate-spin" />
-            ) : (
-              <Play className="w-4 h-4" />
-            )}
-            Avvia Simulazione
+        <div className="flex gap-2 shrink-0">
+          <Button variant="outline" size="icon" onClick={() => refetch()} title="Aggiorna"><RefreshCw className="w-4 h-4" /></Button>
+          <Button onClick={() => startRunMutation.mutate()} disabled={startRunMutation.isPending || !currentProject} className="gap-2">
+            {startRunMutation.isPending ? <Loader className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            Avvia
           </Button>
         </div>
       </div>
 
+      <RunSettingsCard />
       <RunsTable runs={runs || []} onCancelled={() => queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })} />
-
       <RunMonitoring projectId={currentProject?.id || ''} />
     </div>
   )

@@ -1,15 +1,19 @@
 import asyncio
+import hmac
 import json
 import time
 from pathlib import Path
 
 import redis
-from fastapi import APIRouter, HTTPException, Request
+import redis.asyncio as aioredis
+from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from app.celery_app import celery_app
 from app.config import settings
+from app.logs import tail_lines
+from app.models import CaseConfig
 from app.residuals import parse_latest_residuals
 from app.security import safe_join, validate_case_id
 
@@ -23,6 +27,46 @@ class RunRequest(BaseModel):
 
 def redis_client():
     return redis.Redis.from_url(settings.redis_url)
+
+
+def make_async_redis():
+    return aioredis.Redis.from_url(settings.redis_url)
+
+
+LOCK_PREFIX = "lock:case:"  # stessa chiave di worker/case_lock.py
+
+
+def ensure_case_free(case_id: str) -> None:
+    """409 immediato se il caso ha gia' un job (ROADMAP 1.4). Il controllo
+    autoritativo resta nel worker (SET NX): questo evita solo di mettere in
+    coda un job destinato a fallire."""
+    try:
+        busy = redis_client().exists(f"{LOCK_PREFIX}{case_id}")
+    except redis.RedisError:
+        return  # Redis non raggiungibile: lo scoprira' send_task con un errore chiaro
+    if busy:
+        raise HTTPException(status_code=409, detail="Simulazione già in corso su questo caso")
+
+
+def load_validated_config(case_dir: Path, processors: int | None) -> dict:
+    """Rilegge config.json e lo rivalida con CaseConfig: config.json si puo'
+    riscrivere a mano dall'editor di testo, e un valore rotto deve fermarsi
+    qui con 422 e un messaggio, non nel worker dopo la coda."""
+    config_file = case_dir / "config.json"
+    if not config_file.exists():
+        raise HTTPException(status_code=400, detail="Configurazione mancante")
+    try:
+        raw = json.loads(config_file.read_text())
+        if processors:
+            raw.setdefault("mesh", {})["processors"] = processors
+        CaseConfig.model_validate(raw)
+    except (json.JSONDecodeError, ValidationError) as exc:
+        detail = exc.errors() if isinstance(exc, ValidationError) else f"config.json non valido: {exc}"
+        raise HTTPException(status_code=422, detail=detail if isinstance(detail, str) else "; ".join(
+            f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in detail))
+    if processors:
+        config_file.write_text(json.dumps(raw, indent=2))
+    return raw
 
 
 def case_dir_or_404(case_id: str) -> Path:
@@ -72,7 +116,9 @@ def _map_run_status(celery_state: str, kind: str, step: str | None) -> str:
         return "failed"
     if celery_state == "REVOKED":
         return "cancelled"
-    if celery_state == "STARTED":
+    # "RUNNING" e' lo stato custom che run_step scrive a ogni passo (sovrascrive
+    # STARTED): prima non veniva mappato e ogni run restava "preparing".
+    if celery_state in ("STARTED", "RUNNING"):
         if kind == "mesh":
             return "meshing"
         if step in ("blockMesh", "snappyHexMesh", "surfaceFeatureExtract", "checkMesh"):
@@ -83,31 +129,20 @@ def _map_run_status(celery_state: str, kind: str, step: str | None) -> str:
     return "preparing"
 
 
+def _dispatch(task_name: str, kind: str, payload: RunRequest) -> dict:
+    case_dir = case_dir_or_404(payload.case_id)
+    ensure_case_free(payload.case_id)
+    load_validated_config(case_dir, payload.processors)
+
+    task = celery_app.send_task(task_name, args=[payload.case_id])
+    record_run(case_dir, task.id, kind, payload.processors)
+
+    return {"job_id": task.id, "case_id": payload.case_id}
+
+
 @router.post("/run")
 def run_case(payload: RunRequest):
-    case_dir = case_dir_or_404(payload.case_id)
-
-    config_file = case_dir / "config.json"
-    if not config_file.exists():
-        raise HTTPException(status_code=400, detail="Configurazione mancante")
-
-    config = json.loads(config_file.read_text())
-
-    if payload.processors:
-        config.setdefault("mesh", {})["processors"] = payload.processors
-        config_file.write_text(json.dumps(config, indent=2))
-
-    task = celery_app.send_task(
-        "tasks.run_openfoam_case",
-        args=[payload.case_id],
-    )
-
-    record_run(case_dir, task.id, "run", payload.processors)
-
-    return {
-        "job_id": task.id,
-        "case_id": payload.case_id,
-    }
+    return _dispatch("tasks.run_openfoam_case", "run", payload)
 
 
 @router.post("/mesh")
@@ -115,29 +150,7 @@ def run_mesh_only(payload: RunRequest):
     """Job leggero: solo mesh + checkMesh + preview WebGL, niente solve.
     Usato dal wizard/workspace per far vedere la mesh prima che l'utente
     si impegni in una run che può durare ore."""
-    case_dir = case_dir_or_404(payload.case_id)
-
-    config_file = case_dir / "config.json"
-    if not config_file.exists():
-        raise HTTPException(status_code=400, detail="Configurazione mancante")
-
-    config = json.loads(config_file.read_text())
-
-    if payload.processors:
-        config.setdefault("mesh", {})["processors"] = payload.processors
-        config_file.write_text(json.dumps(config, indent=2))
-
-    task = celery_app.send_task(
-        "tasks.generate_mesh_only",
-        args=[payload.case_id],
-    )
-
-    record_run(case_dir, task.id, "mesh", payload.processors)
-
-    return {
-        "job_id": task.id,
-        "case_id": payload.case_id,
-    }
+    return _dispatch("tasks.generate_mesh_only", "mesh", payload)
 
 
 @router.get("/{job_id}")
@@ -188,9 +201,14 @@ def list_runs(case_id: str):
 
 @router.post("/{job_id}/cancel")
 def cancel_job(job_id: str):
+    # Cancellazione cooperativa: il worker legge il flag ogni 250 ms in
+    # run_step e termina il process group di OpenFOAM. NON si usa
+    # revoke(terminate=True): ucciderebbe il processo Celery prima che
+    # possa fermare mpirun/solver, lasciandoli orfani a consumare CPU.
+    # revoke senza terminate basta per un job ancora in coda.
     r = redis_client()
     r.setex(f"cancel:{job_id}", 86400, "1")
-    celery_app.control.revoke(job_id, terminate=True, signal="SIGTERM")
+    celery_app.control.revoke(job_id)
 
     return {
         "job_id": job_id,
@@ -220,15 +238,10 @@ def case_logs(case_id: str):
     # la coda di ogni log direttamente qui: evita N+1 richieste al
     # dedicato /log/{name} per ogni file.
     for log in sorted(case_dir.glob("log.*")):
-        try:
-            lines = log.read_text(errors="ignore").splitlines()
-        except Exception:
-            lines = []
-
         logs.append({
             "name": log.name,
             "size": log.stat().st_size,
-            "tail": lines[-100:],
+            "tail": tail_lines(log, 100),
         })
 
     return {
@@ -245,11 +258,9 @@ def case_log_content(case_id: str, log_name: str, tail: int = 200):
     if not log_path.exists() or not log_path.is_file():
         raise HTTPException(status_code=404, detail="Log non trovato")
 
-    lines = log_path.read_text(errors="ignore").splitlines()
-
     return {
         "log": log_name,
-        "tail": lines[-tail:],
+        "tail": tail_lines(log_path, max(1, min(tail, 5000))),
     }
 
 
@@ -303,10 +314,72 @@ def case_stream(request: Request, case_id: str):
             payload = {"case_id": case_id, "logs": []}
 
             for log in logs[-3:]:
-                lines = log.read_text(errors="ignore").splitlines()
-                payload["logs"].append({"name": log.name, "tail": lines[-20:]})
+                payload["logs"].append({"name": log.name, "tail": tail_lines(log, 20)})
 
             yield f"data: {json.dumps(payload)}\n\n"
             await asyncio.sleep(2)
 
     return StreamingResponse(event_stream(), media_type="text/event-stream")
+
+
+@router.websocket("/case/{case_id}/ws")
+async def case_ws(websocket: WebSocket, case_id: str):
+    """Eventi live del caso (ROADMAP 2.2): il worker pubblica log, residui e
+    cambi di step su un canale Redis Pub/Sub; qui li si inoltra al client.
+
+    Autenticazione: i browser non possono impostare header su una WebSocket,
+    quindi la chiave API arriva come PRIMO messaggio ``{"type":"auth","api_key":..}``
+    (e non in query string, che finirebbe in log e cronologia)."""
+    await websocket.accept()
+    try:
+        validate_case_id(case_id)
+        case_dir = safe_join(settings.cases_root, case_id)
+        if not case_dir.is_dir():
+            await websocket.close(code=4404)
+            return
+
+        if settings.api_key:
+            first = await asyncio.wait_for(websocket.receive_json(), timeout=5)
+            key = str(first.get("api_key", "")) if isinstance(first, dict) else ""
+            if not hmac.compare_digest(key, settings.api_key):
+                await websocket.close(code=4401)
+                return
+
+        # snapshot iniziale: chi si connette a run in corso (o dopo un
+        # reload) vede subito residui e coda log, senza aspettare eventi
+        await websocket.send_json({
+            "type": "snapshot",
+            "residuals": parse_latest_residuals(case_dir),
+            "logs": [
+                {"name": lg.name, "tail": tail_lines(lg, 50)}
+                for lg in sorted(case_dir.glob("log.*"))[-3:]
+            ],
+        })
+
+        client = make_async_redis()
+        pubsub = client.pubsub()
+        await pubsub.subscribe(f"case:{case_id}:events")
+        try:
+            while True:
+                message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0)
+                if message and message.get("data"):
+                    data = message["data"]
+                    await websocket.send_text(data.decode() if isinstance(data, bytes) else data)
+                else:
+                    # keep-alive + rilevamento disconnessione del client
+                    await asyncio.sleep(0)
+                    try:
+                        await asyncio.wait_for(websocket.receive_text(), timeout=0.01)
+                    except asyncio.TimeoutError:
+                        pass
+        finally:
+            await pubsub.unsubscribe()
+            await pubsub.close()
+            await client.aclose()
+    except (WebSocketDisconnect, asyncio.TimeoutError):
+        pass
+    except HTTPException:
+        await websocket.close(code=4400)
+    except (redis.RedisError, OSError):
+        # Redis non raggiungibile: chiusura pulita (il client ripiega sul polling)
+        await websocket.close(code=1011)

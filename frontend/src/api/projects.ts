@@ -9,6 +9,7 @@ interface RawCaseMeta {
   created_at: string
   updated_at: string
   last_job_id?: string | null
+  has_thumbnail?: boolean
 }
 
 // ponytail: il backend (CaseMeta in models.py) non ha mai avuto un
@@ -34,6 +35,7 @@ function normalizeProject(raw: RawCaseMeta): Project {
     updatedAt: raw.updated_at,
     tags: [],
     lastRunId: raw.last_job_id ?? undefined,
+    hasThumbnail: raw.has_thumbnail ?? false,
   }
 }
 

@@ -57,7 +57,7 @@ def test_path_traversal_blocked():
 
 def test_boundary_condition_name_rejects_dict_injection():
     """Un nome boundary condition finisce crudo in system/0/{U,p,k,...}
-    (vedi templates_generator.py). Senza whitelist, un nome con '{', '}'
+    (vedi foam_templates/dicts.py). Senza whitelist, un nome con '{', '}'
     o '#codeStream' chiuderebbe il blocco in anticipo e inietterebbe una
     direttiva OpenFOAM arbitraria nel dict scritto su disco."""
     response = client.post(
@@ -89,7 +89,7 @@ def test_boundary_condition_patch_type_whitelisted():
 
 def test_boundary_condition_k_omega_type_rejects_dict_injection():
     """k_type/omega_type finivano crudi nel dict per i patch non-wall
-    (templates_generator.py::boundary_field_scalar: f"type {bc.k_type};"),
+    (foam_templates/dicts.py::boundary_field_scalar: f"type {bc.k_type};"),
     a differenza di U_type/p_type/T_type che passano sempre per un elif
     esplicito. Stessa classe di injection di S1 (bc.name), trovata
     convertendo questo campo a foamlib per la Fase 2."""
@@ -190,7 +190,7 @@ def test_generated_files_have_foam_file_header(tmp_path):
     ogni dict OpenFOAM inizi con "FoamFile", mentre case.json/config.json
     (metadati interni, non letti da OpenFOAM) restano senza header."""
     from app.models import CaseConfig, MeshSettings, PhysicsConfig
-    from app.templates_generator import generate_case_files
+    from app.foam_templates.dicts import generate_case_files
 
     config = CaseConfig(
         physics=PhysicsConfig(solver="buoyantSimpleFoam"),

@@ -1,4 +1,8 @@
 celery[redis]==5.3.6
 redis==5.0.1
-# per l'export del preview mesh WebGL (worker/mesh_export.py)
+# preview mesh GLB (mesh_export.py) e miniature (thumbnails.py)
+numpy>=2,<2.3
 pyvista==0.43.2
+# pyvista 0.43 si rompe con vtk >= 9.4 (AttributeError: _association_complex_names)
+vtk==9.3.1
+trimesh==4.4.9

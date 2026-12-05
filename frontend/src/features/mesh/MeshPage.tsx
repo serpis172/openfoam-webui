@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react'
 import { MeshSettingsForm } from './MeshSettingsForm'
-import { MeshPreview } from './MeshPreview'
 import { MeshQuality } from './MeshQuality'
 import { Button } from '@/components/ui/Button'
 import { Grid, Play, Loader } from 'lucide-react'
@@ -16,7 +15,7 @@ import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
 export function MeshPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFile } = useWizardStore()
+  const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings } = useWizardStore()
   const { currentProject } = useProjectStore()
   const [meshJobId, setMeshJobId] = useState<string | null>(null)
 
@@ -61,7 +60,8 @@ export function MeshPage() {
         physics: physicsConfig,
         mesh: meshSettings,
         boundaries: boundaryConditions,
-        stlFileName: geometryFile?.name,
+        stlFileName: geometryFileName ?? undefined,
+        run: runSettings,
       })
       await projectsApi.updateConfig(currentProject.id, config)
 
@@ -79,45 +79,30 @@ export function MeshPage() {
 
   const isGenerating = meshJobState === 'PENDING' || meshJobState === 'STARTED' || generateMeshMutation.isPending
 
-  return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold mb-2">Mesh</h2>
-          <p className="text-muted-foreground">
-            Configura e genera la mesh computazionale
-          </p>
-        </div>
+  const report = meshReportQuery.data
 
-        <Button
-          onClick={() => generateMeshMutation.mutate()}
-          disabled={isGenerating || !currentProject}
-          className="gap-2"
-        >
-          {isGenerating ? (
-            <Loader className="w-4 h-4 animate-spin" />
-          ) : (
-            <Play className="w-4 h-4" />
-          )}
-          {isGenerating ? 'Generazione in corso...' : 'Genera Mesh'}
+  return (
+    <div className="p-4 space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold">Mesh</h2>
+          <p className="text-sm text-muted-foreground">Configura e genera la mesh; il risultato compare nel viewport.</p>
+        </div>
+        <Button onClick={() => generateMeshMutation.mutate()} disabled={isGenerating || !currentProject} className="gap-2 shrink-0">
+          {isGenerating ? <Loader className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+          {isGenerating ? 'Generazione…' : 'Genera Mesh'}
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <MeshSettingsForm
-          settings={meshSettings}
-          onChange={setMeshSettings}
-        />
-
-        <div className="space-y-6">
-          <MeshPreview
-            projectId={currentProject?.id}
-            report={meshReportQuery.data}
-            geometryFile={geometryFile}
-          />
-          <MeshQuality report={meshReportQuery.data} isGenerating={isGenerating} />
+      {report?.valid === false && (
+        <div role="alert" className="rounded-md bg-bad/15 text-bad p-3 text-sm space-y-1">
+          <p className="font-medium">La mesh generata non è utilizzabile</p>
+          <ul className="list-disc pl-4">{report.issues.map((i) => <li key={i}>{i}</li>)}</ul>
         </div>
-      </div>
+      )}
+
+      <MeshSettingsForm settings={meshSettings} onChange={setMeshSettings} />
+      <MeshQuality report={report} isGenerating={isGenerating} />
     </div>
   )
 }

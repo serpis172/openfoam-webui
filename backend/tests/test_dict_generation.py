@@ -1,0 +1,124 @@
+"""Matrice solver x mesher: ogni file generato deve essere un dizionario
+OpenFOAM sintatticamente valido (riletto col parser di foamlib), e i bug
+trovati in audit devono restare corretti."""
+import os
+import tempfile
+
+os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
+os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
+
+from pathlib import Path
+
+import pytest
+from foamlib import FoamFile
+from pydantic import ValidationError
+
+from app.foam_templates.dicts import FoamGenerationError, assert_parses, generate_case_files
+from app.models import (
+    CaseConfig, FunctionObject, MeshSettings, PhysicsConfig, RefinementBox,
+    RefinementDistance, RunSettings,
+)
+
+SOLVERS = ["simpleFoam", "pimpleFoam", "pisoFoam", "icoFoam", "rhoSimpleFoam",
+           "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam"]
+
+
+def _gen(solver="simpleFoam", **kw):
+    d = Path(tempfile.mkdtemp())
+    cfg = CaseConfig(physics=PhysicsConfig(solver=solver), **kw)
+    generate_case_files(d, cfg, {"solver": solver})
+    return d
+
+
+@pytest.mark.parametrize("solver", SOLVERS)
+@pytest.mark.parametrize("mesh_type", ["blockMesh", "snappyHexMesh"])
+def test_every_generated_dict_parses(solver, mesh_type):
+    mesh = MeshSettings(
+        mesh_type=mesh_type, stl_file="car.stl" if mesh_type == "snappyHexMesh" else "",
+        location_in_mesh=[3, 0.5, 0.5], layers=3,
+        refinement_distances=[RefinementDistance(distance=0.1, level=3)],
+        refinement_boxes=[RefinementBox(name="wake", min=[1, 0, 0], max=[2, 1, 1], level=2)],
+    )
+    boundaries = None
+    kw = {"mesh": mesh}
+    if mesh_type == "snappyHexMesh":
+        from app.models import BoundaryCondition
+        kw["boundaries"] = [BoundaryCondition(name="inlet"), BoundaryCondition(name="outlet"),
+                            BoundaryCondition(name="walls", patch_type="wall", U_type="noSlip"),
+                            BoundaryCondition(name="car", patch_type="wall", U_type="noSlip")]
+    d = _gen(solver, **kw)
+    for f in d.rglob("*"):
+        if f.is_file() and f.suffix == "" and f.name != "g":
+            assert_parses(f)
+
+
+@pytest.mark.parametrize("solver", ["rhoSimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam", "rhoPimpleFoam"])
+def test_compressible_schemes_define_stress_term(solver):
+    # senza questo termine il solver si ferma: "keyword ... is undefined"
+    text = (_gen(solver) / "system/fvSchemes").read_text()
+    assert "div(((rho*nuEff)*dev2(T(grad(U)))))" in text
+
+
+def test_incompressible_schemes_keep_nu_term():
+    text = (_gen("simpleFoam") / "system/fvSchemes").read_text()
+    assert "div((nuEff*dev2(T(grad(U)))))" in text
+    assert "rho*nuEff" not in text
+
+
+def test_distance_refinement_region_uses_surface_name():
+    d = _gen(mesh=MeshSettings(
+        mesh_type="snappyHexMesh", stl_file="car.stl", location_in_mesh=[3, 0.5, 0.5],
+        refinement_distances=[RefinementDistance(distance=0.1, level=3)]),
+        boundaries=[__import__("app.models", fromlist=["BoundaryCondition"]).BoundaryCondition(name="car", patch_type="wall", U_type="noSlip")])
+    regions = FoamFile(d / "system/snappyHexMeshDict")["castellatedMeshControls"]["refinementRegions"]
+    assert "car" in regions and "geometry" not in regions
+
+
+def test_layers_use_user_first_layer_thickness():
+    d = _gen(mesh=MeshSettings(mesh_type="snappyHexMesh", stl_file="car.stl",
+                               location_in_mesh=[3, 0.5, 0.5], layers=3, first_layer_thickness=0.0005),
+             boundaries=[__import__("app.models", fromlist=["BoundaryCondition"]).BoundaryCondition(name="car", patch_type="wall", U_type="noSlip")])
+    ctl = FoamFile(d / "system/snappyHexMeshDict")["addLayersControls"]
+    assert ctl["relativeSizes"] is False
+    assert ctl["firstLayerThickness"] == 0.0005
+
+
+@pytest.mark.parametrize("bad", [
+    {"name": 'x;}\n#codeStream{'},
+    {"name": "ok", "patches": ['walls);\n#codeStream']},
+    {"name": "ok", "fields": ["p U"]},
+    {"name": "ok", "type": "codedFunctionObject"},
+])
+def test_function_object_injection_rejected(bad):
+    with pytest.raises(ValidationError):
+        FunctionObject(**bad)
+
+
+def test_gpu_executor_writes_ogl_config():
+    d = _gen(run=RunSettings(gpu_executor="cuda"))
+    assert 'libs            ("libOGL.so");' in (d / "system/controlDict").read_text()
+    p = FoamFile(d / "system/fvSolution")["solvers"]["p"]
+    assert p["solver"] == "GKOCG" and p["executor"] == "cuda"
+
+
+def test_default_is_plain_openfoam():
+    d = _gen()
+    assert "OGL" not in (d / "system/controlDict").read_text()
+    assert FoamFile(d / "system/fvSolution")["solvers"]["p"]["solver"] == "GAMG"
+
+
+def test_invalid_gpu_executor_rejected():
+    with pytest.raises(ValidationError):
+        RunSettings(gpu_executor="rm -rf")
+
+
+def test_interfoam_rejected_with_reason():
+    with pytest.raises(ValidationError, match="non ancora supportato"):
+        PhysicsConfig(solver="interFoam")
+
+
+def test_assert_parses_flags_broken_file(tmp_path):
+    f = tmp_path / "bad"
+    f.write_text("FoamFile { version 2.0; ")
+    with pytest.raises(FoamGenerationError):
+        assert_parses(f)

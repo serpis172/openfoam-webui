@@ -34,17 +34,17 @@ export function RunsTable({ runs, onCancelled }: RunsTableProps) {
 
   return (
     <Card>
-      <CardContent className="p-0">
-        <table className="w-full">
+      <CardContent className="p-0 overflow-x-auto">
+        <table className="w-full text-sm">
           <thead>
             <tr className="border-b">
-              <th className="text-left p-4 text-sm font-medium text-muted-foreground">ID</th>
-              <th className="text-left p-4 text-sm font-medium text-muted-foreground">Stato</th>
-              <th className="text-left p-4 text-sm font-medium text-muted-foreground">Step</th>
-              <th className="text-left p-4 text-sm font-medium text-muted-foreground">Cores</th>
-              <th className="text-left p-4 text-sm font-medium text-muted-foreground">Iniziato</th>
-              <th className="text-left p-4 text-sm font-medium text-muted-foreground">Durata</th>
-              <th className="text-left p-4 text-sm font-medium text-muted-foreground">Azioni</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">ID</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Stato</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Step</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Cores</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Iniziato</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Durata</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Azioni</th>
             </tr>
           </thead>
           <tbody>
@@ -52,19 +52,19 @@ export function RunsTable({ runs, onCancelled }: RunsTableProps) {
               const cancellable = CANCELLABLE_STATUSES.has(run.status)
               return (
                 <tr key={run.id} className="border-b hover:bg-muted/50">
-                  <td className="p-4 font-mono text-sm">{run.id.slice(0, 8)}</td>
-                  <td className="p-4">
+                  <td className="p-2.5 font-mono text-sm">{run.id.slice(0, 8)}</td>
+                  <td className="p-2.5">
                     <StatusBadge status={run.status} />
                   </td>
-                  <td className="p-4 text-sm">{run.currentStep || '-'}</td>
-                  <td className="p-4 text-sm">{run.cores}</td>
-                  <td className="p-4 text-sm">
+                  <td className="p-2.5 text-sm">{run.currentStep || '-'}</td>
+                  <td className="p-2.5 text-sm">{run.cores}</td>
+                  <td className="p-2.5 text-sm">
                     {run.startedAt ? formatDate(run.startedAt) : '-'}
                   </td>
-                  <td className="p-4 text-sm">
+                  <td className="p-2.5 text-sm">
                     {run.duration ? formatDuration(run.duration) : '-'}
                   </td>
-                  <td className="p-4">
+                  <td className="p-2.5">
                     <div className="flex gap-2">
                       <Button
                         variant="ghost"

@@ -34,7 +34,8 @@ export function GLTFModel({ url, wireframe = false, color = '#34d399' }: GLTFMod
     const size = box.getSize(new THREE.Vector3()).length() || 1
     const center = box.getCenter(new THREE.Vector3())
     if (camera) {
-      camera.position.copy(center.clone().add(new THREE.Vector3(1, 1, 1).multiplyScalar(size * 0.6)))
+      camera.position.copy(center.clone().add(new THREE.Vector3(1, 1, 1).multiplyScalar(size * 1.0)))
+      camera.up.set(0, 0, 1)
       camera.lookAt(center)
       if (controls) {
         controls.target.copy(center)

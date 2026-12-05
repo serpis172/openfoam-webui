@@ -1,0 +1,168 @@
+"""Router jobs: lock/409, validazione config, stato run, cancel, WebSocket."""
+import json
+import os
+import tempfile
+
+os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
+os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
+
+import fakeredis
+import fakeredis.aioredis
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.routers import jobs
+from app.routers import cases as cases_router
+
+client = TestClient(app)
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    sync = fakeredis.FakeRedis()
+    monkeypatch.setattr(jobs, "redis_client", lambda: sync)
+
+    class Sent:
+        calls = []
+
+    class FakeTask:
+        id = "job-abc"
+
+    def send_task(name, args=None):
+        Sent.calls.append((name, args))
+        return FakeTask()
+
+    monkeypatch.setattr(jobs.celery_app, "send_task", send_task)
+    monkeypatch.setattr(jobs.celery_app.control, "revoke", lambda *a, **k: Sent.calls.append(("revoke", a, k)))
+    Sent.calls = []
+    Sent.redis = sync
+    return Sent
+
+
+@pytest.fixture
+def case_id():
+    r = client.post("/api/cases/", json={"name": "t", "solver": "simpleFoam"})
+    return r.json()["id"]
+
+
+def test_run_dispatches_and_records(fake, case_id):
+    r = client.post("/api/jobs/run", json={"case_id": case_id})
+    assert r.status_code == 200
+    assert fake.calls == [("tasks.run_openfoam_case", [case_id])]
+    runs = json.loads((jobs.settings.cases_root / case_id / "case.json").read_text())["runs"]
+    assert runs[0]["job_id"] == "job-abc"
+
+
+def test_busy_case_returns_409_and_does_not_queue(fake, case_id):
+    fake.redis.set(f"lock:case:{case_id}", "x")
+    r = client.post("/api/jobs/run", json={"case_id": case_id})
+    assert r.status_code == 409
+    assert "già in corso" in r.json()["detail"]
+    assert fake.calls == []
+
+
+def test_broken_config_returns_422_before_queueing(fake, case_id):
+    cfg = jobs.settings.cases_root / case_id / "config.json"
+    data = json.loads(cfg.read_text())
+    data["physics"]["solver"] = "rm -rf /"
+    cfg.write_text(json.dumps(data))
+    r = client.post("/api/jobs/mesh", json={"case_id": case_id})
+    assert r.status_code == 422
+    assert fake.calls == []
+
+
+def test_invalid_json_config_returns_422(fake, case_id):
+    (jobs.settings.cases_root / case_id / "config.json").write_text("{not json")
+    assert client.post("/api/jobs/run", json={"case_id": case_id}).status_code == 422
+
+
+def test_cancel_is_cooperative_not_terminate(fake):
+    r = client.post("/api/jobs/job-abc/cancel")
+    assert r.status_code == 200
+    assert fake.redis.get("cancel:job-abc") == b"1"
+    name, args, kwargs = fake.calls[-1]
+    assert name == "revoke" and "terminate" not in kwargs
+
+
+@pytest.mark.parametrize("state,kind,step,expected", [
+    ("PENDING", "run", None, "queued"),
+    ("RUNNING", "run", "simpleFoam", "running"),
+    ("RUNNING", "run", "blockMesh", "meshing"),
+    ("RUNNING", "mesh", "foamToVTK", "meshing"),
+    ("RUNNING", "run", "foamToVTK", "postprocessing"),
+    ("STARTED", "run", None, "running"),
+    ("SUCCESS", "run", None, "completed"),
+    ("FAILURE", "run", None, "failed"),
+    ("REVOKED", "run", None, "cancelled"),
+])
+def test_status_mapping_includes_custom_running_state(state, kind, step, expected):
+    assert jobs._map_run_status(state, kind, step) == expected
+
+
+def test_log_endpoints_read_tail_only(fake, case_id):
+    d = jobs.settings.cases_root / case_id
+    (d / "log.simpleFoam").write_text("\n".join(f"riga {i}" for i in range(5000)))
+    r = client.get(f"/api/jobs/case/{case_id}/logs").json()
+    log = r["logs"][0]
+    assert log["tail"][-1] == "riga 4999" and len(log["tail"]) == 100
+    one = client.get(f"/api/jobs/case/{case_id}/log/log.simpleFoam?tail=3").json()
+    assert one["tail"] == ["riga 4997", "riga 4998", "riga 4999"]
+
+
+def test_websocket_snapshot_then_live_events(monkeypatch, case_id):
+    server = fakeredis.FakeServer()
+    monkeypatch.setattr(jobs, "make_async_redis", lambda: fakeredis.aioredis.FakeRedis(server=server))
+    d = jobs.settings.cases_root / case_id
+    (d / "log.simpleFoam").write_text("a\nb\n")
+    publisher = fakeredis.FakeRedis(server=server)
+
+    with client.websocket_connect(f"/api/jobs/case/{case_id}/ws") as ws:
+        snap = ws.receive_json()
+        assert snap["type"] == "snapshot"
+        assert snap["logs"][0]["tail"] == ["a", "b"]
+        import time
+        for _ in range(50):  # attende la sottoscrizione
+            if publisher.pubsub_numsub(f"case:{case_id}:events")[0][1]:
+                break
+            time.sleep(0.05)
+        publisher.publish(f"case:{case_id}:events", json.dumps({"type": "log", "lines": ["x"]}))
+        assert ws.receive_json() == {"type": "log", "lines": ["x"]}
+
+
+def test_websocket_requires_api_key_when_configured(monkeypatch, case_id):
+    monkeypatch.setattr(jobs.settings, "api_key", "segreta")
+    with client.websocket_connect(f"/api/jobs/case/{case_id}/ws") as ws:
+        ws.send_json({"type": "auth", "api_key": "sbagliata"})
+        with pytest.raises(Exception):
+            ws.receive_json()
+
+
+def test_clone_resets_run_history(fake, case_id):
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    clone = client.post(f"/api/cases/{case_id}/clone?new_name=copia").json()
+    assert clone["runs"] == [] and clone["last_job_id"] is None
+
+
+def test_config_save_and_delete_blocked_while_job_running(fake, case_id, monkeypatch):
+    monkeypatch.setattr(cases_router, "ensure_case_free", jobs.ensure_case_free)
+    fake.redis.set(f"lock:case:{case_id}", "x")
+    cfg = client.get(f"/api/cases/{case_id}").json()["config"]
+    assert client.post(f"/api/cases/{case_id}/config", json=cfg).status_code == 409
+    assert client.delete(f"/api/cases/{case_id}").status_code == 409
+
+
+def test_health_reports_version_and_redis(monkeypatch):
+    r = client.get("/api/health").json()
+    assert r["version"] == "5.0.0" and r["redis"] in (True, False)
+
+
+def test_residuals_use_initial_not_final(tmp_path):
+    from app.residuals import parse_openfoam_log
+
+    log = tmp_path / "log.simpleFoam"
+    log.write_text(
+        "Solving for p, Initial residual = 0.9, Final residual = 0.001, No Iterations 4\n"
+        "Solving for p, Initial residual = 0.5, Final residual = 0.001, No Iterations 4\n"
+    )
+    assert parse_openfoam_log(log) == {"p": [0.9, 0.5]}

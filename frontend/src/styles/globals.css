@@ -1,53 +1,60 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  /* Palette (ROADMAP §0): canvas #dddddd, pannelli #22223B, viewport #071013,
+     OK #ccffdd, errore #ffaaaa. Le pagine "canvas" (Dashboard) sono chiare;
+     i pannelli del workspace (albero + proprieta') applicano .dark, che
+     ridefinisce gli stessi token shadcn con i colori scuri: nessun
+     componente deve conoscere il tema. */
   :root {
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 221 83% 53%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214 32% 91%;
-    --input: 214 32% 91%;
-    --ring: 221 83% 53%;
-    --radius: 0.75rem;
+    --background: 0 0% 87%;
+    --foreground: 240 27% 12%;
+    --card: 0 0% 95%;
+    --card-foreground: 240 27% 12%;
+    --popover: 0 0% 95%;
+    --popover-foreground: 240 27% 12%;
+    --primary: 240 27% 18%;
+    --primary-foreground: 140 100% 90%;
+    --secondary: 0 0% 80%;
+    --secondary-foreground: 240 27% 14%;
+    --muted: 0 0% 80%;
+    --muted-foreground: 240 10% 36%;
+    --accent: 0 0% 80%;
+    --accent-foreground: 240 27% 14%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 0 0% 74%;
+    --input: 0 0% 74%;
+    --ring: 240 27% 28%;
+    --radius: 0.625rem;
+    --ok: 140 100% 90%;
+    --bad: 0 100% 83%;
   }
 
   .dark {
-    --background: 222 47% 6%;
-    --foreground: 210 40% 98%;
-    --card: 222 47% 9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222 47% 9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 222 47% 11%;
-    --secondary: 217 33% 17%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --accent: 217 33% 17%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217 33% 17%;
-    --input: 217 33% 17%;
-    --ring: 224 76% 48%;
+    --background: 240 27% 18%;
+    --foreground: 0 0% 92%;
+    --card: 240 26% 22%;
+    --card-foreground: 0 0% 92%;
+    --popover: 240 26% 22%;
+    --popover-foreground: 0 0% 92%;
+    --primary: 140 100% 90%;
+    --primary-foreground: 240 27% 14%;
+    --secondary: 240 20% 28%;
+    --secondary-foreground: 0 0% 92%;
+    --muted: 240 20% 28%;
+    --muted-foreground: 240 12% 70%;
+    --accent: 240 20% 28%;
+    --accent-foreground: 0 0% 92%;
+    --destructive: 0 100% 83%;
+    --destructive-foreground: 240 27% 14%;
+    --border: 240 18% 32%;
+    --input: 240 18% 32%;
+    --ring: 140 100% 90%;
+    --ok: 140 100% 90%;
+    --bad: 0 100% 83%;
   }
 }
 
@@ -77,4 +84,9 @@
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     @apply bg-muted-foreground/40;
   }
+}
+
+@layer components {
+  .viewport-bg { background: #071013; }
+  .panel-dark { background: #22223B; color: #ececec; }
 }

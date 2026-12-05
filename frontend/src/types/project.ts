@@ -11,6 +11,8 @@ export interface Project {
   thumbnailUrl?: string
   tags: string[]
   lastRunId?: string
+  /** true se il worker ha prodotto una miniatura dei risultati */
+  hasThumbnail?: boolean
   owner?: string
 }
 

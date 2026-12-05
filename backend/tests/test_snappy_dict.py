@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from app.models import BoundaryCondition, CaseConfig, MeshSettings
-from app.templates_generator import generate_case_files
+from app.foam_templates.dicts import generate_case_files
 
 
 def _snappy_config(stl_file: str, layers: int = 0) -> CaseConfig:

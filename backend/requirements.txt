@@ -9,5 +9,13 @@ python-dotenv==1.0.1
 sse-starlette==2.0.0
 anyio==4.15.1
 foamlib==1.8.1
-pytest==8.0.1
-httpx==0.27.0
+
+# Analisi CAD (geometry_analysis.py) e risultati VTK (results_service.py)
+numpy>=2,<2.3
+trimesh==4.4.9
+shapely==2.0.6
+networkx==3.3
+scipy>=1.14,<1.16
+pyvista==0.43.2
+# pyvista 0.43 si rompe con vtk >= 9.4 (AttributeError: _association_complex_names)
+vtk==9.3.1

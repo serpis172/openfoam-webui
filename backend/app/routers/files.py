@@ -30,11 +30,15 @@ def case_dir_or_404(case_id: str) -> Path:
 
 
 @router.get("/{case_id}/list")
-def list_files(case_id: str):
+def list_files(case_id: str, prefix: str = ""):
+    """Elenco file del caso. ``prefix`` (es. constant/triSurface) limita la
+    ricerca a una sottocartella: senza, un caso con migliaia di file VTK
+    veniva scandito per intero solo per trovare un STL."""
     case_dir = case_dir_or_404(case_id)
+    root = safe_join(case_dir, prefix) if prefix else case_dir
     files = []
 
-    for p in sorted(case_dir.rglob("*")):
+    for p in sorted(root.rglob("*")) if root.is_dir() else []:
         if p.is_file():
             files.append({
                 "path": str(p.relative_to(case_dir)),

@@ -3,7 +3,7 @@
 Ogni altro test di questa suite si ferma a "il file generato ha il
 contenuto atteso" o "foamlib riesce a rileggerlo". Nessuno provava che
 blockMesh/snappyHexMesh/checkMesh/il solver accettassero davvero i file
-prodotti da templates_generator.py: e' li' che nascevano i "meshing fail".
+prodotti da foam_templates/dicts.py: e' li' che nascevano i "meshing fail".
 
 Questi test girano solo se OPENFOAM_BASHRC punta a uno script esistente
 (job CI `openfoam-integration`, oppure dentro il container worker); altrove
@@ -27,7 +27,7 @@ import numpy as np
 import pytest
 
 from app.models import BoundaryCondition, CaseConfig, MeshSettings, PhysicsConfig
-from app.templates_generator import generate_case_files
+from app.foam_templates.dicts import generate_case_files
 
 BASHRC = os.environ.get("OPENFOAM_BASHRC", "")
 

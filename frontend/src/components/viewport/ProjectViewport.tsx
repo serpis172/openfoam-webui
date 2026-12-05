@@ -1,0 +1,114 @@
+import { Suspense, useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Canvas } from '@react-three/fiber'
+import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei'
+import { useQuery } from '@tanstack/react-query'
+import { Camera, Grid3x3, Maximize2, Scan } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
+import { EmptyState } from '@/components/ui/EmptyState'
+import { STLModel } from './STLModel'
+import { GLTFModel } from './GLTFModel'
+import { ResultsScene } from './ResultsScene'
+import { DomainOverlay, FitCamera, ScreenshotBinder } from './SceneUtils'
+import { meshApi } from '@/api/mesh'
+import { filesApi } from '@/api/files'
+import { useWizardStore } from '@/stores/wizardStore'
+import { useViewportStore } from '@/stores/viewportStore'
+
+/** Viewport centrale PERSISTENTE (ROADMAP 2.1): resta montato mentre si
+ * naviga fra i passi, e mostra cio' che e' pertinente al passo corrente:
+ * geometria (+ dominio e seed di meshing), mesh generata, oppure risultati. */
+export function ProjectViewport({ projectId }: { projectId: string }) {
+  const { pathname } = useLocation()
+  const section = pathname.split('/').pop() ?? 'geometry'
+  const isResults = section === 'results'
+  const isMesh = section === 'mesh'
+
+  const { geometryFile, geometryFileName, meshSettings } = useWizardStore()
+  const { wireframe, showDomain, toggleWireframe, toggleDomain, resetView, capture, setGeometryInfo } = useViewportStore()
+
+  const meshReport = useQuery({
+    queryKey: ['meshReport', projectId],
+    queryFn: () => meshApi.report(projectId),
+    enabled: isMesh,
+  })
+
+  useEffect(() => () => setGeometryInfo(null, null), [setGeometryInfo])
+
+  const stlSource = geometryFile ?? (geometryFileName ? filesApi.downloadUrl(projectId, `constant/triSurface/${encodeURIComponent(geometryFileName)}`) : null)
+  const showMeshPreview = isMesh && meshReport.data?.hasPreview
+  const domainBounds = meshSettings.domainMin.concat(meshSettings.domainMax)
+  const bounds = [
+    meshSettings.domainMin[0], meshSettings.domainMax[0],
+    meshSettings.domainMin[1], meshSettings.domainMax[1],
+    meshSettings.domainMin[2], meshSettings.domainMax[2],
+  ]
+
+  const screenshot = () => {
+    const url = capture?.()
+    if (!url) return
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${projectId}-${section}.png`
+    a.click()
+  }
+
+  return (
+    <div className="relative h-full viewport-bg">
+      <div className="dark absolute top-3 right-3 z-10 flex gap-1 rounded-lg bg-black/50 p-1 text-slate-100 backdrop-blur">
+        {!isResults && (
+          <>
+            <Button variant={wireframe ? 'default' : 'ghost'} size="icon" onClick={toggleWireframe} title="Wireframe"><Grid3x3 className="w-4 h-4" /></Button>
+            <Button variant={showDomain ? 'default' : 'ghost'} size="icon" onClick={toggleDomain} title="Mostra dominio e punto di seed"><Scan className="w-4 h-4" /></Button>
+          </>
+        )}
+        {isResults && (
+          <Button variant={wireframe ? 'default' : 'ghost'} size="icon" onClick={toggleWireframe} title="Wireframe superficie"><Grid3x3 className="w-4 h-4" /></Button>
+        )}
+        <Button variant="ghost" size="icon" onClick={resetView} title="Reset vista"><Maximize2 className="w-4 h-4" /></Button>
+        <Button variant="ghost" size="icon" onClick={screenshot} title="Screenshot PNG"><Camera className="w-4 h-4" /></Button>
+      </div>
+
+      {isResults ? (
+        <ResultsScene caseId={projectId} />
+      ) : !stlSource && !showMeshPreview ? (
+        <EmptyState
+          title="Nessuna geometria"
+          description="Carica un file STL dal pannello Geometria: comparirà qui subito."
+          className="h-full text-slate-400"
+        />
+      ) : (
+        <Canvas camera={{ fov: 45 }} gl={{ preserveDrawingBuffer: true }}>
+          <color attach="background" args={['#071013']} />
+          <ambientLight intensity={0.6} />
+          <directionalLight position={[10, -10, 10]} intensity={1} />
+          <gridHelper args={[20, 40, '#2a2f45', '#171a2a']} rotation={[Math.PI / 2, 0, 0]} />
+          <Suspense fallback={null}>
+            {showMeshPreview ? (
+              <GLTFModel url={meshApi.previewUrl(projectId, meshReport.data?.generatedAt)} wireframe color="#ccffdd" />
+            ) : stlSource ? (
+              <STLModel
+                source={stlSource}
+                wireframe={wireframe}
+                color="#8fb4ff"
+                onStats={(st) => setGeometryInfo(st, useViewportStore.getState().geometryValidation)}
+                onValidation={(va) => setGeometryInfo(useViewportStore.getState().geometryStats, va)}
+              />
+            ) : null}
+          </Suspense>
+          {showDomain && (
+            <DomainOverlay
+              min={meshSettings.domainMin}
+              max={meshSettings.domainMax}
+              seed={meshSettings.meshType === 'snappyHexMesh' ? meshSettings.locationInMesh : undefined}
+            />
+          )}
+          <FitCamera bounds={bounds} />
+          <ScreenshotBinder />
+          <OrbitControls makeDefault />
+          <GizmoHelper alignment="bottom-right" margin={[60, 60]}><GizmoViewport /></GizmoHelper>
+        </Canvas>
+      )}
+    </div>
+  )
+}

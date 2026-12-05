@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Residuals } from '@/types/run'
+
+const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
+const MAX_LINES = 600
+const MAX_POINTS = 20000
+
+export interface CaseEvents {
+  /** true se la WebSocket e' connessa: la UI puo' ridurre il polling */
+  connected: boolean
+  residuals: Residuals
+  lines: string[]
+  step: string | null
+  /** ultimo evento "done"/"mesh" ricevuto (utile per aggiornare le query) */
+  lastEvent: { type: string; at: number } | null
+}
+
+/** Sottoscrive gli eventi live del caso (log, residui, step) via WebSocket
+ * (ROADMAP 2.2). Si riconnette con backoff esponenziale; l'autenticazione
+ * e' il primo messaggio (i browser non possono impostare header su una WS). */
+export function useCaseEvents(caseId: string | undefined): CaseEvents {
+  const [state, setState] = useState<CaseEvents>({
+    connected: false, residuals: {}, lines: [], step: null, lastEvent: null,
+  })
+  const attempts = useRef(0)
+
+  useEffect(() => {
+    if (!caseId) return
+    let ws: WebSocket | null = null
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let closed = false
+
+    setState({ connected: false, residuals: {}, lines: [], step: null, lastEvent: null })
+
+    const connect = () => {
+      const proto = window.location.protocol === 'https:' ? 'wss' : 'ws'
+      ws = new WebSocket(`${proto}://${window.location.host}/api/jobs/case/${caseId}/ws`)
+
+      ws.onopen = () => {
+        attempts.current = 0
+        if (API_KEY) ws!.send(JSON.stringify({ type: 'auth', api_key: API_KEY }))
+        setState((s) => ({ ...s, connected: true }))
+      }
+
+      ws.onmessage = (ev) => {
+        let msg: any
+        try { msg = JSON.parse(ev.data) } catch { return }
+        setState((s) => {
+          switch (msg.type) {
+            case 'snapshot':
+              return {
+                ...s,
+                residuals: msg.residuals ?? {},
+                lines: (msg.logs ?? []).flatMap((l: any) => l.tail ?? []).slice(-MAX_LINES),
+              }
+            case 'log':
+              return { ...s, lines: [...s.lines, ...msg.lines].slice(-MAX_LINES) }
+            case 'residuals': {
+              const next = { ...s.residuals }
+              for (const [field, values] of Object.entries<number[]>(msg.values ?? {})) {
+                next[field] = [...(next[field] ?? []), ...values].slice(-MAX_POINTS)
+              }
+              return { ...s, residuals: next }
+            }
+            case 'step':
+              return { ...s, step: msg.state === 'started' ? msg.step : s.step }
+            case 'done':
+            case 'mesh':
+              return { ...s, lastEvent: { type: msg.type, at: Date.now() } }
+            default:
+              return s
+          }
+        })
+      }
+
+      ws.onclose = () => {
+        setState((s) => ({ ...s, connected: false }))
+        if (closed) return
+        attempts.current += 1
+        timer = setTimeout(connect, Math.min(15000, 500 * 2 ** attempts.current))
+      }
+      ws.onerror = () => ws?.close()
+    }
+
+    connect()
+    return () => {
+      closed = true
+      if (timer) clearTimeout(timer)
+      ws?.close()
+    }
+  }, [caseId])
+
+  return state
+}

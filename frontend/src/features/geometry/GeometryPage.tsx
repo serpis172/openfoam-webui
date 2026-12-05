@@ -1,41 +1,28 @@
-import React, { useState } from 'react'
 import { GeometryUpload } from './GeometryUpload'
-import { GeometryPreview } from './GeometryPreview'
 import { GeometryStats } from './GeometryStats'
 import { GeometryValidation } from './GeometryValidation'
-import { useProjectStore } from '@/stores/projectStore'
-import type { GeometryStats as GeometryStatsType, GeometryValidation as GeometryValidationType } from '@/types/geometry'
+import { GeometryAnalysis } from './GeometryAnalysis'
+import { useParams } from 'react-router-dom'
+import { useViewportStore } from '@/stores/viewportStore'
 
+/** L'anteprima 3D vive nel viewport centrale persistente (ProjectLayout):
+ * qui solo upload, statistiche e analisi. Le statistiche arrivano dallo
+ * stesso parse STL del viewport (un solo caricamento del file). */
 export function GeometryPage() {
-  const { currentProject } = useProjectStore()
-
-  // stats e validazione arrivano dallo stesso caricamento STL fatto da
-  // GeometryPreview (STLModel): non ricarichiamo il file altre due
-  // volte solo per calcolare numeri, sarebbe tre parse dello stesso
-  // buffer per niente.
-  const [stats, setStats] = useState<GeometryStatsType | null>(null)
-  const [validation, setValidation] = useState<GeometryValidationType | null>(null)
+  const { projectId = '' } = useParams<{ projectId: string }>()
+  const { geometryStats, geometryValidation } = useViewportStore()
+  const id = projectId
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 space-y-4">
       <div>
-        <h2 className="text-2xl font-bold mb-2">Geometria</h2>
-        <p className="text-muted-foreground">
-          Carica e gestisci la geometria del tuo modello CAD
-        </p>
+        <h2 className="text-xl font-bold">Geometria</h2>
+        <p className="text-sm text-muted-foreground">Carica l'STL, controllalo e ricava i parametri di mesh.</p>
       </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="space-y-6">
-          <GeometryUpload projectId={currentProject?.id || ''} />
-          <GeometryStats stats={stats} />
-        </div>
-
-        <div className="space-y-6">
-          <GeometryPreview onStats={setStats} onValidation={setValidation} />
-          <GeometryValidation validation={validation} />
-        </div>
-      </div>
+      <GeometryUpload projectId={id} />
+      <GeometryAnalysis projectId={id} />
+      <GeometryStats stats={geometryStats} />
+      <GeometryValidation validation={geometryValidation} />
     </div>
   )
 }

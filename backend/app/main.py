@@ -7,8 +7,9 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.routers import cases, files, jobs, terminal, validation
+from app.routers import cases, files, geometry, jobs, results, terminal, validation
 from app.security import require_api_key
+from app.version import __version__
 
 logging.basicConfig(
     level=logging.INFO,
@@ -17,7 +18,7 @@ logging.basicConfig(
 
 app = FastAPI(
     title="OpenFOAM Web UI",
-    version="3.0.0",
+    version=__version__,
     description="Interfaccia web completa per OpenFOAM, senza reverse proxy.",
 )
 
@@ -36,10 +37,20 @@ app.add_middleware(
 
 @app.get("/api/health")
 def health():
+    """Liveness (sempre 200 se il processo risponde) + stato di Redis, da cui
+    dipendono code, lock e WebSocket: se e' giu' la UI puo' avvisare."""
+    import redis
+
+    try:
+        redis_ok = bool(redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1).ping())
+    except Exception:
+        redis_ok = False
     return {
         "status": "ok",
         "app": "OpenFOAM Web UI",
-        "version": "3.0.0",
+        "version": __version__,
+        "redis": redis_ok,
+        "auth_required": bool(settings.api_key),
     }
 
 
@@ -59,6 +70,8 @@ _auth = [Depends(require_api_key)]
 app.include_router(cases.router, prefix="/api/cases", dependencies=_auth)
 app.include_router(jobs.router, prefix="/api/jobs", dependencies=_auth)
 app.include_router(files.router, prefix="/api/files", dependencies=_auth)
+app.include_router(geometry.router, prefix="/api/geometry", dependencies=_auth)
+app.include_router(results.router, prefix="/api/results", dependencies=_auth)
 app.include_router(validation.router, prefix="/api/validation", dependencies=_auth)
 app.include_router(terminal.router, prefix="/api/terminal", dependencies=_auth)
 

@@ -147,3 +147,28 @@ Prima di considerare il progetto completato, ogni rilascio deve superare:
 6.  **Performance GPU:** I job di benchmark (es. DrivAer) mostrano speedup misurabili usando i solver Ginkgo.
 
 Questo documento rappresenta il contratto ingegneristico per lo sviluppo. Ogni modifica al codice deve essere tracciabile a uno di questi punti.
+
+---
+
+## Stato di implementazione (release 5.0.0, 2026-12-04)
+
+Legenda: ✅ fatto e coperto da test · 🟡 fatto ma non verificabile senza OpenFOAM/hardware · ❌ non fatto (con motivo).
+
+| Voce | Stato | Note |
+|---|---|---|
+| §0 Palette | ✅ | Token CSS in `globals.css`; pannelli `.dark`, viewport `#071013`, ok `#ccffdd`, errore `#ffaaaa`. |
+| 1.1 Eliminare `templates_generator.py` | 🟡 | Spostato in `foam_templates/dicts.py`. **Deviazione:** foamlib 1.8.1 non rappresenta le liste eterogenee di `blockMeshDict`/`snappyHexMeshDict` (provato), quindi restano template. L'obiettivo (nessun dizionario malformato/iniettato) è raggiunto con valori tipizzati/whitelist + rilettura con il parser foamlib dopo ogni scrittura + matrice di test 8 solver × 2 mesher. |
+| 1.2 Validazione BC | ✅ | Già presente (422 con patch disponibili); invariato. |
+| 1.3 Mesh degeneri | ✅ | `inspect_mesh` / `DegenerateMeshError`, `mesh_valid:false`, parsing celle invertite di `checkMesh`. |
+| 1.4 Lock Redis | ✅ | `worker/case_lock.py`, 409 dall'API, TTL rinnovato, rilascio Lua. |
+| 2.1 Layout a 3 pannelli | ✅ | `ProjectLayout` + viewport persistente. Screenshot in `docs/images/`. |
+| 2.2 WebSocket | ✅ | Pub/Sub Redis → WS, snapshot iniziale, fallback a polling. SSE mantenuto per compatibilità. |
+| 3.1 Aero Intelligence Engine | ✅ | `geometry_analysis.py`: Reynolds, turbolenza, y⁺, dominio, `locationInMesh` sicuro, riparazione. Le formule sono stime da lastra piana: indicative, non sostituiscono il giudizio dell'utente. |
+| 3.2 cfMesh | ❌ | Non incluso nei pacchetti `.deb` ESI: serve compilarlo dai sorgenti; inoltre per flussi esterni richiede la generazione di una superficie di dominio con patch. Senza OpenFOAM per verificare, implementarlo avrebbe prodotto codice non testabile. |
+| 3.2 Named selections | ❌ | Richiede il parsing dei solid/regioni dell'STL, picking 3D e mappatura su `regions{}` di snappy + BC. Non implementato. |
+| 4.1 Rimozione trame | ✅ | Container `viz/` eliminato. |
+| 4.2 Viewer vtk.js | 🟡 | **Deviazione motivata:** vtk.js non ha un reader per `vtkUnstructuredGrid` (formato di `internal.vtu`). Slice/clip/streamline/iso sono calcolati con PyVista lato server e disegnati con three.js. Verificato con dati sintetici, non con output reale di `foamToVTK`. |
+| 5.1 GPU/Ginkgo | 🟡 | I nomi `GinkgoPCG` del piano non esistono in OGL: il solver è `GKOCG` con `libs ("libOGL.so")` e `executor`. Generazione coperta da test; build `Dockerfile.gpu` e speed-up mai misurati. La stima «500–800%» del piano non è verificata. |
+| 5.2 Miniature | ✅ | `worker/thumbnails.py` (sotto `xvfb-run`), mostrate nelle card. |
+
+Il resto del file sopra è il piano originale, conservato come registro delle decisioni.

@@ -47,10 +47,15 @@ if [ -e frontend/dist ] && [ ! -w frontend/dist ]; then
   exit 1
 fi
 
+# La chiave API del backend va incorporata nel bundle del frontend (variabile
+# VITE_API_KEY), altrimenti con API_KEY impostata ogni richiesta della UI
+# riceverebbe 401. Vite legge i .env dentro frontend/, non quello in root.
+API_KEY_VALUE="$(grep -E '^API_KEY=' .env | head -1 | cut -d= -f2- || true)"
+
 echo "Installazione dipendenze frontend..."
 cd frontend
-npm install
-npm run build
+npm ci || npm install
+VITE_API_KEY="$API_KEY_VALUE" npm run build
 cd ..
 
 echo "Build immagini Docker..."

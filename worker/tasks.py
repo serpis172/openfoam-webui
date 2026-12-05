@@ -11,6 +11,8 @@ from pathlib import Path
 import redis
 from celery import Celery
 
+from case_lock import CaseBusyError, CaseLock
+
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 CASE_ROOT = Path(os.getenv("CASE_ROOT", "/data/cases"))
 OPENFOAM_BASHRC = os.getenv("OPENFOAM_BASHRC", "/opt/openfoam2406/etc/bashrc")
@@ -29,10 +31,47 @@ MAX_PROCESSORS = 64
 celery = Celery("tasks", broker=REDIS_URL, backend=REDIS_URL)
 
 ACTIVE_PROCESSES = {}
+# lock Redis per job (vedi case_lock.py): run_step lo rinnova mentre il
+# solver gira, cosi' un worker morto libera il caso entro pochi minuti.
+ACTIVE_LOCKS: dict[str, CaseLock] = {}
+
+EVENT_CHANNEL = "case:{case_id}:events"
+EVENT_LOG_BATCH_SECONDS = 0.5
+_RESIDUAL_RE = re.compile(
+    r"Solving for (?P<field>[A-Za-z0-9_]+), "
+    r"Initial residual = (?P<initial>[0-9.eE+-]+), "
+    r"Final residual = (?P<final>[0-9.eE+-]+), "
+    r"No Iterations (?P<iterations>[0-9]+)"
+)
 
 
 def redis_client():
     return redis.Redis.from_url(REDIS_URL)
+
+
+def publish_event(r, case_id: str, payload: dict) -> None:
+    """Pubblica un evento sul canale Pub/Sub del caso (ROADMAP 2.2).
+
+    Il backend FastAPI e' iscritto a questo canale e inoltra ogni evento
+    al client via WebSocket: niente polling dei file di log. Un errore
+    qui (Redis giu' per un attimo) non deve mai far fallire il solver."""
+    try:
+        r.publish(EVENT_CHANNEL.format(case_id=case_id), json.dumps(payload))
+    except Exception:
+        pass
+
+
+def extract_residuals(text: str) -> dict[str, list[float]]:
+    """Residui *iniziali* per campo, nell'ordine in cui compaiono nel log.
+
+    Si traccia l'Initial residual (non il Final) perche' e' quello che
+    OpenFOAM e la letteratura CFD usano per giudicare la convergenza: il
+    Final dipende dalla tolleranza del solver lineare e resta quasi
+    sempre sotto soglia anche quando la soluzione non converge."""
+    out: dict[str, list[float]] = {}
+    for m in _RESIDUAL_RE.finditer(text):
+        out.setdefault(m.group("field"), []).append(float(m.group("initial")))
+    return out
 
 
 def find_openfoam_bashrc() -> Path:
@@ -72,23 +111,37 @@ def foam_command(args):
     ]
 
 
-def kill_process_group(proc):
+def kill_process_group(proc, grace_seconds: float = 5.0):
+    """SIGTERM al process group, poi SIGKILL solo se serve davvero.
+
+    Prima: sleep(3) fisso + SIGKILL sempre, anche se il solver aveva gia'
+    chiuso pulito (decomposePar/mpirun a volte impiegano piu' di 3 s a
+    scrivere l'ultimo timestep: venivano uccisi a meta' scrittura)."""
     try:
         pgid = os.getpgid(proc.pid)
-        os.killpg(pgid, signal.SIGTERM)
-        time.sleep(3)
-        os.killpg(pgid, signal.SIGKILL)
     except ProcessLookupError:
+        return
+    try:
+        os.killpg(pgid, signal.SIGTERM)
+        try:
+            proc.wait(timeout=grace_seconds)
+            return
+        except subprocess.TimeoutExpired:
+            pass
+        os.killpg(pgid, signal.SIGKILL)
+        proc.wait(timeout=5)
+    except (ProcessLookupError, subprocess.TimeoutExpired):
         pass
     except Exception:
         pass
 
 
 def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
+    case_id = case_dir.name
     task.update_state(
         state="RUNNING",
         meta={
-            "case_id": case_dir.name,
+            "case_id": case_id,
             "step": step_name,
             "command": " ".join(args),
         },
@@ -97,9 +150,13 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
     log_path = case_dir / f"log.{step_name}"
     deadline = time.time() + (timeout_seconds or JOB_TIMEOUT_SECONDS)
     r = redis_client()
+    lock = ACTIVE_LOCKS.get(job_id)
+
+    publish_event(r, case_id, {"type": "step", "step": step_name, "state": "started"})
 
     with log_path.open("w", encoding="utf-8") as log:
         log.write("$ " + " ".join(shlex.quote(str(a)) for a in args) + "\n\n")
+        log.flush()
 
         proc = subprocess.Popen(
             foam_command(args),
@@ -110,31 +167,93 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
         )
 
         ACTIVE_PROCESSES[job_id] = proc
+        tailer = _LogTailer(log_path)
+        last_flush = 0.0
 
         try:
             while True:
                 if r.get(f"cancel:{job_id}"):
                     kill_process_group(proc)
+                    tailer.flush(r, case_id, step_name)
                     raise RuntimeError(f"Job annullato durante {step_name}")
 
                 if time.time() > deadline:
                     kill_process_group(proc)
+                    tailer.flush(r, case_id, step_name)
                     raise RuntimeError(f"Timeout durante {step_name}")
 
+                if lock is not None:
+                    lock.extend()
+
                 try:
-                    rc = proc.wait(timeout=1)
+                    rc = proc.wait(timeout=0.25)
                     break
                 except subprocess.TimeoutExpired:
-                    continue
+                    pass
+
+                if time.monotonic() - last_flush >= EVENT_LOG_BATCH_SECONDS:
+                    tailer.flush(r, case_id, step_name)
+                    last_flush = time.monotonic()
         finally:
             # prima veniva rimosso solo sul percorso di successo: su
             # annullamento/timeout il processo restava per sempre nel dict
             ACTIVE_PROCESSES.pop(job_id, None)
 
+    tailer.flush(r, case_id, step_name)
+    publish_event(
+        r, case_id,
+        {"type": "step", "step": step_name, "state": "done" if rc == 0 else "failed", "returncode": rc},
+    )
+
     if rc != 0:
         tail = "\n".join(log_path.read_text(errors="ignore").splitlines()[-80:])
         raise RuntimeError(f"Step {step_name} fallito con codice {rc}\n{tail}")
 
+
+class _LogTailer:
+    """Legge solo le righe *nuove* di un log e le pubblica su Redis.
+
+    Tiene l'offset del file e un buffer per l'ultima riga parziale: il
+    solver scrive a blocchi, quindi una riga puo' arrivare spezzata fra
+    due letture e un residuo parsato a meta' sarebbe un numero sbagliato."""
+
+    MAX_LINES_PER_EVENT = 200
+
+    def __init__(self, path: Path):
+        self.path = path
+        self.offset = 0
+        self.partial = ""
+
+    def read_new_lines(self) -> list[str]:
+        try:
+            with self.path.open("r", encoding="utf-8", errors="ignore") as fh:
+                fh.seek(self.offset)
+                chunk = fh.read()
+                self.offset = fh.tell()
+        except FileNotFoundError:
+            return []
+        if not chunk:
+            return []
+        text = self.partial + chunk
+        lines = text.split("\n")
+        self.partial = lines.pop()  # ultima riga, forse incompleta
+        return lines
+
+    def flush(self, r, case_id: str, step_name: str) -> None:
+        lines = self.read_new_lines()
+        if not lines:
+            return
+        residuals = extract_residuals("\n".join(lines))
+        if residuals:
+            publish_event(r, case_id, {"type": "residuals", "step": step_name, "values": residuals})
+        for i in range(0, len(lines), self.MAX_LINES_PER_EVENT):
+            publish_event(
+                r, case_id,
+                {"type": "log", "step": step_name, "lines": lines[i : i + self.MAX_LINES_PER_EVENT]},
+            )
+
+
+STALE_POST_FILES = ("residuals.json", "report.json", "mesh_report.json", "mesh_preview.glb")
 
 _TIME_DIR = re.compile(r"^[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$")
 
@@ -166,23 +285,23 @@ def clean_case(case_dir: Path):
         if p.is_dir() and _TIME_DIR.match(p.name) and float(p.name) != 0.0:
             shutil.rmtree(p)
 
+    # Risultati di una run precedente: senza questa pulizia, durante una
+    # nuova run la UI mostrava i residui, il report e le miniature della
+    # run vecchia finche' il solver non ne scriveva di nuovi.
+    post = case_dir / "postProcessing"
+    for name in STALE_POST_FILES:
+        (post / name).unlink(missing_ok=True)
+    for thumb in post.glob("thumb_*.png") if post.is_dir() else []:
+        thumb.unlink(missing_ok=True)
+
 
 def parse_residuals(case_dir: Path):
-    pattern = re.compile(
-        r"Solving for (?P<field>[A-Za-z0-9_]+), "
-        r"Initial residual = (?P<initial>[0-9.eE+-]+), "
-        r"Final residual = (?P<final>[0-9.eE+-]+), "
-        r"No Iterations (?P<iterations>[0-9]+)"
-    )
+    """Residui iniziali per campo, uniti da tutti i log del caso."""
+    residuals: dict[str, list[float]] = {}
 
-    residuals = {}
-
-    for log in case_dir.glob("log.*"):
-        text = log.read_text(errors="ignore")
-
-        for match in pattern.finditer(text):
-            field = match.group("field")
-            residuals.setdefault(field, []).append(float(match.group("final")))
+    for log in sorted(case_dir.glob("log.*")):
+        for field, values in extract_residuals(log.read_text(errors="ignore")).items():
+            residuals.setdefault(field, []).extend(values)
 
     return residuals
 
@@ -224,6 +343,22 @@ def parse_check_mesh(case_dir: Path):
     aspect_ratio = re.search(r"Max aspect ratio\s*[:=]\s+([0-9.eE+-]+)", text)
     if aspect_ratio:
         report["max_aspect_ratio"] = float(aspect_ratio.group(1))
+
+    # Celle invertite: checkMesh le segnala con "***Zero or negative cell
+    # volume detected" (a volte seguito da un conteggio). Senza questo
+    # parsing validate_mesh_quality non vedeva mai n_inverted_cells.
+    negative_count = re.search(
+        r"(?:negative|zero)[- ]volume cells?\s*[:=]\s*(\d+)", text, re.IGNORECASE
+    )
+    if negative_count:
+        report["n_inverted_cells"] = int(negative_count.group(1))
+    elif re.search(r"(?:zero or )?negative cell volume", text, re.IGNORECASE):
+        report["n_inverted_cells"] = 1  # presenza certa, conteggio non stampato
+
+    failed = re.search(r"Failed\s+(\d+)\s+mesh checks", text)
+    if failed:
+        report["failed_checks"] = int(failed.group(1))
+    report["mesh_ok"] = bool(re.search(r"Mesh OK\.", text))
 
     return report
 
@@ -355,28 +490,67 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
     run_step(self, job_id, case_dir, "foamToVTK", ["foamToVTK", "-latestTime"])
 
     try:
-        from mesh_export import export_mesh_preview
+        from mesh_export import DegenerateMeshError, export_mesh_preview
+        from thumbnails import find_internal_meshes
 
-        vtk_files = sorted(case_dir.glob("VTK/**/*.vt*"))
+        vtk_files = find_internal_meshes(case_dir)
         if vtk_files:
-            preview_stats = export_mesh_preview(
-                vtk_files[-1], post_dir / "mesh_preview.gltf"
-            )
-            mesh_report["preview"] = preview_stats
-            (post_dir / "mesh_report.json").write_text(json.dumps(mesh_report, indent=2))
+            try:
+                preview_stats = export_mesh_preview(
+                    vtk_files[-1], post_dir / "mesh_preview.glb"
+                )
+                mesh_report["preview"] = preview_stats
+            except DegenerateMeshError as exc:
+                # ROADMAP 1.3: mesh vuota/invertita -> report chiaro in UI,
+                # mai un 500 del worker per un'eccezione PyVista opaca.
+                mesh_report["mesh_valid"] = False
+                mesh_report["quality_issues"] = list(mesh_report.get("quality_issues", [])) + exc.issues
+        (post_dir / "mesh_report.json").write_text(json.dumps(mesh_report, indent=2))
     except Exception as exc:
-        # ponytail: il preview WebGL e' un extra visivo, non deve far
-        # fallire il job di meshing se pyvista/vtk inciampa su un caso
-        # limite (mesh degenere, 0 celle, ecc.) - la mesh e' comunque
-        # generata e checkMesh ha comunque girato.
+        # il preview WebGL e' un extra visivo, non deve far fallire il job
+        # di meshing: la mesh e' comunque generata e checkMesh ha girato.
         mesh_report["preview_error"] = str(exc)
         (post_dir / "mesh_report.json").write_text(json.dumps(mesh_report, indent=2))
 
+    publish_event(redis_client(), case_dir.name, {"type": "mesh", "mesh_valid": mesh_report.get("mesh_valid", False)})
     return mesh_report
+
+
+def _run_locked(task, case_id: str, fn):
+    """Esegue ``fn`` tenendo il lock Redis del caso (ROADMAP 1.4).
+
+    Un job che trova il caso occupato fallisce subito con un messaggio
+    leggibile, prima di toccare qualunque file: niente piu' clean_case che
+    cancella la mesh sotto i piedi di una run gia' avviata."""
+    lock = CaseLock(redis_client(), case_id)
+    try:
+        lock.acquire()
+    except CaseBusyError as exc:
+        raise RuntimeError(str(exc)) from exc
+
+    job_id = task.request.id
+    ACTIVE_LOCKS[job_id] = lock
+    try:
+        return fn()
+    finally:
+        ACTIVE_LOCKS.pop(job_id, None)
+        lock.release()
+
+
+def _validate_case_id(case_id: str) -> None:
+    # stesso pattern di backend/app/security.py::validate_case_id: il
+    # task e' accodabile anche da fuori l'API, il case_id diventa un path
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{6,64}", case_id or ""):
+        raise ValueError(f"case_id non valido: {case_id!r}")
 
 
 @celery.task(bind=True, name="tasks.generate_mesh_only")
 def generate_mesh_only(self, case_id):
+    _validate_case_id(case_id)
+    return _run_locked(self, case_id, lambda: _generate_mesh_only(self, case_id))
+
+
+def _generate_mesh_only(self, case_id):
     """Job leggero: solo mesh + checkMesh + preview, niente solver.
     Serve al passo "Mesh" del wizard/workspace: l'utente vuole vedere
     e validare la mesh prima di impegnarsi in una run che puo' durare
@@ -401,6 +575,11 @@ def generate_mesh_only(self, case_id):
 
 @celery.task(bind=True, name="tasks.run_openfoam_case")
 def run_openfoam_case(self, case_id):
+    _validate_case_id(case_id)
+    return _run_locked(self, case_id, lambda: _run_openfoam_case(self, case_id))
+
+
+def _run_openfoam_case(self, case_id):
     job_id = self.request.id
     case_dir = CASE_ROOT / case_id
 
@@ -459,12 +638,30 @@ def run_openfoam_case(self, case_id):
     residuals = parse_residuals(case_dir)
     (post_dir / "residuals.json").write_text(json.dumps(residuals, indent=2))
 
-    mesh_report = parse_check_mesh(case_dir)
-    mesh_report["solver"] = solver
-    mesh_report["processors"] = processors
-    mesh_report["completed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    # Prima qui si riassegnava `mesh_report`, perdendo mesh_valid,
+    # quality_issues e preview scritti da _generate_mesh: il report finale
+    # contiene ora il checkMesh del log piu' i metadati della run.
+    final_report = parse_check_mesh(case_dir)
+    final_report["solver"] = solver
+    final_report["processors"] = processors
+    final_report["completed_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    final_report["mesh_valid"] = mesh_report.get("mesh_valid", True)
+    final_report["final_residuals"] = {
+        field: values[-1] for field, values in residuals.items() if values
+    }
 
-    (post_dir / "report.json").write_text(json.dumps(mesh_report, indent=2))
+    (post_dir / "report.json").write_text(json.dumps(final_report, indent=2))
+
+    try:
+        from thumbnails import render_thumbnails
+
+        final_report["thumbnails"] = render_thumbnails(case_dir)
+        (post_dir / "report.json").write_text(json.dumps(final_report, indent=2))
+    except Exception as exc:  # le miniature sono un extra, mai far fallire la run
+        final_report["thumbnails_error"] = str(exc)
+        (post_dir / "report.json").write_text(json.dumps(final_report, indent=2))
+
+    publish_event(redis_client(), case_id, {"type": "done", "status": "completed"})
 
     return {
         "status": "completed",
@@ -510,6 +707,11 @@ def run_terminal_command(self, case_id, command_name):
 
     args = ALLOWED_TERMINAL_COMMANDS[command_name]
     step_name = f"terminal-{command_name}"
+
+    from case_lock import is_locked
+
+    if is_locked(redis_client(), case_id):
+        raise RuntimeError("Simulazione già in corso: comando non eseguito.")
 
     run_step(
         self,

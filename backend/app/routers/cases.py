@@ -8,8 +8,9 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.config import settings
 from app.models import CaseConfig, CaseCreate
+from app.routers.jobs import ensure_case_free
 from app.security import safe_join, validate_case_id
-from app.templates_generator import generate_case_files
+from app.foam_templates.dicts import FoamGenerationError, generate_case_files
 
 router = APIRouter(tags=["cases"])
 
@@ -117,6 +118,7 @@ def list_cases(
         if solver and meta.get("solver") != solver:
             continue
 
+        meta["has_thumbnail"] = (p / "postProcessing" / "thumb_p.png").exists()
         items.append(meta)
 
     # ponytail: prima ordinava sorted(iterdir(), reverse=True), cioe' per
@@ -158,6 +160,7 @@ def get_case(case_id: str):
 @router.delete("/{case_id}")
 def delete_case(case_id: str):
     case_dir = case_dir_or_404(case_id)
+    ensure_case_free(case_id)
     shutil.rmtree(case_dir)
     return {"status": "deleted", "case_id": case_id}
 
@@ -179,6 +182,10 @@ def clone_case(case_id: str, new_name: str = Query(..., min_length=1, max_length
     meta["name"] = new_name
     meta["created_at"] = datetime.now(timezone.utc).isoformat()
     meta["last_job_id"] = None
+    # lo storico run appartiene al caso originale: nel clone i job_id
+    # non esistono piu' (e punterebbero a job di un altro caso)
+    meta["runs"] = []
+    (target / ".mesh_lock").unlink(missing_ok=True)
 
     write_meta(target, meta)
 
@@ -188,12 +195,16 @@ def clone_case(case_id: str, new_name: str = Query(..., min_length=1, max_length
 @router.post("/{case_id}/config")
 def update_config(case_id: str, config: CaseConfig):
     case_dir = case_dir_or_404(case_id)
+    ensure_case_free(case_id)  # niente riscrittura dei dict sotto un solver in corso
     meta = read_meta(case_dir)
 
     for d in ["0", "constant", "system", "constant/triSurface", "postProcessing"]:
         (case_dir / d).mkdir(parents=True, exist_ok=True)
 
-    generate_case_files(case_dir, config, meta)
+    try:
+        generate_case_files(case_dir, config, meta)
+    except FoamGenerationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
 
     return {
         "status": "config_generated",

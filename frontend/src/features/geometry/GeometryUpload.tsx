@@ -24,6 +24,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const setGeometryFile = useWizardStore(s => s.setGeometryFile)
+  const setGeometryFileName = useWizardStore(s => s.setGeometryFileName)
   const [files, setFiles] = useState<File[]>([])
   const [uploading, setUploading] = useState(false)
 
@@ -48,7 +49,8 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
       if (!projectId) throw new Error('Nessun progetto selezionato: apri o crea un progetto prima di caricare la geometria')
       return filesApi.uploadGeometry(projectId, file)
     },
-    onSuccess: () => {
+    onSuccess: (_data, file) => {
+      if (file.name.toLowerCase().endsWith('.stl')) setGeometryFileName(file.name)
       queryClient.invalidateQueries({ queryKey: ['project', projectId] })
       toast({
         title: 'Upload completato',
@@ -88,7 +90,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
         {/* Dropzone */}
         <div
           {...getRootProps()}
-          className={`border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors ${
+          className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
             isDragActive
               ? 'border-primary bg-primary/5'
               : 'border-border hover:border-primary/50'

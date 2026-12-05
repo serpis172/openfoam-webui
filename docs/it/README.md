@@ -1,347 +1,283 @@
-# OpenFOAM Web UI
+# OpenFOAM Web UI — Manuale utente
 
-[![CI](https://github.com/serpis172/openfoam-webui/actions/workflows/ci.yml/badge.svg)](https://github.com/serpis172/openfoam-webui/actions/workflows/ci.yml)
+> 🇬🇧 [English version](../en/README.md) · [Tutorial](TUTORIAL.md) · [Architettura](ARCHITECTURE.md) · [API](API.md)
 
-*[🇬🇧 Read in English](../en/README.md)*
+OpenFOAM Web UI è un'applicazione web self-hosted che permette di impostare, eseguire e
+analizzare simulazioni [OpenFOAM](https://www.openfoam.com/) da browser. Si rivolge a casi di
+aerodinamica esterna e scambio termico (stazionari e transitori, incomprimibili e
+comprimibili, isotermi e con galleggiamento).
 
-Interfaccia web per eseguire simulazioni CFD con
-[OpenFOAM](https://www.openfoam.com/) senza usare il terminale: si crea un
-caso, si carica la geometria, si configurano fisica e condizioni al
-contorno da un wizard, si genera la mesh, si lancia la simulazione e si
-guardano i risultati in un viewer 3D nel browser.
-
-Il progetto è pensato per un **deploy locale o self-hosted a singolo
-utente**. I limiti di questo modello sono descritti in
-[Sicurezza](#sicurezza).
+![Workspace](images/03-geometria-analisi.png)
 
 ## Indice
 
 1. [Funzionalità](#funzionalità)
-2. [Architettura in breve](#architettura-in-breve)
-3. [Requisiti](#requisiti)
-4. [Installazione](#installazione)
-5. [Aggiornamento](#aggiornamento)
-6. [Configurazione](#configurazione)
-7. [Utilizzo](#utilizzo)
-8. [Guida al meshing](#guida-al-meshing)
-9. [Comandi utili](#comandi-utili)
-10. [Test e integrazione continua](#test-e-integrazione-continua)
+2. [Requisiti](#requisiti)
+3. [Installazione](#installazione)
+4. [Configurazione](#configurazione)
+5. [Il workspace](#il-workspace)
+6. [Riferimento passo per passo](#riferimento-passo-per-passo)
+7. [Viewer dei risultati](#viewer-dei-risultati)
+8. [Accelerazione GPU (sperimentale)](#accelerazione-gpu-sperimentale)
+9. [Risoluzione dei problemi](#risoluzione-dei-problemi)
+10. [Test](#test)
 11. [Sicurezza](#sicurezza)
-12. [Risoluzione dei problemi](#risoluzione-dei-problemi)
-13. [Struttura del progetto](#struttura-del-progetto)
-14. [Documentazione](#documentazione)
+12. [Struttura del progetto](#struttura-del-progetto)
+13. [Limiti noti](#limiti-noti)
 
 ## Funzionalità
 
-- Creazione dei casi da wizard grafico; upload di geometrie STL.
-- Fisica (solver, fluido, turbolenza, gravità) e condizioni al contorno
-  (U, p, T, k, omega) da interfaccia grafica, con validazione sia nel
-  browser sia sul server.
-- Generazione automatica dei file OpenFOAM (`controlDict`, `blockMeshDict`,
-  `snappyHexMeshDict`, `0/U`, `0/p`, …), in parte tramite
-  [foamlib](https://github.com/gerlero/foamlib) (migrazione in corso,
-  vedi `ROADMAP.md`).
-- Mesh con `blockMesh` o `snappyHexMesh`, pannelli grafici di
-  raffinamento, analisi di watertightness e validazione automatica della
-  qualità (`checkMesh` + soglie su skewness e non-ortogonalità).
-- Esecuzione seriale o parallela (`mpirun`); scambio termico con
-  `buoyantSimpleFoam` / `buoyantPimpleFoam` (solo aria).
-- Monitoraggio in tempo reale di stato, log e residui; annullamento dei
-  job con terminazione dell'intero gruppo di processi.
-- Editor dei file OpenFOAM integrato, per modifiche manuali.
-- Viewer 3D interattivo (trame/PyVista lato server; three.js lato client
-  per l'anteprima di geometria e mesh).
-- Download dei risultati, report di simulazione, backup e pulizia dei
-  casi vecchi.
-
-## Architettura in breve
-
-Quattro servizi Docker (`api`, `worker`, `viz`, `redis`) e un volume dati
-condiviso, senza reverse proxy:
-
-| Servizio | Ruolo | Porta |
-|---|---|---|
-| `api` | FastAPI; serve anche il frontend React compilato | 8000 |
-| `worker` | Celery; esegue `blockMesh`, `snappyHexMesh`, solver, `foamToVTK` (OpenFOAM v2406 nell'immagine) | – |
-| `viz` | trame + PyVista; viewer 3D dei risultati, in sola lettura | 8081 |
-| `redis` | broker/backend Celery e flag di cancellazione dei job | – |
-
-Diagramma, flusso passo-passo di un caso e motivazioni delle scelte:
-**[ARCHITECTURE.md](ARCHITECTURE.md)**.
+| Area | Cosa offre |
+|---|---|
+| Workspace | Tre pannelli: albero dei passi con icone di stato, viewport 3D persistente, pannello proprietà ridimensionabile. Lo stato è salvato per progetto (`ui_state.json`) e ripristinato al reload. |
+| Geometria | Upload STL, anteprima, statistiche, **analisi** (tenuta stagna, area frontale, controllo unità), **riparazione**, numero di Reynolds, modello di turbolenza suggerito, altezza della prima cella per y⁺ = 1 e 30, dominio/celle suggeriti e **`locationInMesh` sicuro**. |
+| Mesh | `blockMesh` e `snappyHexMesh` con raffinamento di superficie/volume, per distanza, box di raffinamento, strati limite. Parsing di `checkMesh`; mesh degeneri segnalate come non valide. |
+| Fisica | Stazionario/transitorio, incomprimibile/comprimibile, isotermo/scambio termico, laminare / k-ω SST / k-ε / Spalart–Allmaras, libreria materiali, gravità. |
+| Condizioni al contorno | Editor per patch, validato contro le patch realmente esistenti (HTTP 422 con elenco delle patch disponibili). |
+| Solver | Solver in whitelist, seriale o MPI (`decomposePar`/`reconstructPar`), annullamento cooperativo, timeout, lock Redis per caso. |
+| Monitoraggio | Log e grafico dei residui *iniziali* in tempo reale via WebSocket (fallback a polling). |
+| Risultati | Piano di taglio, clip, linee di flusso, isosuperfici lato server, colormap, slider del tempo, screenshot, export CSV, miniature automatiche in dashboard. |
+| File | Esplora file, editor di testo per qualunque dizionario, download ZIP del caso. |
 
 ## Requisiti
 
-| Componente | Note |
+| Voce | Versione |
 |---|---|
-| Docker + plugin Compose | verifica con `docker compose version` |
-| Node.js LTS + npm | serve **sull'host** per compilare il frontend |
-| RAM / CPU | il servizio `worker` è limitato a 16 GB e 8 CPU in `docker-compose.yml` (`mem_limit`, `cpus`): adattali alla tua macchina |
-| Spazio disco | l'immagine del worker include OpenFOAM (alcuni GB) più i casi di simulazione |
-| Rete | al primo build il worker scarica OpenFOAM da `dl.openfoam.com` |
+| Docker + plugin Compose | 24+ / v2 |
+| Node.js (solo per costruire il frontend) | 20 LTS |
+| RAM | 8 GB minimo, 16 GB+ consigliati oltre ~5 M celle |
+| Disco | 10 GB per le immagini + spazio per i casi |
+| Browser | Chrome, Edge o Firefox recenti con WebGL 2 |
 
-**Windows:** usa WSL2 con Docker Desktop (integrazione WSL attiva) e
-lavora nel filesystem Linux (`~/openfoam-webui`), non sotto `/mnt/c`:
-gli accessi ai file sono molto più lenti e i permessi meno affidabili.
-
-Python e OpenFOAM **non** vanno installati sull'host: girano nei container.
+L'immagine del worker è basata su Ubuntu 22.04 con **OpenFOAM ESI v2406**
+(`openfoam2406-default`). Le versioni OpenFOAM Foundation (es. 11) **non** sono
+supportate: keyword dei dizionari e utility differiscono.
 
 ## Installazione
+
+### Linux / macOS
 
 ```bash
 git clone https://github.com/serpis172/openfoam-webui.git
 cd openfoam-webui
-
 cp .env.example .env
-# imposta almeno REDIS_PASSWORD (solo caratteri alfanumerici, es.
-# `openssl rand -hex 16`) e, se serve, API_KEY (`openssl rand -hex 32`)
-nano .env
-
+# modifica .env: REDIS_PASSWORD (solo alfanumerica, es. `openssl rand -hex 16`)
+#                API_KEY        (es. `openssl rand -hex 32`)
 bash scripts/setup.sh
 ```
 
-`scripts/setup.sh` verifica Docker, Compose e Node, compila il frontend
-(`npm install && npm run build`), costruisce le immagini e avvia i
-servizi. **Il primo build è lungo** (scarica e installa OpenFOAM).
+`scripts/setup.sh` verifica Docker/Compose/Node, costruisce il frontend (`frontend/dist`,
+montato in sola lettura nel container API), costruisce le immagini e avvia lo stack.
+Apri <http://localhost:8000>.
 
-Verifica che tutto sia attivo:
+### Windows (WSL2)
 
-```bash
-docker compose ps                      # api, worker, viz, redis: "running"/"healthy"
-curl http://localhost:8000/api/health  # risposta di stato dell'API
-```
+1. Installa **Docker Desktop** e attiva *Use the WSL 2 based engine* e l'integrazione con la tua distribuzione Ubuntu.
+2. Nel terminale Ubuntu: `sudo apt install nodejs npm` (oppure `nvm` per Node 20).
+3. Clona il repository **dentro il filesystem Linux** (`~/openfoam-webui`), non in `/mnt/c`: i bind mount su `/mnt/c` sono lenti e rompono il file watching.
+4. Esegui i comandi della sezione Linux.
 
-Poi apri **<http://localhost:8000>**. Il viewer 3D è integrato nella
-pagina Risultati ed è raggiungibile anche su <http://localhost:8081>.
-
-> Il frontend va compilato **prima** di avviare i container
-> (`scripts/setup.sh` lo fa nell'ordine giusto). Se `frontend/dist` non
-> esiste quando parte `docker compose up`, Docker la crea come `root` e
-> `npm run build` non potrà più scriverci (vedi
-> [Risoluzione dei problemi](#risoluzione-dei-problemi)).
-
-## Aggiornamento
+### Aggiornamento
 
 ```bash
 git pull
-make frontend                 # ricompila il frontend
-docker compose build          # ricostruisce le immagini modificate
-docker compose up -d
+make frontend          # ricostruisce frontend/dist
+docker compose up -d --build
 ```
 
-I casi di simulazione stanno nel volume Docker `cases` e sopravvivono
-all'aggiornamento.
+I dati dei casi stanno nel volume Docker `cases` e non vengono toccati dalle ricostruzioni.
+Quando una release **elimina** file (vedi il changelog), applicala come copia completa con
+`rsync -a --delete` invece di copiare file singoli, altrimenti restano moduli obsoleti.
 
 ## Configurazione
 
-Tutte le variabili sono in `.env` (copiato da `.env.example`). In
-**grassetto** quelle da cambiare quasi sempre.
+Tutte le impostazioni sono variabili d'ambiente lette da `.env`.
 
-| Variabile | Descrizione | Default |
+| Variabile | Default | Significato |
 |---|---|---|
-| **`REDIS_PASSWORD`** | Password di Redis. Solo caratteri alfanumerici: finisce dentro un URL. In Docker `REDIS_URL` è costruita automaticamente da questa. | `cambia-questa-password` |
-| `REDIS_URL` | Usata solo fuori da Docker; in Compose viene sovrascritta. | `redis://:…@localhost:6379/0` |
-| `DATA_ROOT` / `CASE_ROOT` | Volume dati e cartella dei casi, dentro i container. | `/data`, `/data/cases` |
-| `OPENFOAM_BASHRC` | Script d'ambiente OpenFOAM nel worker. Se il percorso non esiste, il worker cerca in `/usr/lib/openfoam` e `/opt`. | `/opt/openfoam2406/etc/bashrc` |
-| `DEFAULT_PROCESSORS` | Processi MPI di default. | `4` |
-| `MAX_UPLOAD_MB` | Dimensione massima di un upload. | `2048` |
-| `MAX_CASES` | Numero massimo di casi conservati. | `100` |
-| `JOB_TIMEOUT_SECONDS` | Timeout di un singolo passo (mesh o solver). | `86400` (24 h) |
-| `ENABLE_TERMINAL` | Abilita l'endpoint di comandi rapidi in allowlist (`/api/terminal/exec`). | `false` |
-| `CORS_ORIGINS` | Origini CORS ammesse. | `*` |
-| `ALLOWED_GEOMETRY_EXTENSIONS` | Estensioni accettate in upload. Il meshing con `snappyHexMesh` usa solo **STL**. | `.stl,.obj,.vtk,.vtp` |
-| **`API_KEY`** | Richiesta su tutti gli endpoint `/api` (header `X-API-Key`). Vuota = nessuna autenticazione, solo per sviluppo locale. | *(vuota)* |
-| `VIZ_PORT` | Porta esposta dal viewer. | `8081` |
+| `REDIS_PASSWORD` | — (obbligatoria) | Password di Redis. Solo alfanumerica (finisce in un URL). |
+| `API_KEY` | vuota | Se impostata, ogni chiamata `/api` richiede l'header `X-API-Key`; la WebSocket si autentica col primo messaggio. **Impostala prima di esporre il servizio.** |
+| `CORS_ORIGINS` | `http://localhost:8000,http://localhost:5173` | Origini ammesse dal browser, separate da virgola. `*` solo in sviluppo. |
+| `ENABLE_TERMINAL` | `false` | Abilita la console di comandi in whitelist (`/api/terminal`). |
+| `MAX_UPLOAD_MB` | `2048` | Limite di upload. |
+| `MAX_CASES` | `100` | Numero massimo di casi. |
+| `JOB_TIMEOUT_SECONDS` | `86400` | Timeout massimo per ogni step OpenFOAM. |
+| `DEFAULT_PROCESSORS` | `4` | Rank MPI di default. |
 
-Dopo ogni modifica al `.env`: `docker compose up -d` (ricrea i container
-interessati).
+Variabile di build del frontend: `VITE_API_KEY` — `scripts/setup.sh` passa automaticamente la tua `API_KEY` al build (altrimenti esegui tu `VITE_API_KEY=… npm run build`).
+Attenzione: la chiave finisce nel bundle JavaScript, è un lucchetto sulla porta e non un'autenticazione per utente. Per uso multi-utente o esposto su Internet metti davanti un reverse proxy con autenticazione vera.
 
-## Utilizzo
+## Il workspace
 
-1. **Crea un caso** dal wizard: nome e solver (es. `simpleFoam`; per lo
-   scambio termico `buoyantSimpleFoam`).
-2. **Carica la geometria** (STL) e selezionala nelle impostazioni mesh.
-3. **Configura fisica e condizioni al contorno.** Al salvataggio i file
-   OpenFOAM vengono generati subito, e i nomi dei patch delle condizioni
-   al contorno sono validati contro quelli che la mesh avrà davvero.
-4. **Genera la mesh** e controlla il report di qualità
-   (`postProcessing/mesh_report.json`, mostrato nell'interfaccia). Una
-   mesh inutilizzabile blocca la simulazione con il motivo, invece di
-   fallire ore dopo nel solver. Vedi la [guida al meshing](#guida-al-meshing).
-5. **Avvia la simulazione** (seriale o parallela); segui log e residui,
-   annulla se necessario.
-6. **Guarda i risultati** nel viewer 3D; scarica dati e report.
+![Workspace](images/04-mesh.png)
 
-## Guida al meshing
+* **Sinistra — albero dei passi.** *Geometria → Mesh → Fisica → Condizioni al contorno →
+  Simulazione → Risultati → File*. Icone: ✔ completato, ⚠ richiede attenzione (es. mesh non
+  valida, run fallita), spinner = job in corso, ○ da fare.
+* **Centro — viewport.** Sempre visibile; il contenuto segue il passo: l'STL (con il
+  wireframe del dominio e un **pallino verde in `locationInMesh`**), la mesh generata, oppure i
+  risultati. Toolbar: wireframe, overlay dominio/seed, reset vista, screenshot PNG.
+* **Destra — proprietà.** Il form del passo corrente. Trascina il separatore per ridimensionare.
+* **In alto a destra nell'intestazione** compare *Salvato* / *Salvataggio…*: ogni modifica
+  viene scritta sul server circa un secondo dopo che smetti di digitare.
 
-Quasi tutti gli errori di meshing nascono da input geometrici, non da
-bug. Controlla nell'ordine:
+## Riferimento passo per passo
 
-**Geometria (STL)**
-- Deve essere **chiusa** (watertight) con normali coerenti e verso
-  l'esterno; usa il pannello di analisi di watertightness prima di
-  meshare.
-- Le unità sono **metri**. Un STL in millimetri viene letto 1000 volte
-  più grande: scalalo prima del caricamento.
-- Il nome del file (senza estensione) diventa il **nome del patch**
-  generato da `snappyHexMesh`. Le condizioni al contorno per la
-  geometria devono usare esattamente quel nome (`auto.stl` → patch
-  `auto`).
+### 1. Geometria
 
-**Dominio (`blockMesh`)**
-- `domain_min`/`domain_max` devono contenere l'intera geometria con un
-  margine ampio (indicativamente diverse lunghezze caratteristiche a
-  monte e più ancora a valle per flussi esterni).
-- `cells` = celle di sfondo per direzione; la dimensione cella è
-  `(domain_max − domain_min) / cells`. Ogni livello di raffinamento di
-  `snappyHexMesh` dimezza la dimensione della cella.
-- Il validatore rifiuta subito: celle < 1, dominio invertito, componenti
-  diverse da 3.
+Carica un STL (drag & drop). Poi usa **Analisi e suggerimenti**:
 
-**`location_in_mesh` (il punto più delicato)**
-- Deve essere un punto **nel fluido**: dentro il dominio, **fuori** dalla
-  geometria, e non su una faccia di cella. Il default `(0, 0, 0)` cade
-  dentro la geometria se questa è centrata nell'origine: risultato,
-  **mesh a 0 celle**.
-- Il validatore rifiuta subito un punto fuori dal dominio; non può
-  sapere se cade dentro il solido (lo rileva la validazione della mesh
-  dopo l'esecuzione).
+1. Inserisci la velocità della corrente (il flusso va lungo **+X**).
+2. **Analizza** → metriche, Reynolds, regime, modello suggerito, altezze della prima cella,
+   bloccaggio e avvisi (superficie aperta, normali rivolte all'interno, geometria che sembra in millimetri).
+3. **Ripara** chiude i buchi piccoli, riallinea le normali e rimuove le facce degeneri.
+   L'originale resta in `constant/triSurface/.original/`.
+4. **Applica suggerimenti** compila in un colpo solo dominio, numero di celle, raffinamento
+   di superficie, spessore del primo strato, modello di turbolenza e punto di seed sicuro.
 
-**Qualità: cosa succede dopo la mesh**
+### 2. Mesh
 
-| Condizione | Esito |
+* **blockMesh** — box strutturato uniforme; non serve STL.
+* **snappyHexMesh** — castellated + snap (+ layers) attorno al tuo STL.
+  Il **punto di seed (`locationInMesh`)** deve stare *nel fluido e fuori dal solido*. Il viewport lo
+  mostra come pallino verde; il form diventa rosso se è fuori dal dominio.
+* **Genera mesh** esegue il job (`blockMesh` / `snappyHexMesh`, `checkMesh`, `foamToVTK`) e mostra il
+  risultato. Se la mesh è vuota o ha celle invertite compare un riquadro rosso con il motivo, non un crash.
+
+### 3. Fisica
+
+Scegli tipo di analisi, comprimibilità, modello termico, modello di turbolenza e materiale. Il solver
+deriva da queste scelte (`simpleFoam`, `pimpleFoam`, `rhoSimpleFoam`, `rhoPimpleFoam`,
+`buoyantSimpleFoam`, `buoyantPimpleFoam`, …). `interFoam` è volutamente non disponibile: richiede campi
+di frazione di fase non ancora generati.
+
+### 4. Condizioni al contorno
+
+Una riga per patch della mesh. Scegli un tipo (ingresso di velocità, uscita di pressione, parete,
+simmetria, …) e i parametri. I nomi sono validati contro le patch esistenti; in caso di errore viene
+restituito l'elenco di quelle valide.
+
+### 5. Simulazione
+
+*Parametri di esecuzione*: velocità di ingresso, iterazioni (stazionario) o tempo finale (transitorio),
+intervallo di scrittura, Δt, **riparti da zero** e **acceleratore dei solver lineari**. **Avvia** accoda il
+job; la tabella mostra stato/step; grafico dei residui e log si aggiornano in tempo reale. **Annulla**
+ferma pulitamente l'intero process group del solver.
+
+### 6. Risultati
+
+Vedi la sezione successiva.
+
+### 7. File
+
+Elenco di tutti i file del caso e editor di testo per i dizionari. Attenzione: salvare di nuovo la
+configurazione da Mesh/Fisica rigenera i dizionari e sovrascrive le modifiche manuali.
+
+## Viewer dei risultati
+
+![Risultati](images/10-risultati-clip.png)
+
+Scegli il **campo** (scalari; i vettori sono mostrati come modulo), la **colormap**, il **range**
+automatico o manuale e il **tempo** (slider se ci sono più tempi). Livelli:
+
+| Livello | Significato |
 |---|---|
-| 0 celle o 0 punti | **non valida**: la simulazione non parte |
-| celle invertite (volume negativo) | **non valida** |
-| skewness > 0.85 | avviso |
-| skewness > 0.95 | **non valida** |
-| non-ortogonalità > 65° | avviso |
-| non-ortogonalità > 85° | **non valida** |
+| Superficie del dominio | Bordo dell'intero dominio, opacità regolabile. |
+| Piano di taglio | Sezione con un piano normale a X/Y/Z a posizione relativa. |
+| Clip | Rimuove metà volume e mostra il taglio. |
+| Linee di flusso | Integrate da una griglia N×N di semi vicino all'ingresso, colorate per velocità. |
+| Isosuperficie | Superficie dove il campo vale un valore scelto. |
 
-I log di ogni passo (`log.blockMesh`, `log.snappyHexMesh`,
-`log.checkMesh`, `log.<solver>`) sono nella cartella del caso e nella
-pagina dei job.
+*Perché lato server?* Il solver scrive `internal.vtu`, una **griglia non strutturata** VTK. vtk.js (verificato
+sull'elenco dei reader XML) offre reader solo per PolyData e ImageData: un `.vtu` non si può aprire direttamente
+nel browser. PyVista legge il volume una volta (con cache), calcola la geometria e invia solo il risultato in un
+formato binario compatto (`OFB1`, vedi [API](API.md#formato-binario-ofb1)).
 
-## Comandi utili
+## Accelerazione GPU (sperimentale)
 
-```bash
-docker compose ps                          # stato dei servizi
-docker compose logs -f worker              # log del worker (mesh, solver)
-docker compose exec worker ls /data/cases  # casi nel volume
-make frontend                              # ricompila solo il frontend
-make backup                                # backup dei casi
-bash scripts/cleanup.sh                    # rimuove i casi più vecchi di 30 giorni (con conferma)
-make clean                                 # ATTENZIONE: cancella anche il volume dei casi (chiede conferma)
-```
+OGL ([OpenFOAM Ginkgo Layer](https://github.com/hpsim/OGL)) sposta i solver lineari su OpenMP/CUDA/HIP.
+Stato: **implementata ma non verificata su hardware in questo repository.**
 
-`make help` mostra l'elenco completo.
+1. Host con GPU NVIDIA, driver e `nvidia-container-toolkit`.
+2. `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build`
+3. In *Simulazione → Parametri di esecuzione* scegli *CUDA*.
 
-## Test e integrazione continua
-
-Tre livelli, dal più veloce al più fedele:
-
-```bash
-# 1. Backend (nessun servizio esterno; i test di integrazione vengono saltati)
-cd backend && pytest tests -v
-
-# 2. Worker (funzioni di controllo: clean_case, pre-check, validazione mesh)
-cd worker && pytest tests -v
-
-# 3. Integrazione con OpenFOAM reale (richiede OpenFOAM installato)
-cd backend && OPENFOAM_BASHRC=/percorso/etc/bashrc pytest tests/integration -v
-```
-
-La CI (`.github/workflows/ci.yml`) esegue a ogni push e pull request su
-`main`: test backend, test worker, build TypeScript del frontend e il job
-**`openfoam-integration`**, che installa OpenFOAM v2406 e lancia
-`blockMesh`, `snappyHexMesh`, `checkMesh` e `simpleFoam` sui file generati
-dal progetto. Se quel job è rosso, il messaggio contiene la coda del log
-OpenFOAM del comando fallito.
-
-## Sicurezza
-
-- Terminale disabilitato di default (con `ENABLE_TERMINAL=true` esegue
-  comandi reali, ma solo da una allowlist).
-- Upload limitati per dimensione ed estensione; path traversal bloccato.
-- Redis protetto da password; job con timeout, annullabili con
-  terminazione dell'intero gruppo di processi.
-- Nomi e tipi delle condizioni al contorno validati con whitelist prima
-  di finire nei dict OpenFOAM generati (prevenzione dell'injection).
-- Errori dell'API senza output sensibili.
-
-**Limite noto:** `API_KEY` è un lucchetto per uso locale, non
-autenticazione vera. Viene incorporata nel bundle del frontend
-(`VITE_API_KEY`) ed è quindi leggibile da chiunque apra gli strumenti di
-sviluppo del browser. Va bene su `localhost` o su una rete fidata; per
-un'esposizione più ampia serve un meccanismo di sessione lato server
-(`ROADMAP.md`, voce S4).
+Il generatore scrive `libs ("libOGL.so");` in `controlDict` e `solver GKOCG; executor cuda;` per
+l'equazione di pressione in `fvSolution`. Gli speed-up dipendono da caso e hardware: misurali prima di
+fidarti di un numero. Se manca `libOGL.so` il solver si ferma con un errore OpenFOAM chiaro.
 
 ## Risoluzione dei problemi
 
-Prima cosa da fare in ogni caso: leggere il log del passo fallito
-(`docker compose logs worker` oppure `log.<passo>` nella cartella del
-caso).
+### Setup e avvio
 
-### Installazione e avvio
-
-| Sintomo | Causa | Soluzione |
-|---|---|---|
-| `EACCES: permission denied, mkdir '…/frontend/dist/assets'` | `frontend/dist` è stata creata da `root` (un container è partito prima della build del frontend) | `sudo rm -rf frontend/dist` poi `bash scripts/setup.sh` |
-| `Package 'foamlib' requires a different Python` durante il build del backend | `foamlib` ≥ 1.8.0 richiede Python ≥ 3.12 | usa `python:3.12-slim` in `backend/Dockerfile` (già così su `main`) |
-| Build del worker fallisce con `OpenFOAM non utilizzabile via …` | il percorso in `OPENFOAM_BASHRC` non esiste nell'immagine, oppure il download da `dl.openfoam.com` è fallito | controlla la rete (proxy/VPN) e rilancia `docker compose build worker`; il messaggio precede l'errore con il percorso cercato |
-| `docker info` non risponde / `permission denied` sul socket | daemon spento o utente non nel gruppo `docker` | avvia Docker Desktop (WSL2) o `sudo service docker start`; `sudo usermod -aG docker $USER` e riapri la shell |
-| Ogni job fallisce con `Authentication required` | Redis e servizi hanno password diverse (dopo aver cambiato `REDIS_PASSWORD`) | `docker compose down && docker compose up -d`; usa una password alfanumerica |
-| La pagina non si carica (`404`/vuota) | frontend non compilato | `make frontend && docker compose up -d` |
+| Sintomo | Causa / soluzione |
+|---|---|
+| `Authentication required` nei job | `REDIS_PASSWORD` contiene caratteri da codificare in URL. Usa solo alfanumerici. |
+| I job non partono | `docker compose ps`; controlla i log di `redis` e `worker`. `GET /api/health` riporta `"redis": false` se Redis non è raggiungibile. |
+| 401 su ogni richiesta | `API_KEY` impostata ma frontend costruito senza `VITE_API_KEY`. Ricostruisci il frontend. |
+| Pagina bianca dopo l'aggiornamento | `frontend/dist` obsoleto: `make frontend` e hard refresh. |
 
 ### Meshing
 
-| Messaggio | Causa | Soluzione |
-|---|---|---|
-| `Mesh has zero cells — the geometry does not intersect the domain` | `location_in_mesh` dentro il solido, dominio che non contiene la geometria, oppure STL in unità sbagliate | vedi [guida al meshing](#guida-al-meshing): sposta il punto nel fluido, allarga il dominio, controlla le unità |
-| `Nessun file STL selezionato` / `File STL '…' non trovato in constant/triSurface` | geometria non caricata o non selezionata | carica di nuovo l'STL e selezionalo |
-| `system/blockMeshDict mancante` / `system/snappyHexMeshDict mancante` | configurazione mai salvata dopo l'ultima modifica | salva di nuovo la configurazione del caso |
-| `Ambiente OpenFOAM non trovato` | `OPENFOAM_BASHRC` errato e nessuna installazione trovata nel worker | correggi `.env`, poi `docker compose build worker` |
-| `Case … is locked by another process` | un altro job di mesh è in corso sullo stesso caso | attendi la fine o annullalo; il lock si libera da solo a job terminato |
-| `Extreme mesh skewness` / `Extreme mesh non-orthogonality` | geometria con difetti o raffinamento inadeguato | ripara l'STL, aumenta la risoluzione di sfondo o i livelli di raffinamento |
-| `Mesh non valida, simulazione non avviata: …` | la mesh non ha superato la validazione | leggi i motivi elencati (`quality_issues` nel report) |
-| Errore `422` al salvataggio (`cells`, `domain_max`, `location_in_mesh`) | parametri di dominio incoerenti | il messaggio dice quale parametro e perché |
+| Sintomo | Causa / soluzione |
+|---|---|
+| "Mesh con 0 celle" | `locationInMesh` dentro il solido o fuori dal dominio. Usa **Analisi → Applica suggerimenti** o porta il pallino verde nel fluido libero. |
+| La geometria sparisce dopo lo snap | Superficie aperta. Esegui **Ripara**; controlla le unità (mm vs m). |
+| Molte celle invertite | Normali rivolte all'interno o auto-intersezioni. Ripara, poi ispeziona l'STL in un CAD. |
+| Gli strati collassano | Spessore del primo strato troppo grande per la cella locale: riducilo o aumenta il raffinamento di superficie. |
+| `Patch not found` (422) | Una condizione al contorno nomina una patch che la mesh non ha. |
 
 ### Simulazione
 
-| Messaggio | Causa | Soluzione |
-|---|---|---|
-| `Cannot find patchField entry for …` | una condizione al contorno usa un nome che non corrisponde a nessun patch della mesh | il patch della geometria si chiama come il file STL senza estensione; correggi il nome nelle condizioni al contorno |
-| `cannot find file "0/U"` | i campi iniziali mancano (caso creato con una versione precedente) | salva di nuovo la configurazione per rigenerarli |
-| Job "in esecuzione" dopo l'annullamento | Redis non raggiungibile dal worker | verifica `docker compose ps`; al controllo successivo il worker termina comunque l'intero gruppo di processi |
-| Il viewer 3D su `:8081` mostra un caso vecchio | lo stato del viewer è condiviso (vedi [ARCHITECTURE.md](ARCHITECTURE.md), «Limiti noti») | ricarica la pagina o `docker compose restart viz` |
+| Sintomo | Causa / soluzione |
+|---|---|
+| «Simulazione già in corso» (409) | Un altro job tiene il caso. Attendi o annullalo. Il lock scade da solo ~2 minuti dopo la morte di un worker. |
+| Residui piatti/assenti | I grafici mostrano i residui **iniziali** dal log del solver; controlla il log. |
+| Floating point exception all'avvio | Valori di velocità/turbolenza in ingresso o qualità della mesh; vedi `checkMesh` nel report mesh. |
 
 ### Sviluppo
 
-| Sintomo | Soluzione |
-|---|---|
-| `pytest` senza argomenti raccoglie test obsoleti | esegui sempre `pytest tests -v` da `backend/` (o `worker/`), come la CI |
-| I test di integrazione risultano `SKIPPED` | normale senza OpenFOAM: imposta `OPENFOAM_BASHRC` per eseguirli |
+`make test` esegue tutto. Dev server frontend: `cd frontend && npm run dev` (proxy di `/api`, WebSocket inclusa, verso `localhost:8000`).
+
+## Test
+
+```bash
+cd backend && pip install -r requirements-dev.txt && pytest tests -q
+cd worker  && pip install -r requirements-dev.txt && xvfb-run -a pytest tests -q
+cd frontend && npm ci && npm run typecheck && npm test
+```
+
+I test che richiedono OpenFOAM reale sono in `backend/tests/integration` e vengono saltati se
+`blockMesh` non è nel `PATH`. La CI (`.github/workflows/ci.yml`) esegue le tre suite e costruisce le immagini Docker.
+
+**Nota onesta sul perimetro:** i dizionari OpenFOAM generati sono validati sintatticamente (riletti con
+foamlib) e con test unitari, ma la pipeline completa col solver richiede OpenFOAM e non è stata eseguita
+nell'ambiente in cui è stata sviluppata questa release. Esegui i test di integrazione su una macchina con
+OpenFOAM prima di fidarti di una nuova combinazione solver/mesher.
+
+## Sicurezza
+
+* API key opzionale (`X-API-Key`), confronto a tempo costante; la WebSocket si autentica con un primo messaggio, mai nell'URL.
+* Tutti i percorsi passano da `safe_join` (niente traversal); gli id dei casi sono validati.
+* Solver e comandi del terminale sono in whitelist; nessuna shell.
+* I valori scritti nei dizionari OpenFOAM sono tipizzati/in whitelist (compresi nome, patch e campi di `FunctionObject`): nessun testo libero arriva a `controlDict`.
+* Limiti di estensione/dimensione sugli upload; origini CORS configurabili.
+* Il terminale è **disattivato di default**.
 
 ## Struttura del progetto
 
 ```
-backend/    API FastAPI, modelli Pydantic, generazione dei file OpenFOAM
-            (templates_generator.py, foam_templates/), test (pytest)
-            backend/tests/integration/  test con OpenFOAM reale
-worker/     Task Celery, esecuzione di OpenFOAM, validazione mesh,
-            export dell'anteprima WebGL, test
-viz/        Servizio trame/PyVista per il viewer 3D
-frontend/   App React/TypeScript (wizard, editor, grafici, viewer)
-scripts/    setup.sh, backup.sh, cleanup.sh
-docs/       Questa documentazione (it/ ed en/)
+backend/   app FastAPI (routers, models, foam_templates/, geometry_analysis.py, results_service.py)
+worker/    task Celery (tasks.py, case_lock.py, mesh_export.py, thumbnails.py)
+frontend/  workspace React + Vite + three.js
+scripts/   setup.sh, backup.sh, cleanup.sh, demo_data.py
+docs/      en/ it/ images/
 ```
 
-## Documentazione
+## Limiti noti
 
-- **[ARCHITECTURE.md](ARCHITECTURE.md)** — architettura, flusso di un
-  caso, scelte di design. Anche [in inglese](../en/ARCHITECTURE.md).
-- **[`ROADMAP.md`](../../ROADMAP.md)** — registro tecnico di decisioni,
-  audit di sicurezza, difetti trovati e roadmap. Solo in italiano.
-- **[`MESHING_FIXES.md`](../../MESHING_FIXES.md)** — analisi dei bug di
-  meshing e delle cause. Solo in inglese.
-
-Non è ancora presente un file di licenza (`ROADMAP.md`, voce D5).
+* Niente cfMesh, niente selezioni con nome / raffinamento per regione dalla vista 3D, niente
+  `interFoam`. Vedi [`ROADMAP.md`](../../ROADMAP.md) per stato e motivazioni.
+* Un worker esegue un job alla volta (`--concurrency=1`) per non sovraccaricare la CPU con i job MPI.
+* L'elaborazione dei risultati tiene in memoria fino a tre volumi (cache LRU).
+* La UI è in italiano; la documentazione è bilingue.

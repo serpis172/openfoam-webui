@@ -1,7 +1,7 @@
 """Test per app/foam_templates/ (ROADMAP.md, Fase 2).
 
 Questi test hanno sostituito un confronto diretto con il vecchio
-generatore f-string (generate_U/boundary_field_U in templates_generator.py):
+generatore f-string (generate_U/boundary_field_U in foam_templates/dicts.py):
 quel confronto era il gate di validazione prima del cutover (verificare che
 write_U producesse valori equivalenti prima di sostituire generate_U nella
 pipeline), ora che il cutover e' fatto e il codice vecchio e' stato
