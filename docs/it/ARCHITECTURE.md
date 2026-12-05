@@ -31,9 +31,11 @@ API e worker condividono il volume `cases` (`/data/cases/<case_id>/`). **Non esi
 ## Vita di un caso
 
 1. **Crea** — `POST /api/cases/` crea `case.json` e un `config.json` di default.
-2. **Upload** — STL in `constant/triSurface/`. **Analisi** — `POST /api/geometry/{id}/analyze`.
+2. **Upload** — STL in `constant/triSurface/`. **Analisi** — `POST /api/geometry/{id}/analyze` (con `repair=true`
+   riscrive l'STL, quindi risponde 409 se un job è in corso).
 3. **Salva configurazione** — `POST /api/cases/{id}/config` valida l'intero `CaseConfig` (Pydantic), rifiuta se il caso è
-   occupato (409), genera ogni dizionario e rilegge ciascuno con foamlib (`assert_parses`).
+   occupato (409), genera ogni dizionario per `config.physics.solver` (e riallinea il `solver` in `case.json`) e rilegge
+   ciascuno con foamlib (`assert_parses`).
 4. **Mesh / Run** — `POST /api/jobs/mesh|run`: l'API rivalida `config.json` (422 se errato), controlla il lock Redis (409 se
    occupato), accoda il task Celery.
 5. **Worker** — acquisisce `lock:case:<id>` (`SET NX EX 120`, rinnovato ogni ≥10 s, rilasciato da uno script Lua
@@ -56,7 +58,9 @@ OpenFOAM: la verifica sostituisce l'ideale «niente f-string».
 ### Lock del caso su Redis (non `fcntl`)
 Un lock su file protegge solo processi che condividono il kernel e non vede un job in coda. Il lock Redis è atomico, ha un TTL
 breve rinnovato dallo step in corso (un worker morto libera il caso entro 2 minuti) e rilascia solo se il token coincide. L'API
-controlla la stessa chiave per rispondere subito 409.
+controlla la stessa chiave per rispondere subito 409, per ogni scrittura nel caso: salvataggio configurazione, editor dei
+dizionari, upload, cancellazione file, riparazione STL. Solo `ui_state.json` è esente dal controllo, perché OpenFOAM non
+lo legge mai e bloccarlo romperebbe soltanto l'autosave del wizard.
 
 ### Annullamento cooperativo
 `revoke(terminate=True)` uccide il processo del pool Celery *prima* che possa fermare OpenFOAM, lasciando `mpirun` orfano. Il

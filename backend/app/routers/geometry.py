@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.geometry_analysis import FlowInputs, analyze_stl
+from app.routers.jobs import ensure_case_free
 from app.security import safe_join, validate_case_id
 
 router = APIRouter(tags=["geometry"])
@@ -27,6 +28,12 @@ def analyze_geometry(case_id: str, payload: AnalyzeRequest):
     case_dir = safe_join(settings.cases_root, case_id)
     if not case_dir.is_dir():
         raise HTTPException(status_code=404, detail="Caso non trovato")
+
+    # La riparazione riscrive l'STL in place: con un job in corso
+    # snappyHexMesh potrebbe leggerlo a meta' scrittura. La sola analisi
+    # (repair=false) resta permessa, e' in lettura.
+    if payload.repair:
+        ensure_case_free(case_id)
 
     path = safe_join(case_dir, f"constant/triSurface/{Path(payload.stl_file).name}")
     if not path.is_file() or path.suffix.lower() != ".stl":

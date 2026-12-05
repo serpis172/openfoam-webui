@@ -31,10 +31,11 @@ The API and the worker share the `cases` volume (`/data/cases/<case_id>/`). Ther
 ## Life of a case
 
 1. **Create** — `POST /api/cases/` creates `case.json` and a default `config.json`.
-2. **Upload** — STL to `constant/triSurface/`. **Analyse** — `POST /api/geometry/{id}/analyze`.
+2. **Upload** — STL to `constant/triSurface/`. **Analyse** — `POST /api/geometry/{id}/analyze` (with `repair=true` it
+   rewrites the STL, so it answers 409 while a job runs).
 3. **Save configuration** — `POST /api/cases/{id}/config` validates the whole `CaseConfig`
-   (Pydantic), refuses if the case is busy (409), generates every dictionary and re-parses each with
-   foamlib (`assert_parses`).
+   (Pydantic), refuses if the case is busy (409), generates every dictionary for `config.physics.solver`
+   (the `solver` in `case.json` is updated to match) and re-parses each with foamlib (`assert_parses`).
 4. **Mesh / Run** — `POST /api/jobs/mesh|run`: the API revalidates `config.json`
    (422 on error), checks the Redis lock (409 if busy), enqueues the Celery task.
 5. **Worker** — acquires `lock:case:<id>` (`SET NX EX 120`, refreshed every ≥10 s, released by a Lua
@@ -57,7 +58,9 @@ OpenFOAM's heterogeneous `blocks`/`vertices` lists — verification replaces the
 ### Case lock in Redis (not `fcntl`)
 A file lock only protects processes sharing a kernel and does not see a queued job. The Redis lock is
 atomic, has a short TTL refreshed by the running step (a dead worker frees the case in ≤ 2 minutes) and
-releases only if the token matches. The API pre-checks the same key to answer 409 immediately.
+releases only if the token matches. The API pre-checks the same key to answer 409 immediately, for every write
+into the case: configuration save, dictionary editor, upload, file delete, STL repair. Only `ui_state.json` is
+exempt from the pre-check, because OpenFOAM never reads it and blocking it would only break the wizard autosave.
 
 ### Cooperative cancellation
 `revoke(terminate=True)` kills the Celery pool process *before* it can stop OpenFOAM, leaving `mpirun` orphaned.

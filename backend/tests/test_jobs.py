@@ -152,6 +152,48 @@ def test_config_save_and_delete_blocked_while_job_running(fake, case_id, monkeyp
     assert client.delete(f"/api/cases/{case_id}").status_code == 409
 
 
+def test_file_writes_blocked_while_job_running(fake, case_id):
+    """Il lock copriva solo POST /config e DELETE /cases/{id}: l'editor dei
+    dizionari, l'upload e la delete potevano riscrivere system/*, 0/* o
+    constant/polyMesh sotto un solver in corso."""
+    fake.redis.set(f"lock:case:{case_id}", "x")
+
+    assert client.put(
+        f"/api/files/{case_id}/text/config.json", json={"content": "{}"}
+    ).status_code == 409
+    assert client.post(
+        f"/api/files/{case_id}/upload/x.stl",
+        files={"file": ("x.stl", b"solid x\nendsolid x\n", "application/octet-stream")},
+    ).status_code == 409
+    assert client.delete(f"/api/files/{case_id}/delete/system/controlDict").status_code == 409
+
+    # ui_state.json non e' letto da OpenFOAM: l'autosave del wizard resta permesso
+    assert client.put(
+        f"/api/files/{case_id}/text/ui_state.json", json={"content": "{}"}
+    ).status_code == 200
+    # le letture restano permesse
+    assert client.get(f"/api/files/{case_id}/text/config.json").status_code == 200
+
+
+def test_geometry_repair_blocked_while_job_running(fake, case_id):
+    """analyze con repair=true riscrive l'STL in place: con un job in corso
+    snappyHexMesh potrebbe leggerlo a meta' scrittura."""
+    import trimesh
+
+    tri = jobs.settings.cases_root / case_id / "constant/triSurface"
+    tri.mkdir(parents=True, exist_ok=True)
+    trimesh.creation.box(extents=[2, 1, 1]).export(str(tri / "body.stl"))
+
+    body = {"stl_file": "body.stl", "repair": True}
+    fake.redis.set(f"lock:case:{case_id}", "x")
+
+    assert client.post(f"/api/geometry/{case_id}/analyze", json=body).status_code == 409
+    # la sola analisi e' in lettura: resta disponibile
+    assert client.post(
+        f"/api/geometry/{case_id}/analyze", json={**body, "repair": False}
+    ).status_code == 200
+
+
 def test_health_reports_version_and_redis(monkeypatch):
     r = client.get("/api/health").json()
     assert r["version"] == "5.0.0" and r["redis"] in (True, False)

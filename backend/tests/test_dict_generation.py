@@ -1,6 +1,7 @@
 """Matrice solver x mesher: ogni file generato deve essere un dizionario
 OpenFOAM sintatticamente valido (riletto col parser di foamlib), e i bug
 trovati in audit devono restare corretti."""
+import json
 import os
 import tempfile
 
@@ -122,3 +123,23 @@ def test_assert_parses_flags_broken_file(tmp_path):
     f.write_text("FoamFile { version 2.0; ")
     with pytest.raises(FoamGenerationError):
         assert_parses(f)
+
+
+def test_solver_comes_from_config_not_from_stale_case_meta():
+    """Il solver che conta e' ``physics.solver``, non quello che case.json
+    porta dalla creazione. Prima un caso creato simpleFoam e passato a
+    buoyantSimpleFoam nel wizard generava transportProperties e nessun
+    blocco p_rgh, mentre il worker lanciava buoyantSimpleFoam: solver
+    morto all'avvio con "keyword p_rgh is undefined"."""
+    d = Path(tempfile.mkdtemp())
+    cfg = CaseConfig(physics=PhysicsConfig(solver="buoyantSimpleFoam"))
+
+    generate_case_files(d, cfg, {"solver": "simpleFoam", "id": "x" * 12})
+
+    assert "application     buoyantSimpleFoam;" in (d / "system/controlDict").read_text()
+    assert "p_rgh" in FoamFile(d / "system/fvSolution")["solvers"]
+    assert (d / "constant/thermophysicalProperties").exists()
+    assert not (d / "constant/transportProperties").exists()
+    assert (d / "0/T").exists()
+    # i metadati seguono la configurazione: la UI non mostra il solver vecchio
+    assert json.loads((d / "case.json").read_text())["solver"] == "buoyantSimpleFoam"

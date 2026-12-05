@@ -47,6 +47,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - `ACTIVE_PROCESSES` leaked entries on cancel/timeout; `SIGKILL` sent even after a clean exit.
 - `pyvista==0.43.2` crashed with unpinned latest `vtk`; now `vtk==9.3.1`.
 - Clone copied the source case's run history; config save/delete allowed while a job was running.
+- **Solver changes were ignored**: dictionaries were generated from the `solver` stored in `case.json` (written only
+  at creation), so switching solver in the wizard (e.g. enabling heat transfer → `buoyantSimpleFoam`) kept
+  `system/`/`constant/` on the previous solver while the worker ran the new one. The generator now uses
+  `config.physics.solver` and keeps `case.json` in sync.
+- **Lock bypassed by direct file writes**: the dictionary editor, upload, file delete and STL repair (`analyze` with
+  `repair=true`) could rewrite `system/*`, `0/*` or the STL under a running job. They now answer 409 like
+  `POST /config`; `ui_state.json` stays writable because OpenFOAM never reads it.
 - Non-functional "more" menu on project cards; `<img>` thumbnails would 401 with API key set (now fetched with the key).
 - Vite proxy did not forward WebSocket upgrades on `/api`.
 - Whole log files were read into memory on every poll (now tail-only reads).

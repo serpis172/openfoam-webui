@@ -10,9 +10,16 @@ from starlette.background import BackgroundTask
 from pydantic import BaseModel
 
 from app.config import settings
+from app.routers.jobs import ensure_case_free
 from app.security import safe_join, sanitize_filename, validate_case_id
 
 router = APIRouter(tags=["files"])
+
+# Stato della UI salvato accanto a config.json (vedi
+# frontend/src/hooks/useProjectPersistence.ts). OpenFOAM non lo legge mai,
+# quindi resta scrivibile anche con un job in corso: bloccarlo romperebbe
+# solo l'autosave del wizard mentre la simulazione gira.
+UI_STATE_FILE = "ui_state.json"
 
 
 class TextFileSave(BaseModel):
@@ -76,6 +83,10 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
     - Geometry extensions are validated against settings.allowed_geometry_ext_list.
     """
     case_dir = case_dir_or_404(case_id)
+    # un upload puo' sovrascrivere un qualsiasi file del caso (STL, dict,
+    # campi 0/*): sotto un solver in corso e' la stessa corruzione che il
+    # lock su POST /config esiste per evitare.
+    ensure_case_free(case_id)
 
     rel_path = rel_path.strip()
     filename = sanitize_filename(file.filename or "upload.bin")
@@ -140,6 +151,8 @@ def download_file(case_id: str, rel_path: str):
 @router.delete("/{case_id}/delete/{rel_path:path}")
 def delete_file(case_id: str, rel_path: str):
     case_dir = case_dir_or_404(case_id)
+    # cancellare constant/polyMesh o un dict mentre il worker li usa
+    ensure_case_free(case_id)
     target = safe_join(case_dir, rel_path)
 
     # ponytail: rel_path="." risolve a case_dir stessa -> rmtree cancella
@@ -181,6 +194,10 @@ def read_text_file(case_id: str, rel_path: str):
 @router.put("/{case_id}/text/{rel_path:path}")
 def save_text_file(case_id: str, rel_path: str, payload: TextFileSave):
     case_dir = case_dir_or_404(case_id)
+    # l'editor della pagina File riscrive system/* e 0/*: senza questo
+    # controllo si poteva cambiare fvSolution sotto un solver in corso.
+    if Path(rel_path).name != UI_STATE_FILE:
+        ensure_case_free(case_id)
     target = safe_join(case_dir, rel_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(payload.content, encoding="utf-8")

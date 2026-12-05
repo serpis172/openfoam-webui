@@ -27,14 +27,15 @@ Gli errori sono JSON `{"detail": "…"}`; gli errori di validazione (422) elenca
 | | |
 |---|---|
 | `GET /files/{id}/list?prefix=` | `{files:[{path,size}]}`; `prefix` limita a una sottocartella. |
-| `POST /files/{id}/upload/{path}` | multipart `file`; si applicano i limiti di estensione/dimensione. |
+| `POST /files/{id}/upload/{path}` | multipart `file`; si applicano i limiti di estensione/dimensione. **409** se un job è in corso. |
 | `GET /files/{id}/download/{path}` · `GET /files/{id}/download-all` | File / ZIP. |
-| `GET|PUT /files/{id}/text/{path}` | Legge / scrive testo (`{content}`). |
-| `DELETE /files/{id}/delete/{path}` | |
+| `GET|PUT /files/{id}/text/{path}` | Legge / scrive testo (`{content}`). La scrittura risponde **409** se un job è in corso (`ui_state.json` escluso: OpenFOAM non lo legge). |
+| `DELETE /files/{id}/delete/{path}` | **409** se un job è in corso. |
 
 ## Geometria
 
 `POST /geometry/{id}/analyze` — body `{stl_file, velocity=10, nu=1.5e-5, target_yplus=1, repair=false}`.
+Con `repair=true` l'STL viene riscritto in place, quindi risponde **409** se un job è in corso; la sola analisi resta disponibile.
 Risposta (abbreviata):
 
 ```json

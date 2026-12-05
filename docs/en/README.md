@@ -237,7 +237,7 @@ with a clear OpenFOAM error.
 
 | Symptom | Cause / fix |
 |---|---|
-| "Simulazione già in corso" (409) | Another job holds the case. Wait, or cancel it. The lock expires by itself ~2 minutes after a worker dies. |
+| "Simulazione già in corso" (409) | Another job holds the case. Wait, or cancel it. The lock expires by itself ~2 minutes after a worker dies. While the case is locked, saving dictionaries in the Files page, uploading, deleting files and repairing an STL also answer 409 (only `ui_state.json` stays writable). |
 | Residuals flat/absent | Charts show **initial** residuals from the solver log; check the log tab. |
 | Floating point exception at start | Inlet velocity/turbulence values or mesh quality; check `checkMesh` in the mesh report. |
 

@@ -217,3 +217,26 @@ def test_generated_files_have_foam_file_header(tmp_path):
     for internal_file in ("case.json", "config.json"):
         text = (tmp_path / internal_file).read_text()
         assert not text.startswith("FoamFile")
+
+
+def test_config_save_switches_solver_everywhere():
+    """Salvare la configurazione con un altro solver deve rigenerare i
+    dizionari per quello nuovo E riallineare case.json. Prima il generatore
+    leggeva il solver salvato alla creazione, quindi il caso restava con i
+    dict del solver vecchio mentre il worker lanciava quello nuovo."""
+    from app.config import settings
+
+    case_id = client.post(
+        "/api/cases/", json={"name": "Caso cambio solver", "solver": "simpleFoam"}
+    ).json()["id"]
+
+    config = client.get(f"/api/cases/{case_id}").json()["config"]
+    config["physics"]["solver"] = "buoyantSimpleFoam"
+
+    assert client.post(f"/api/cases/{case_id}/config", json=config).status_code == 200
+
+    case_dir = settings.cases_root / case_id
+    assert "application     buoyantSimpleFoam;" in (case_dir / "system/controlDict").read_text()
+    assert (case_dir / "constant/thermophysicalProperties").exists()
+    assert (case_dir / "0/T").exists()
+    assert client.get(f"/api/cases/{case_id}").json()["meta"]["solver"] == "buoyantSimpleFoam"

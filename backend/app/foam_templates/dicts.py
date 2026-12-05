@@ -82,7 +82,18 @@ def write_file(path: Path, content: str, class_name: str | None = None):
 
 
 def generate_case_files(case_dir: Path, config: CaseConfig, meta: dict):
-    solver = meta.get("solver", config.physics.solver)
+    # Il solver che conta e' quello della configurazione, non quello che
+    # case.json si porta dietro dalla creazione: worker/tasks.py esegue
+    # config["physics"]["solver"] e foam_templates/fields.py scrive 0/*
+    # con lo stesso valore. Leggendo meta["solver"] (scritto una volta
+    # sola, alla creazione) un caso passato nel wizard da simpleFoam a
+    # buoyantSimpleFoam otteneva i dizionari del solver vecchio -
+    # transportProperties al posto di thermophysicalProperties, nessun
+    # blocco p_rgh, nessun 0/T - mentre il worker lanciava quello nuovo:
+    # il solver si fermava all'avvio. case.json viene riallineato qui,
+    # cosi' i metadati (e la UI che li mostra) non mentono sul solver.
+    solver = config.physics.solver
+    meta = {**meta, "solver": solver}
 
     write_file(case_dir / "case.json", json.dumps(meta, indent=2))
     write_file(case_dir / "config.json", config.model_dump_json(indent=2))

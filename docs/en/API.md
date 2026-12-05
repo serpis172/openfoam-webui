@@ -27,14 +27,15 @@ Errors are JSON `{"detail": "…"}`; validation errors (422) list the offending 
 | | |
 |---|---|
 | `GET /files/{id}/list?prefix=` | `{files:[{path,size}]}`; `prefix` limits to a sub-folder. |
-| `POST /files/{id}/upload/{path}` | multipart `file`; extension/size limits apply. |
+| `POST /files/{id}/upload/{path}` | multipart `file`; extension/size limits apply. **409** if a job runs. |
 | `GET /files/{id}/download/{path}` · `GET /files/{id}/download-all` | File / ZIP. |
-| `GET|PUT /files/{id}/text/{path}` | Read / write text (`{content}`). |
-| `DELETE /files/{id}/delete/{path}` | |
+| `GET|PUT /files/{id}/text/{path}` | Read / write text (`{content}`). Writing answers **409** if a job runs (`ui_state.json` excluded: never read by OpenFOAM). |
+| `DELETE /files/{id}/delete/{path}` | **409** if a job runs. |
 
 ## Geometry
 
 `POST /geometry/{id}/analyze` — body `{stl_file, velocity=10, nu=1.5e-5, target_yplus=1, repair=false}`.
+With `repair=true` the STL is rewritten in place, so it answers **409** while a job runs; read-only analysis stays available.
 Response (abridged):
 
 ```json

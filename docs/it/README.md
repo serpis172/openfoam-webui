@@ -231,7 +231,7 @@ fidarti di un numero. Se manca `libOGL.so` il solver si ferma con un errore Open
 
 | Sintomo | Causa / soluzione |
 |---|---|
-| «Simulazione già in corso» (409) | Un altro job tiene il caso. Attendi o annullalo. Il lock scade da solo ~2 minuti dopo la morte di un worker. |
+| «Simulazione già in corso» (409) | Un altro job tiene il caso. Attendi o annullalo. Il lock scade da solo ~2 minuti dopo la morte di un worker. Mentre il caso è occupato rispondono 409 anche il salvataggio dei dizionari nella pagina File, l'upload, la cancellazione file e la riparazione STL (resta scrivibile solo `ui_state.json`). |
 | Residui piatti/assenti | I grafici mostrano i residui **iniziali** dal log del solver; controlla il log. |
 | Floating point exception all'avvio | Valori di velocità/turbolenza in ingresso o qualità della mesh; vedi `checkMesh` nel report mesh. |
 
