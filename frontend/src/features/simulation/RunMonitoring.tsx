@@ -49,6 +49,11 @@ export function RunMonitoring({ projectId }: RunMonitoringProps) {
           <><WifiOff className="w-3.5 h-3.5" /> Aggiornamento periodico (WebSocket non connessa)</>
         )}
       </div>
+      {events.error && (
+        <div role="status" className="flex items-center gap-2 text-xs text-destructive">
+          <WifiOff className="w-3.5 h-3.5" /> {events.error}
+        </div>
+      )}
       <Card>
         <CardHeader><CardTitle>Residui iniziali</CardTitle></CardHeader>
         <CardContent><ResidualsChart residuals={liveResiduals} /></CardContent>

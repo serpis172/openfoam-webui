@@ -38,6 +38,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   OOM-kill the UI.
 - WebSocket client stops reconnecting on 4401/4404 and surfaces the reason instead of retrying forever; the wizard
   autosave is flushed when the page or project changes instead of dropping the pending debounce.
+- Worker steps have their **own** timeout (`blockMesh` 15 min, `snappyHexMesh`/`reconstructPar`/`foamToVTK` 1 h,
+  `checkMesh` 10 min) and share the `JOB_TIMEOUT_SECONDS` budget as a total cap; `/terminal/exec` now *holds* the case
+  lock for the whole command instead of only checking it (the check-then-run race let a mesh job start meanwhile).
+- CI runs `lint` and the typecheck once per PR, tests the frontend on Node 20 and 22, caps every job with a timeout and
+  builds the Docker images only on `main` (the OpenFOAM image restarted from scratch on every PR).
 - `.env.example` no longer ships a `REDIS_URL` with a placeholder password (compose derives it from `REDIS_PASSWORD`).
 - Fonts are system fonts (no Google Fonts request).
 

@@ -103,7 +103,7 @@ All settings are environment variables read from `.env`.
 | `ENABLE_TERMINAL` | `false` | Enables the whitelisted command console (`/api/terminal`). |
 | `MAX_UPLOAD_MB` | `2048` | Upload size limit. |
 | `MAX_CASES` | `100` | Maximum number of cases. |
-| `JOB_TIMEOUT_SECONDS` | `86400` | Hard timeout per OpenFOAM step. |
+| `JOB_TIMEOUT_SECONDS` | `86400` | Total budget of a job. The solver may use all of it; short steps have their own shorter limit (`blockMesh` 15 min, `checkMesh` 10 min, `snappyHexMesh`/`reconstructPar`/`foamToVTK` 1 h). |
 | `DEFAULT_PROCESSORS` | `4` | Default MPI ranks. |
 
 Frontend build-time variable: `VITE_API_KEY` — `scripts/setup.sh` passes your `API_KEY` to the build automatically (run `VITE_API_KEY=… npm run build` yourself otherwise).

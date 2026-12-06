@@ -274,3 +274,27 @@ def test_clone_skips_result_folders():
     assert not (clone_dir / "VTK").exists()
     assert not (clone_dir / "processor0").exists()
     assert (clone_dir / "system" / "controlDict").exists()
+
+
+def test_clone_resets_history_and_stale_lock():
+    """Il clone e' un caso nuovo: nessuno storico run del caso originale (i
+    job_id punterebbero a un altro caso) e nessun .mesh_lock ereditato."""
+    from app.config import settings
+
+    case_id = client.post(
+        "/api/cases/", json={"name": "Da clonare", "solver": "simpleFoam"}
+    ).json()["id"]
+    case_dir = settings.cases_root / case_id
+    meta = json.loads((case_dir / "case.json").read_text())
+    meta["runs"] = [{"job_id": "job-1", "status": "completed"}]
+    meta["last_job_id"] = "job-1"
+    (case_dir / "case.json").write_text(json.dumps(meta))
+    (case_dir / ".mesh_lock").write_text("")
+
+    clone = client.post(f"/api/cases/{case_id}/clone?new_name=copia").json()
+
+    assert clone["name"] == "copia"
+    assert clone["id"] != case_id
+    assert clone["runs"] == []
+    assert clone["last_job_id"] is None
+    assert not (settings.cases_root / clone["id"] / ".mesh_lock").exists()

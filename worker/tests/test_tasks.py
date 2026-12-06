@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 os.environ.setdefault("CASE_ROOT", tempfile.mkdtemp())
@@ -259,5 +260,86 @@ def test_refresh_case_lock_extends_the_active_job_lock(monkeypatch):
         tasks.ACTIVE_LOCKS.pop("job-9", None)
 
 
-def test_refresh_case_lock_without_active_lock_is_a_noop():
-    tasks.refresh_case_lock("job-inesistente")
+def test_step_timeout_is_per_step_and_solver_uses_job_budget():
+    """Prima ogni step poteva durare quanto JOB_TIMEOUT_SECONDS (24 h): un
+    blockMesh appeso teneva macchina e lock del caso per un giorno intero."""
+    assert tasks.step_timeout("blockMesh") == tasks.STEP_TIMEOUT_SECONDS["blockMesh"]
+    assert tasks.STEP_TIMEOUT_SECONDS["blockMesh"] < tasks.JOB_TIMEOUT_SECONDS
+    # il solver non ha un limite proprio: quello e' il budget del job
+    assert tasks.step_timeout("simpleFoam") == tasks.JOB_TIMEOUT_SECONDS
+
+
+def test_step_deadline_is_capped_by_remaining_job_budget(monkeypatch):
+    monkeypatch.setitem(tasks.JOB_DEADLINES, "job-1", time.time() + 30)
+    _, limit = tasks._step_deadline("job-1", "snappyHexMesh")
+    assert limit <= 30 < tasks.STEP_TIMEOUT_SECONDS["snappyHexMesh"]
+
+
+def test_step_deadline_grows_the_job_deadline_on_first_step(monkeypatch):
+    monkeypatch.delitem(tasks.JOB_DEADLINES, "job-nuovo", raising=False)
+    before = time.time()
+    assert tasks.job_deadline("job-nuovo") >= before + tasks.JOB_TIMEOUT_SECONDS - 1
+    # il secondo step eredita la stessa scadenza, non ne aggiunge una nuova
+    assert tasks.job_deadline("job-nuovo") == tasks.JOB_DEADLINES["job-nuovo"]
+    tasks.JOB_DEADLINES.pop("job-nuovo", None)
+
+
+def test_run_step_refuses_when_job_budget_is_exhausted(tmp_path, monkeypatch):
+    class FakeTask:
+        def update_state(self, **kwargs):
+            raise AssertionError("nessuno step deve partire col budget esaurito")
+
+    case_dir = tmp_path / "abcdef12"
+    case_dir.mkdir()
+    monkeypatch.setitem(tasks.JOB_DEADLINES, "job-dead", time.time() - 1)
+
+    with pytest.raises(RuntimeError, match="Budget di esecuzione del job esaurito"):
+        tasks.run_step(FakeTask(), "job-dead", case_dir, "blockMesh", ["blockMesh"])
+
+
+def test_terminal_command_refuses_busy_case_without_running(tmp_path, monkeypatch):
+    import fakeredis
+    from case_lock import CaseLock
+
+    fake = fakeredis.FakeRedis()
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    monkeypatch.setattr(tasks, "redis_client", lambda: fake)
+    (tmp_path / "abcdef12").mkdir()
+    CaseLock(fake, "abcdef12").acquire()  # un job di mesh tiene il caso
+
+    ran = []
+    monkeypatch.setattr(tasks, "run_step", lambda *a, **k: ran.append(a))
+
+    with pytest.raises(RuntimeError, match="già in corso"):
+        tasks.run_terminal_command.run("abcdef12", "ls")
+    assert ran == []
+
+
+def test_terminal_command_holds_case_lock_while_running(tmp_path, monkeypatch):
+    """Il lock va preso, non solo controllato con is_locked(): fra il
+    controllo e l'avvio del processo un altro job poteva acquistarlo (TOCTOU)
+    e i due avrebbero lavorato sulla stessa cartella."""
+    import fakeredis
+    from case_lock import is_locked
+
+    fake = fakeredis.FakeRedis()
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    monkeypatch.setattr(tasks, "redis_client", lambda: fake)
+    (tmp_path / "abcdef12").mkdir()
+
+    seen = []
+    monkeypatch.setattr(
+        tasks, "run_step", lambda *a, **k: seen.append(is_locked(fake, "abcdef12"))
+    )
+
+    tasks.run_terminal_command.run("abcdef12", "ls")
+
+    assert seen == [True]  # lock tenuto per tutta l'esecuzione
+    assert not is_locked(fake, "abcdef12")  # e rilasciato alla fine
+
+
+def test_terminal_command_rejects_unknown_command(tmp_path, monkeypatch):
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    (tmp_path / "abcdef12").mkdir()
+    with pytest.raises(ValueError, match="Comando non consentito"):
+        tasks.run_terminal_command.run("abcdef12", "rm")

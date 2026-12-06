@@ -101,7 +101,7 @@ Tutte le impostazioni sono variabili d'ambiente lette da `.env`.
 | `ENABLE_TERMINAL` | `false` | Abilita la console di comandi in whitelist (`/api/terminal`). |
 | `MAX_UPLOAD_MB` | `2048` | Limite di upload. |
 | `MAX_CASES` | `100` | Numero massimo di casi. |
-| `JOB_TIMEOUT_SECONDS` | `86400` | Timeout massimo per ogni step OpenFOAM. |
+| `JOB_TIMEOUT_SECONDS` | `86400` | Budget totale di un job. Il solver puo' usarlo tutto; gli step brevi hanno un limite proprio piu' corto (`blockMesh` 15 min, `checkMesh` 10 min, `snappyHexMesh`/`reconstructPar`/`foamToVTK` 1 h). |
 | `DEFAULT_PROCESSORS` | `4` | Rank MPI di default. |
 
 Variabile di build del frontend: `VITE_API_KEY` — `scripts/setup.sh` passa automaticamente la tua `API_KEY` al build (altrimenti esegui tu `VITE_API_KEY=… npm run build`).

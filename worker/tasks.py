@@ -18,6 +18,24 @@ CASE_ROOT = Path(os.getenv("CASE_ROOT", "/data/cases"))
 OPENFOAM_BASHRC = os.getenv("OPENFOAM_BASHRC", "/opt/openfoam2406/etc/bashrc")
 JOB_TIMEOUT_SECONDS = int(os.getenv("JOB_TIMEOUT_SECONDS", "86400"))
 
+# ponytail: prima ogni step aveva come limite l'intero JOB_TIMEOUT_SECONDS
+# (24 h): un blockMesh o un foamToVTK appeso teneva macchina, worker e lock
+# del caso occupati per un giorno prima di fallire. Questi sono i limiti
+# propri degli step brevi; il solver non compare qui e ricade sul budget
+# totale del job, che e' l'unico step che puo' durare ore.
+STEP_TIMEOUT_SECONDS = {
+    "blockMesh": 900,
+    "snappyHexMesh": 3600,
+    "checkMesh": 600,
+    "decomposePar": 900,
+    "reconstructPar": 3600,
+    "foamToVTK": 3600,
+}
+
+# Scadenza assoluta per job: fissata dal primo step, condivisa da tutti gli
+# altri, cosi' una run non puo' durare piu' del budget anche sommando step.
+JOB_DEADLINES: dict[str, float] = {}
+
 # ponytail: config.json puo' essere sovrascritto a mano tramite l'editor di
 # testo (PUT /files/{case_id}/text/config.json), che bypassa la validazione
 # pydantic di models.py. Questo e' l'unico punto dove "solver" diventa
@@ -136,7 +154,34 @@ def kill_process_group(proc, grace_seconds: float = 5.0):
         pass
 
 
+def job_deadline(job_id: str) -> float:
+    """Scadenza assoluta del job: il primo step la fissa, gli altri la ereditano."""
+    return JOB_DEADLINES.setdefault(job_id, time.time() + JOB_TIMEOUT_SECONDS)
+
+
+def step_timeout(step_name: str) -> int:
+    """Limite proprio dello step; il solver ricade sul budget del job."""
+    return STEP_TIMEOUT_SECONDS.get(step_name, JOB_TIMEOUT_SECONDS)
+
+
+def _step_deadline(job_id: str, step_name: str, timeout_seconds: int | None = None) -> tuple[float, int]:
+    """Scadenza dello step: il minore fra il suo limite e il budget residuo."""
+    remaining = job_deadline(job_id) - time.time()
+
+    if remaining <= 0:
+        raise RuntimeError(
+            f"Budget di esecuzione del job esaurito ({JOB_TIMEOUT_SECONDS} s) "
+            f"prima di avviare {step_name}"
+        )
+
+    limit = int(min(timeout_seconds or step_timeout(step_name), remaining))
+    return time.time() + limit, limit
+
+
 def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
+    # Il calcolo va fatto PRIMA di toccare il caso: col budget esaurito non
+    # deve partire nessun altro processo.
+    deadline, limit = _step_deadline(job_id, step_name, timeout_seconds)
     case_id = case_dir.name
     task.update_state(
         state="RUNNING",
@@ -148,7 +193,6 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
     )
 
     log_path = case_dir / f"log.{step_name}"
-    deadline = time.time() + (timeout_seconds or JOB_TIMEOUT_SECONDS)
     r = redis_client()
     lock = ACTIVE_LOCKS.get(job_id)
 
@@ -185,7 +229,7 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
                 if time.time() > deadline:
                     kill_process_group(proc)
                     tailer.flush(r, case_id, step_name)
-                    raise RuntimeError(f"Timeout durante {step_name}")
+                    raise RuntimeError(f"Timeout durante {step_name} (limite {limit} s)")
 
                 if lock is not None:
                     lock.extend()
@@ -559,6 +603,7 @@ def _run_locked(task, case_id: str, fn):
         return fn()
     finally:
         ACTIVE_LOCKS.pop(job_id, None)
+        JOB_DEADLINES.pop(job_id, None)
         lock.release()
 
 
@@ -725,8 +770,15 @@ def run_terminal_command(self, case_id, command_name):
     """Esegue un comando allowlisted nella directory del caso, riusando
     la stessa infrastruttura di run_step (log su file, cancellazione via
     redis, timeout, kill del process group) usata per mesh/solver.
-    L'endpoint terminal.py era finora uno stub che non eseguiva nulla."""
-    job_id = self.request.id
+    L'endpoint terminal.py era finora uno stub che non eseguiva nulla.
+
+    Il caso viene BLOCCATO con lo stesso lock Redis dei job, non solo
+    controllato: prima c'era un ``is_locked()`` seguito dall'avvio del
+    processo, e fra i due un job di mesh poteva acquistare il lock
+    (TOCTOU): i due avrebbero lavorato sulla stessa cartella, con
+    ``clean_case`` che cancella i file sotto il comando in corso.
+    ``SET NX`` e' atomico e il lock resta tenuto per tutta l'esecuzione."""
+    _validate_case_id(case_id)
     case_dir = CASE_ROOT / case_id
 
     if not case_dir.exists():
@@ -735,13 +787,16 @@ def run_terminal_command(self, case_id, command_name):
     if command_name not in ALLOWED_TERMINAL_COMMANDS:
         raise ValueError(f"Comando non consentito: {command_name!r}")
 
+    return _run_locked(
+        self, case_id, lambda: _run_terminal_command(self, case_id, command_name)
+    )
+
+
+def _run_terminal_command(self, case_id, command_name):
+    job_id = self.request.id
+    case_dir = CASE_ROOT / case_id
     args = ALLOWED_TERMINAL_COMMANDS[command_name]
     step_name = f"terminal-{command_name}"
-
-    from case_lock import is_locked
-
-    if is_locked(redis_client(), case_id):
-        raise RuntimeError("Simulazione già in corso: comando non eseguito.")
 
     run_step(
         self,

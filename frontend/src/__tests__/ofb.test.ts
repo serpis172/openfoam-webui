@@ -16,7 +16,7 @@ function build(positions: number[], indices: number[], field?: { name: string; v
   const fields = field
     ? { [field.name]: { buffer: `f:${field.name}`, min: Math.min(...field.values), max: Math.max(...field.values) } }
     : {}
-  let head = new TextEncoder().encode(JSON.stringify({ kind: 'surface', n_points: positions.length / 3, n_indices: indices.length, buffers, fields }))
+  const head = new TextEncoder().encode(JSON.stringify({ kind: 'surface', n_points: positions.length / 3, n_indices: indices.length, buffers, fields }))
   const pad = (-head.length % 4 + 4) % 4
   const padded = new Uint8Array(head.length + pad).fill(32); padded.set(head)
   const out = new Uint8Array(8 + padded.length + off)
