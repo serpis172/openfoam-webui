@@ -6,7 +6,7 @@ redis==5.0.1
 pydantic==2.6.1
 pydantic-settings==2.1.0
 python-dotenv==1.0.1
-sse-starlette==2.0.0
+sse-starlette==3.7.1
 anyio==4.15.1
 foamlib==1.8.1
 
