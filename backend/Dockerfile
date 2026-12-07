@@ -4,7 +4,7 @@
 # Node installato) l'API serviva solo "Frontend non costruito", e dopo un
 # `git pull` restava servito un dist vecchio (pagina bianca). Ora
 # `docker compose build` produce da solo uno stack completo.
-FROM node:20-slim AS frontend
+FROM node:26-slim AS frontend
 
 WORKDIR /frontend
 
