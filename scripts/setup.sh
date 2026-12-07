@@ -29,36 +29,17 @@ if [ ! -f .env ]; then
   echo "IMPORTANTE: modifica REDIS_PASSWORD in .env"
 fi
 
-if ! command -v node >/dev/null 2>&1; then
-  echo "Errore: Node.js non installato. Installa Node.js LTS."
-  exit 1
-fi
-
 if grep -q '^REDIS_PASSWORD=cambia-questa-password' .env; then
   echo "ATTENZIONE: REDIS_PASSWORD e' ancora il valore di esempio. Cambiala in .env"
   echo "(consigliato: openssl rand -hex 16) - solo caratteri alfanumerici."
 fi
 
-# Una cartella frontend/dist creata da root (tipicamente da un container avviato
-# prima della build del frontend) impedisce a npm di scriverci: EACCES.
-if [ -e frontend/dist ] && [ ! -w frontend/dist ]; then
-  echo "Errore: frontend/dist non e' scrivibile dal tuo utente (probabilmente creata da root)."
-  echo "Rimuovila e rilancia: sudo rm -rf frontend/dist && bash scripts/setup.sh"
-  exit 1
-fi
+# Il frontend non si costruisce piu' qui: lo costruisce l'immagine dell'API
+# (backend/Dockerfile, stage "frontend") e docker-compose le passa API_KEY
+# come VITE_API_KEY. Serviva Node sul host solo per questo, e un dist/
+# rimasto indietro rispetto al codice veniva servito comunque.
 
-# La chiave API del backend va incorporata nel bundle del frontend (variabile
-# VITE_API_KEY), altrimenti con API_KEY impostata ogni richiesta della UI
-# riceverebbe 401. Vite legge i .env dentro frontend/, non quello in root.
-API_KEY_VALUE="$(grep -E '^API_KEY=' .env | head -1 | cut -d= -f2- || true)"
-
-echo "Installazione dipendenze frontend..."
-cd frontend
-npm ci || npm install
-VITE_API_KEY="$API_KEY_VALUE" npm run build
-cd ..
-
-echo "Build immagini Docker..."
+echo "Build immagini Docker (API + frontend + worker, puo' richiedere minuti)..."
 docker compose build
 
 echo "Avvio servizi..."

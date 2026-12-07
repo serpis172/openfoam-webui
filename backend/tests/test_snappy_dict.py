@@ -18,9 +18,8 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 from pathlib import Path
 
 import pytest
-
-from app.models import BoundaryCondition, CaseConfig, MeshSettings
 from app.foam_templates.dicts import generate_case_files
+from app.models import BoundaryCondition, CaseConfig, MeshSettings
 
 
 def _snappy_config(stl_file: str, layers: int = 0) -> CaseConfig:

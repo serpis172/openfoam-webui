@@ -25,9 +25,8 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
-from app.models import BoundaryCondition, CaseConfig, MeshSettings, PhysicsConfig
 from app.foam_templates.dicts import generate_case_files
+from app.models import BoundaryCondition, CaseConfig, MeshSettings, PhysicsConfig
 
 BASHRC = os.environ.get("OPENFOAM_BASHRC", "")
 

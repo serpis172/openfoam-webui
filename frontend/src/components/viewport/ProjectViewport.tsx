@@ -37,7 +37,6 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
 
   const stlSource = geometryFile ?? (geometryFileName ? filesApi.downloadUrl(projectId, `constant/triSurface/${encodeURIComponent(geometryFileName)}`) : null)
   const showMeshPreview = isMesh && meshReport.data?.hasPreview
-  const domainBounds = meshSettings.domainMin.concat(meshSettings.domainMax)
   const bounds = [
     meshSettings.domainMin[0], meshSettings.domainMax[0],
     meshSettings.domainMin[1], meshSettings.domainMax[1],

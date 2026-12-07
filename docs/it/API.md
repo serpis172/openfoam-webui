@@ -75,6 +75,12 @@ Risposta (abbreviata):
 
 Codici di chiusura: 4404 caso inesistente, 4401 chiave errata, 4400 id non valido, 1011 Redis non disponibile.
 
+## Validazione
+
+| | |
+|---|---|
+| `POST /validation/{id}/validate` | Controlla i dizionari obbligatori, le graffe bilanciate, le boundary condivise tra `blockMeshDict` e `0/U`→`0/p`, la presenza della mesh (warning). → `{valid, errors[], warnings[]}`; **404** se il caso non esiste. |
+
 ## Risultati
 
 Tutti accettano `time` opzionale (indice da `/times`; default l'ultimo).

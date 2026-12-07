@@ -4,8 +4,26 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # audit delle dipendenze: le vulnerabilita' nuove compaiono senza che
+    # nessuno tocchi il codice, quindi un controllo settimanale ha senso
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installa ruff
+        run: pip install ruff==0.17.6
+      - name: Lint Python (backend + worker)
+        run: ruff check backend worker
+
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -13,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - name: Dipendenze di sistema (VTK importa libGL/X11)
@@ -21,7 +39,7 @@ jobs:
       - name: Installa
         run: pip install -r backend/requirements-dev.txt
       - name: Test backend
-        run: cd backend && pytest tests -v
+        run: cd backend && pytest tests -v --cov=app --cov-report=term-missing:skip-covered
 
   worker:
     runs-on: ubuntu-latest
@@ -30,7 +48,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: worker/requirements*.txt
       - name: Dipendenze di sistema (xvfb per le miniature)
@@ -38,7 +56,11 @@ jobs:
       - name: Installa
         run: pip install -r worker/requirements-dev.txt
       - name: Test worker (sotto display virtuale)
-        run: cd worker && xvfb-run -a pytest tests -v
+        run: >
+          cd worker && xvfb-run -a pytest tests -v
+          --cov=tasks --cov=case_lock --cov=fsutil --cov=file_locking
+          --cov=mesh_validation --cov=mesh_export --cov=thumbnails
+          --cov-report=term-missing:skip-covered
 
   frontend:
     runs-on: ubuntu-latest
@@ -48,7 +70,7 @@ jobs:
       matrix:
         # build locale e runner usano Node LTS: entrambe le versioni devono
         # passare con lo stesso lockfile
-        node: ['20', '22']
+        node: ["20", "22"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -63,15 +85,83 @@ jobs:
         run: cd frontend && npm run lint
       - name: Test (vitest)
         run: cd frontend && npm test
+      - name: Coverage (vitest, solo Node 20)
+        if: matrix.node == '20'
+        run: cd frontend && npm run test:coverage
       # `npm run build` rifarebbe `tsc`: qui il typecheck e' gia' passato, serve
       # solo il bundle (prima `tsc` girava due volte per ogni PR)
       - name: Build
         run: cd frontend && npx --no-install vite build
 
+  # I quattro test di backend/tests/integration girano solo con OpenFOAM
+  # vero (altrimenti sono skip): senza questo job restavano sempre saltati,
+  # e i "meshing fail" si vedevano solo in produzione.
+  openfoam-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - name: Dipendenze di sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libxrender1 libx11-6
+      - name: Installa OpenFOAM (ESI, repository ufficiale)
+        run: |
+          curl -fsSL https://dl.openfoam.com/add-debian-repo.sh | sudo bash
+          sudo apt-get update
+          sudo apt-get install -y openfoam2406-default
+      - name: Individua OPENFOAM_BASHRC
+        # un percorso sbagliato non farebbe fallire nulla: i test hanno un
+        # skipif su OPENFOAM_BASHRC e il job passerebbe verde senza eseguire
+        # niente. Qui si verifica che l'installazione ci sia davvero.
+        run: |
+          found=""
+          for candidate in /usr/lib/openfoam/openfoam*/etc/bashrc /opt/openfoam*/etc/bashrc; do
+            if [ -f "$candidate" ]; then found="$candidate"; break; fi
+          done
+          if [ -z "$found" ]; then
+            echo "OpenFOAM non installato: nessun etc/bashrc trovato" >&2
+            exit 1
+          fi
+          echo "Trovato $found"
+          echo "OPENFOAM_BASHRC=$found" >> "$GITHUB_ENV"
+      - name: Installa dipendenze Python
+        run: pip install -r backend/requirements-dev.txt
+      - name: Test di integrazione (blockMesh, snappyHexMesh, solver)
+        run: cd backend && pytest tests/integration -v
+
+  audit:
+    # solo schedulato/manuale: le dipendenze hanno pin vecchi e un audit a
+    # ogni PR renderebbe la CI rossa per vulnerabilita' che non riguardano
+    # la PR in corso
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: pip-audit (backend, worker)
+        run: |
+          pip install pip-audit
+          pip-audit -r backend/requirements.txt
+          pip-audit -r worker/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: npm audit (frontend)
+        run: cd frontend && npm audit --audit-level=high
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    needs: [backend, worker, frontend]
+    needs: [lint, backend, worker, frontend]
     steps:
       - uses: actions/checkout@v4
       - name: Valida docker-compose

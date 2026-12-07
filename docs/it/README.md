@@ -66,23 +66,21 @@ cp .env.example .env
 bash scripts/setup.sh
 ```
 
-`scripts/setup.sh` verifica Docker/Compose/Node, costruisce il frontend (`frontend/dist`,
-montato in sola lettura nel container API), costruisce le immagini e avvia lo stack.
+`scripts/setup.sh` verifica Docker/Compose, costruisce le immagini (il frontend viene
+costruito **dentro** l'immagine dell'API, quindi Node non serve sul host) e avvia lo stack.
 Apri <http://localhost:8000>.
 
 ### Windows (WSL2)
 
 1. Installa **Docker Desktop** e attiva *Use the WSL 2 based engine* e l'integrazione con la tua distribuzione Ubuntu.
-2. Nel terminale Ubuntu: `sudo apt install nodejs npm` (oppure `nvm` per Node 20).
-3. Clona il repository **dentro il filesystem Linux** (`~/openfoam-webui`), non in `/mnt/c`: i bind mount su `/mnt/c` sono lenti e rompono il file watching.
-4. Esegui i comandi della sezione Linux.
+2. Clona il repository **dentro il filesystem Linux** (`~/openfoam-webui`), non in `/mnt/c`: i bind mount su `/mnt/c` sono lenti e rompono il file watching.
+3. Esegui i comandi della sezione Linux.
 
 ### Aggiornamento
 
 ```bash
 git pull
-make frontend          # ricostruisce frontend/dist
-docker compose up -d --build
+docker compose up -d --build   # ricostruisce l'API (frontend incluso) e il worker
 ```
 
 I dati dei casi stanno nel volume Docker `cases` e non vengono toccati dalle ricostruzioni.
@@ -104,7 +102,7 @@ Tutte le impostazioni sono variabili d'ambiente lette da `.env`.
 | `JOB_TIMEOUT_SECONDS` | `86400` | Budget totale di un job. Il solver puo' usarlo tutto; gli step brevi hanno un limite proprio piu' corto (`blockMesh` 15 min, `checkMesh` 10 min, `snappyHexMesh`/`reconstructPar`/`foamToVTK` 1 h). |
 | `DEFAULT_PROCESSORS` | `4` | Rank MPI di default. |
 
-Variabile di build del frontend: `VITE_API_KEY` — `scripts/setup.sh` passa automaticamente la tua `API_KEY` al build (altrimenti esegui tu `VITE_API_KEY=… npm run build`).
+Variabile di build del frontend: `VITE_API_KEY` — `docker compose` passa automaticamente la tua `API_KEY` al build dell'immagine (`--build-arg VITE_API_KEY=…` se costruisci l'immagine a mano).
 Attenzione: la chiave finisce nel bundle JavaScript, è un lucchetto sulla porta e non un'autenticazione per utente. Per uso multi-utente o esposto su Internet metti davanti un reverse proxy con autenticazione vera.
 
 ## Il workspace
@@ -214,8 +212,8 @@ fidarti di un numero. Se manca `libOGL.so` il solver si ferma con un errore Open
 |---|---|
 | `Authentication required` nei job | `REDIS_PASSWORD` contiene caratteri da codificare in URL. Usa solo alfanumerici. |
 | I job non partono | `docker compose ps`; controlla i log di `redis` e `worker`. `GET /api/health` riporta `"redis": false` se Redis non è raggiungibile. |
-| 401 su ogni richiesta | `API_KEY` impostata ma frontend costruito senza `VITE_API_KEY`. Ricostruisci il frontend. |
-| Pagina bianca dopo l'aggiornamento | `frontend/dist` obsoleto: `make frontend` e hard refresh. |
+| 401 su ogni richiesta | `API_KEY` cambiata dopo la build dell'immagine (la chiave è incorporata nel bundle): `docker compose up -d --build`. |
+| Pagina bianca dopo l'aggiornamento | Immagine vecchia ancora in esecuzione o cache del browser: `docker compose up -d --build`, poi hard refresh. |
 
 ### Meshing
 

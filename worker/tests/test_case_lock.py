@@ -7,7 +7,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import fakeredis
 import pytest
-
 from case_lock import CaseBusyError, CaseLock, case_lock, is_locked, lock_key
 
 

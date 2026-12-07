@@ -16,17 +16,22 @@ from pathlib import Path
 
 from foamlib import FoamFile
 
-from app.fsutil import write_text_atomic
-from app.models import CaseConfig
-from app.foam_templates.fields import write_U, write_p, write_g, write_T, write_alphat, write_turbulence_fields
+from app.foam_templates.fields import (
+    write_alphat,
+    write_g,
+    write_p,
+    write_T,
+    write_turbulence_fields,
+    write_U,
+)
 from app.foam_templates.solver_info import (
-    BUOYANT_SOLVERS,
-    COMPRESSIBLE_SOLVERS,
     STEADY_STATE_SOLVERS,
     is_buoyant,
     is_compressible,
     solver_algorithm,
 )
+from app.fsutil import write_text_atomic
+from app.models import CaseConfig
 
 
 class FoamGenerationError(RuntimeError):

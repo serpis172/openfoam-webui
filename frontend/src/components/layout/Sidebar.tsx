@@ -8,7 +8,6 @@ import {
   Wind,
   Layers,
   Play,
-  BarChart3,
   FileText,
   ChevronLeft,
   ChevronRight,

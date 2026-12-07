@@ -7,18 +7,16 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 import numpy as np
 import pytest
 import pyvista as pv
-from fastapi.testclient import TestClient
-
 from app import results_service as rs
 from app.config import settings
 from app.main import app
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
 
 def _field_mesh():
     g = pv.ImageData(dimensions=(12, 8, 8), spacing=(0.5, 0.5, 0.5)).cast_to_unstructured_grid()
-    x = np.asarray(g.points)
     g.cell_data["p"] = np.asarray(g.cell_centers().points)[:, 0]          # gradiente in x
     g.cell_data["U"] = np.tile([2.0, 0.0, 0.0], (g.n_cells, 1))          # flusso uniforme +x
     return g
@@ -116,7 +114,11 @@ def test_loaded_mesh_keeps_only_point_data_and_single_cache_entry(case_id):
 
     assert entry["time"] == 100
     assert mesh.point_data.keys() and not mesh.cell_data.keys()
-    assert rs._read_cached.cache_info().maxsize == 1
+    # una sola mesh in cache, e liberabile: la cache esplicita sostituisce
+    # l'lru_cache(maxsize=1), che non era ne' thread-safe ne' svuotabile
+    assert rs.cache_info() == {"size": 1, "maxsize": 1}
+    rs.clear_cache()
+    assert rs.cache_info()["size"] == 0
 
 
 def test_legacy_layout_ignores_patch_directories():

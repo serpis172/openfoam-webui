@@ -4,10 +4,16 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
 
 # Node
 node_modules/
 dist/
+coverage/
 *.log
 *.tsbuildinfo
 

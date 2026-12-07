@@ -1,9 +1,8 @@
 """Tests for boundary patch validation (Bug #3)."""
 
 import pytest
+from app.models import BoundaryCondition, CaseConfig, MeshSettings
 from pydantic import ValidationError
-
-from app.models import CaseConfig, BoundaryCondition, MeshSettings
 
 
 class TestBoundaryPatchValidation:

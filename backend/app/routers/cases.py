@@ -7,11 +7,11 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 
 from app.config import settings
-from app.models import CaseConfig, CaseCreate
-from app.routers.jobs import ensure_case_free
-from app.security import safe_join, validate_case_id
 from app.foam_templates.dicts import FoamGenerationError, generate_case_files
-from app.fsutil import write_text_atomic
+from app.fsutil import read_json_or_500, write_text_atomic
+from app.models import CaseConfig, CaseCreate
+from app.routers.jobs import case_write_lock, ensure_case_free
+from app.security import safe_join, validate_case_id
 
 router = APIRouter(tags=["cases"])
 
@@ -32,7 +32,7 @@ def read_meta(case_dir: Path) -> dict:
     if not meta_file.exists():
         raise HTTPException(status_code=404, detail="case.json mancante")
 
-    return json.loads(meta_file.read_text())
+    return read_json_or_500(meta_file, "case.json")
 
 
 def write_meta(case_dir: Path, meta: dict):
@@ -201,14 +201,16 @@ def clone_case(case_id: str, new_name: str = Query(..., min_length=1, max_length
 @router.post("/{case_id}/config")
 def update_config(case_id: str, config: CaseConfig):
     case_dir = case_dir_or_404(case_id)
-    ensure_case_free(case_id)  # niente riscrittura dei dict sotto un solver in corso
     meta = read_meta(case_dir)
 
     for d in ["0", "constant", "system", "constant/triSurface", "postProcessing"]:
         (case_dir / d).mkdir(parents=True, exist_ok=True)
 
     try:
-        generate_case_files(case_dir, config, meta)
+        # lock del caso tenuto per tutta la generazione dei dict: prima il
+        # controllo era separato dalle scritture (TOCTOU col worker).
+        with case_write_lock(case_id):
+            generate_case_files(case_dir, config, meta)
     except FoamGenerationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 

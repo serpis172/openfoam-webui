@@ -1,7 +1,10 @@
 import asyncio
 import hmac
 import json
+import logging
 import time
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 import redis
@@ -12,7 +15,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.celery_app import celery_app
 from app.config import settings
-from app.fsutil import write_text_atomic
+from app.fsutil import read_json_or_500, write_text_atomic
 from app.logs import tail_lines
 from app.models import CaseConfig
 from app.residuals import parse_latest_residuals
@@ -51,6 +54,90 @@ def ensure_case_free(case_id: str) -> None:
         return  # Redis non raggiungibile: lo scoprira' send_task con un errore chiaro
     if busy:
         raise HTTPException(status_code=409, detail="Simulazione già in corso su questo caso")
+
+
+# TTL del lock preso dall'API per una singola scrittura. Corto di
+# proposito: se la API muore a meta' scrittura il caso torna libero in un
+# minuto invece di restare bloccato (gli upload lo rinnovano a ogni chunk).
+API_LOCK_TTL_SECONDS = 60
+
+_RELEASE_LOCK_SCRIPT = """
+if redis.call('get', KEYS[1]) == ARGV[1] then
+    return redis.call('del', KEYS[1])
+end
+return 0
+"""
+
+
+class CaseWriteLock:
+    """Handle del lock del caso tenuto dall'API durante una scrittura.
+
+    ``refresh()`` allunga il TTL: serve agli upload, dove la scrittura dura
+    quanto la rete del client e non pochi millisecondi.
+    """
+
+    def __init__(self, client, key: str, token: str, ttl: int):
+        self._client = client
+        self._key = key
+        self._token = token
+        self._ttl = ttl
+
+    def refresh(self) -> None:
+        try:
+            self._client.expire(self._key, self._ttl)
+        except redis.RedisError:
+            pass
+
+    def release(self) -> None:
+        try:
+            self._client.eval(_RELEASE_LOCK_SCRIPT, 1, self._key, self._token)
+        except redis.RedisError:
+            pass
+
+
+class _NoLock:
+    """Sostituto quando Redis non e' raggiungibile: niente da rilasciare."""
+
+    def refresh(self) -> None:
+        pass
+
+    def release(self) -> None:
+        pass
+
+
+@contextmanager
+def case_write_lock(case_id: str, ttl: int = API_LOCK_TTL_SECONDS):
+    """Tiene il lock Redis del caso per tutta una scrittura dell'API.
+
+    ``ensure_case_free`` controlla e poi la richiesta scrive: tra il
+    controllo e la scrittura il worker poteva acquisire lo stesso lock e far
+    partire un job, che trovava il file riscritto sotto i piedi (classico
+    check-then-act). Qui la chiave ``lock:case:<id>`` - la stessa del worker
+    (``worker/case_lock.py``) - si acquisisce e si tiene fino alla fine della
+    scrittura, quindi o ce l'ha l'API o ce l'ha il job, mai entrambi.
+
+    Con Redis irraggiungibile il controllo non e' verificabile: si prosegue
+    senza lock, come faceva ``ensure_case_free`` (il worker in quel momento
+    non puo' comunque ricevere ordini).
+    """
+    client = redis_client()
+    key = f"{LOCK_PREFIX}{case_id}"
+    token = uuid.uuid4().hex
+
+    try:
+        acquired = client.set(key, token, nx=True, ex=ttl)
+    except redis.RedisError:
+        yield _NoLock()
+        return
+
+    if not acquired:
+        raise HTTPException(status_code=409, detail="Simulazione già in corso su questo caso")
+
+    lock = CaseWriteLock(client, key, token, ttl)
+    try:
+        yield lock
+    finally:
+        lock.release()
 
 
 def cancelled_jobs(job_ids: list[str]) -> set[str]:
@@ -111,7 +198,7 @@ def record_run(case_dir: Path, job_id: str, kind: str, processors: int | None):
     if not meta_file.exists():
         return
 
-    meta = json.loads(meta_file.read_text())
+    meta = read_json_or_500(meta_file, "case.json")
     meta["last_job_id"] = job_id
 
     runs = meta.setdefault("runs", [])
@@ -160,11 +247,13 @@ def _map_run_status(
 
 def _dispatch(task_name: str, kind: str, payload: RunRequest) -> dict:
     case_dir = case_dir_or_404(payload.case_id)
-    ensure_case_free(payload.case_id)
-    load_validated_config(case_dir, payload.processors)
-
-    task = celery_app.send_task(task_name, args=[payload.case_id])
-    record_run(case_dir, task.id, kind, payload.processors)
+    # lock tenuto dal controllo fino alla registrazione della run: due POST
+    # /run concorrenti non possono piu' riscrivere config.json (processors)
+    # l'una sotto l'altra, e il worker non puo' partire in mezzo.
+    with case_write_lock(payload.case_id):
+        load_validated_config(case_dir, payload.processors)
+        task = celery_app.send_task(task_name, args=[payload.case_id])
+        record_run(case_dir, task.id, kind, payload.processors)
 
     return {"job_id": task.id, "case_id": payload.case_id}
 
@@ -206,7 +295,7 @@ def list_runs(case_id: str):
     if not meta_file.exists():
         return {"case_id": case_id, "runs": []}
 
-    meta = json.loads(meta_file.read_text())
+    meta = read_json_or_500(meta_file, "case.json")
     runs = []
     cancelled = cancelled_jobs([e["job_id"] for e in meta.get("runs", [])])
 
@@ -309,9 +398,21 @@ def case_report(case_id: str):
             "report": None,
         }
 
+    # il report lo scrive il worker: un file troncato da una run interrotta
+    # non deve diventare un 500 senza spiegazione per la pagina Risultati.
+    try:
+        report = json.loads(report_file.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        logging.exception("report.json non leggibile: %s", exc)
+        return {
+            "case_id": case_id,
+            "report": None,
+            "error": "report.json non leggibile",
+        }
+
     return {
         "case_id": case_id,
-        "report": json.loads(report_file.read_text()),
+        "report": report,
     }
 
 
@@ -326,9 +427,19 @@ def case_mesh_report(case_id: str):
     if not report_file.exists():
         return {"case_id": case_id, "mesh_report": None}
 
+    try:
+        mesh_report = json.loads(report_file.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        logging.exception("mesh_report.json non leggibile: %s", exc)
+        return {
+            "case_id": case_id,
+            "mesh_report": None,
+            "error": "mesh_report.json non leggibile",
+        }
+
     return {
         "case_id": case_id,
-        "mesh_report": json.loads(report_file.read_text()),
+        "mesh_report": mesh_report,
     }
 
 

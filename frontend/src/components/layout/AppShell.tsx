@@ -4,7 +4,6 @@ import { Topbar } from './Topbar'
 import { Sidebar } from './Sidebar'
 import { CommandPalette } from './CommandPalette'
 import { useUIStore } from '@/stores/uiStore'
-import { cn } from '@/lib/utils'
 
 interface AppShellProps {
   children: React.ReactNode

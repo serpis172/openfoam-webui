@@ -19,8 +19,11 @@ module.exports = {
     'react-hooks/exhaustive-deps': 'warn',
     // il progetto usa `any` deliberatamente sui payload dell'API
     '@typescript-eslint/no-explicit-any': 'off',
-    // firme di callback richieste da API di terze parti (tre/echarts)
-    '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
+    // firme di callback richieste da API di terze parti (tre/echarts).
+    // A errore, non a warning: un import o una variabile rimasta li' dopo un
+    // refactor e' un errore vero, e un gate che produce solo warning non
+    // ferma nessuno (i 19 warning accumulati sono stati ripuliti).
+    '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     // catch vuoti voluti: un extra che fallisce non deve rompere il job
     'no-empty': ['error', { allowEmptyCatch: true }],
   },

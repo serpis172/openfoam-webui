@@ -75,6 +75,12 @@ Response (abridged):
 
 Close codes: 4404 case not found, 4401 bad key, 4400 bad id, 1011 Redis unavailable.
 
+## Validation
+
+| | |
+|---|---|
+| `POST /validation/{id}/validate` | Checks required dictionaries, balanced braces, boundary names shared by `blockMeshDict` and `0/U`→`0/p`, mesh presence (warning). → `{valid, errors[], warnings[]}`; **404** if the case does not exist. |
+
 ## Results
 
 All take optional `time` (index from `/times`; default last).

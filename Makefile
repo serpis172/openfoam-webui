@@ -1,4 +1,4 @@
-.PHONY: help build up down logs frontend test clean backup
+.PHONY: help build up down logs frontend test lint coverage clean backup
 
 help:
 	@echo "Comandi disponibili:"
@@ -6,8 +6,10 @@ help:
 	@echo "  make up        - avvia il sistema"
 	@echo "  make down      - ferma il sistema"
 	@echo "  make logs      - mostra i log"
-	@echo "  make frontend  - costruisce il frontend"
+	@echo "  make frontend  - costruisce il frontend sull'host (solo sviluppo)"
 	@echo "  make test      - esegue tutti i test (backend, worker, frontend)"
+	@echo "  make lint      - ruff (Python) + eslint (frontend)"
+	@echo "  make coverage  - test con report di copertura"
 	@echo "  make backup    - backup dei casi"
 	@echo "  make clean     - rimuove volumi e cache"
 
@@ -30,6 +32,15 @@ test:
 	cd backend && python -m pytest tests -q
 	cd worker && xvfb-run -a python -m pytest tests -q
 	cd frontend && npm run typecheck && npm test
+
+lint:
+	ruff check backend worker
+	cd frontend && npm run lint
+
+coverage:
+	cd backend && python -m pytest tests -q --cov=app --cov-report=term-missing:skip-covered
+	cd worker && xvfb-run -a python -m pytest tests -q --cov=. --cov-report=term-missing:skip-covered
+	cd frontend && npm run test:coverage
 
 backup:
 	bash scripts/backup.sh

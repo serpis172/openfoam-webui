@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 import struct
-from functools import lru_cache
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -71,8 +71,39 @@ def list_times(case_dir: Path) -> list[dict]:
 # Una sola mesh in cache: un volume da milioni di celle occupa centinaia di
 # MB, e con 3 voci la API (nessun limite di memoria nel compose prima di
 # questo) poteva essere uccisa dall'OOM mentre si sfogliavano i risultati.
-@lru_cache(maxsize=1)
-def _read_cached(path: str, mtime: float) -> pv.DataSet:
+CACHE_MAXSIZE = 1
+_CACHE: dict[tuple[str, float, int], pv.DataSet] = {}
+# Gli endpoint dei risultati sono ``def`` (sync): FastAPI li esegue nel
+# threadpool, quindi due richieste possono leggere lo stesso file insieme.
+# Con ``lru_cache`` non c'era nessun lock attorno alla lettura e nessun modo
+# di liberare la mesh se non aspettando una chiave diversa; qui la cache e'
+# esplicita, serializzata e svuotabile.
+_CACHE_LOCK = threading.Lock()
+
+
+def clear_cache() -> None:
+    """Libera la mesh in memoria (usato dai test e dopo un nuovo foamToVTK)."""
+    with _CACHE_LOCK:
+        _CACHE.clear()
+
+
+def cache_info() -> dict:
+    with _CACHE_LOCK:
+        return {"size": len(_CACHE), "maxsize": CACHE_MAXSIZE}
+
+
+def _read_cached(path: str, mtime: float, size: int) -> pv.DataSet:
+    # mtime *e* dimensione nella chiave: foamToVTK riscrive lo stesso nome e
+    # su filesystem con timestamp grossolani il solo mtime poteva non cambiare.
+    key = (path, mtime, size)
+    with _CACHE_LOCK:
+        cached = _CACHE.get(key)
+    if cached is not None:
+        return cached
+
+    # lettura fuori dal lock: e' la parte lenta e non deve bloccare gli altri
+    # endpoint. Due richieste sullo stesso file possono duplicare il lavoro
+    # una volta sola, ma non si pestano i piedi.
     loaded = pv.read(path)
     mesh = loaded.combine() if isinstance(loaded, pv.MultiBlock) else loaded
     # i campi OpenFOAM sono per cella: i filtri (contour, streamlines,
@@ -81,6 +112,10 @@ def _read_cached(path: str, mtime: float) -> pv.DataSet:
     # tenere anche gli array di cella raddoppiava la memoria per nulla.
     if mesh.n_cells and mesh.cell_data.keys():
         mesh = mesh.cell_data_to_point_data(pass_cell_data=False)
+
+    with _CACHE_LOCK:
+        _CACHE.clear()  # maxsize=1: una sola mesh alla volta
+        _CACHE[key] = mesh
     return mesh
 
 
@@ -93,7 +128,8 @@ def load_mesh(case_dir: Path, time_index: int | None) -> tuple[pv.DataSet, dict]
         raise ResultsError(f"time fuori range (0-{len(times) - 1})")
     entry = times[idx]
     path = case_dir / entry["file"]
-    return _read_cached(str(path), path.stat().st_mtime), entry
+    stat = path.stat()
+    return _read_cached(str(path), stat.st_mtime, stat.st_size), entry
 
 
 def field_info(mesh: pv.DataSet) -> list[dict]:

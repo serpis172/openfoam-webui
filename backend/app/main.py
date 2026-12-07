@@ -82,6 +82,23 @@ if not settings.api_key:
     )
 
 
+def safe_static_path(static_dir: Path, full_path: str) -> Path | None:
+    """File statico dentro ``static_dir``, o None se il percorso ne esce.
+
+    ``full_path`` arriva dall'URL: senza il controllo ``is_relative_to`` un
+    ``GET /../../etc/passwd`` risolveva fuori dalla cartella del frontend e
+    veniva servito. Estratta come funzione per poterla testare senza dover
+    costruire ``dist/`` (le route si registrano all'import, in base
+    all'esistenza della cartella).
+    """
+    root = static_dir.resolve()
+    file_path = (static_dir / full_path).resolve()
+
+    if file_path.is_relative_to(root) and file_path.is_file():
+        return file_path
+    return None
+
+
 static_dir: Path = settings.static_dir
 
 if static_dir.exists():
@@ -96,9 +113,9 @@ if static_dir.exists():
 
         # ponytail: full_path arriva da URL, "../../etc/passwd" risolverebbe
         # fuori da static_dir senza il controllo is_relative_to.
-        file_path = (static_dir / full_path).resolve()
+        file_path = safe_static_path(static_dir, full_path)
 
-        if file_path.is_relative_to(static_dir.resolve()) and file_path.is_file():
+        if file_path is not None:
             return FileResponse(file_path)
 
         index_file = static_dir / "index.html"

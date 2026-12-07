@@ -66,25 +66,23 @@ cp .env.example .env
 bash scripts/setup.sh
 ```
 
-`scripts/setup.sh` verifies Docker/Compose/Node, builds the frontend
-(`frontend/dist`, mounted read-only in the API container), builds the images and
-starts the stack. Open <http://localhost:8000>.
+`scripts/setup.sh` verifies Docker/Compose, builds the images (the frontend is
+built **inside** the API image, so Node is not needed on the host) and starts the
+stack. Open <http://localhost:8000>.
 
 ### Windows (WSL2)
 
 1. Install **Docker Desktop** and enable *Use the WSL 2 based engine* and the
    integration for your Ubuntu distribution.
-2. In the Ubuntu terminal: `sudo apt install nodejs npm` (or use `nvm` for Node 20).
-3. Clone the repository **inside the Linux filesystem** (`~/openfoam-webui`), not
+2. Clone the repository **inside the Linux filesystem** (`~/openfoam-webui`), not
    under `/mnt/c`: bind mounts on `/mnt/c` are slow and break file watching.
-4. Run the commands of the Linux section.
+3. Run the commands of the Linux section.
 
 ### Updating
 
 ```bash
 git pull
-make frontend          # rebuild frontend/dist
-docker compose up -d --build
+docker compose up -d --build   # rebuilds the API (frontend included) and the worker
 ```
 
 Case data lives in the `cases` Docker volume and is not touched by rebuilds.
@@ -106,7 +104,7 @@ All settings are environment variables read from `.env`.
 | `JOB_TIMEOUT_SECONDS` | `86400` | Total budget of a job. The solver may use all of it; short steps have their own shorter limit (`blockMesh` 15 min, `checkMesh` 10 min, `snappyHexMesh`/`reconstructPar`/`foamToVTK` 1 h). |
 | `DEFAULT_PROCESSORS` | `4` | Default MPI ranks. |
 
-Frontend build-time variable: `VITE_API_KEY` — `scripts/setup.sh` passes your `API_KEY` to the build automatically (run `VITE_API_KEY=… npm run build` yourself otherwise).
+Frontend build-time variable: `VITE_API_KEY` — `docker compose` passes your `API_KEY` to the image build automatically (`--build-arg VITE_API_KEY=…` if you build the image by hand).
 Note that the key ends up in the JavaScript bundle: it is a padlock on the port, not per-user authentication. Put a reverse proxy with real authentication in front for multi-user or Internet exposure.
 
 ## The workspace
@@ -220,8 +218,8 @@ with a clear OpenFOAM error.
 |---|---|
 | `Authentication required` in jobs | `REDIS_PASSWORD` contains characters that need URL escaping. Use alphanumerics only. |
 | Jobs never start | `docker compose ps`; check the `redis` and `worker` logs. `GET /api/health` reports `"redis": false` when Redis is unreachable. |
-| 401 on every request | `API_KEY` set but frontend built without `VITE_API_KEY`. Rebuild the frontend. |
-| Blank page after update | Stale `frontend/dist`: `make frontend` and hard-refresh. |
+| 401 on every request | `API_KEY` changed after the image was built (the key is baked into the bundle): `docker compose up -d --build`. |
+| Blank page after update | Old image still running or browser cache: `docker compose up -d --build`, then hard-refresh. |
 
 ### Meshing
 

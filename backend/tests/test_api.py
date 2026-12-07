@@ -5,8 +5,8 @@ import tempfile
 os.environ["DATA_ROOT"] = tempfile.mkdtemp()
 os.environ["REDIS_URL"] = "redis://localhost:6379/0"
 
-from fastapi.testclient import TestClient
 from app.main import app
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 
@@ -190,8 +190,8 @@ def test_generated_files_have_foam_file_header(tmp_path):
     coprire anche i rami g/T/alphat/snappyHexMeshDict) e verifica che
     ogni dict OpenFOAM inizi con "FoamFile", mentre case.json/config.json
     (metadati interni, non letti da OpenFOAM) restano senza header."""
-    from app.models import CaseConfig, MeshSettings, PhysicsConfig
     from app.foam_templates.dicts import generate_case_files
+    from app.models import CaseConfig, MeshSettings, PhysicsConfig
 
     config = CaseConfig(
         physics=PhysicsConfig(solver="buoyantSimpleFoam"),

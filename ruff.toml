@@ -1,0 +1,23 @@
+# Lint Python minimo ma con un gate vero: la CI esegue `ruff check backend worker`
+# e non e' un passaggio decorativo (prima non esisteva nessun lint Python).
+#
+# Regole scelte per intercettare errori reali - import inutilizzati o
+# mancanti, nomi non definiti, confronti che non possono funzionare,
+# import fuori ordine - e non questioni di stile: il codice non e'
+# formattato in modo uniforme e `ruff format` avrebbe riscritto tutto,
+# rendendo illeggibile qualsiasi diff.
+target-version = "py312"
+line-length = 100
+
+[lint]
+select = ["E4", "E7", "E9", "F", "I"]
+ignore = [
+    # i test impostano DATA_ROOT/REDIS_URL prima di importare app.main:
+    # l'import necessariamente non e' in cima al file
+    "E402",
+]
+
+[lint.per-file-ignores]
+# fixture e import di comodo nei test
+"backend/tests/**" = ["F401"]
+"worker/tests/**" = ["F401"]

@@ -7,9 +7,8 @@ os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 
 import pytest
-from pydantic import ValidationError
-
 from app.models import MeshSettings
+from pydantic import ValidationError
 
 
 def test_defaults_are_valid():

@@ -14,7 +14,15 @@ services:
       retries: 10
 
   api:
-    build: ./backend
+    # il contesto e' la radice del repo: l'immagine costruisce anche il
+    # frontend (backend/Dockerfile, stage "frontend")
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      args:
+        # finisce nel bundle JS: e' il lucchetto sulla porta, non
+        # un'autenticazione per utente (vedi README)
+        VITE_API_KEY: ${API_KEY:-}
     restart: unless-stopped
     env_file:
       - .env
@@ -27,7 +35,6 @@ services:
       - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
     volumes:
       - cases:/data
-      - ./frontend/dist:/app/static:ro
     depends_on:
       redis:
         condition: service_healthy
@@ -64,6 +71,20 @@ services:
         condition: service_healthy
     mem_limit: 16g
     cpus: 8
+    healthcheck:
+      # `celery inspect ping` risponde solo se un worker e' davvero
+      # registrato sul broker: un container "up" con Celery morto per un
+      # errore di import veniva prima considerato sano e la coda cresceva
+      # senza che nessuno processasse i job.
+      test:
+        [
+          "CMD-SHELL",
+          "celery -A tasks inspect ping -d celery@$$HOSTNAME --timeout 10 >/dev/null"
+        ]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 90s
 
 volumes:
   cases:

@@ -11,14 +11,19 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 from pathlib import Path
 
 import pytest
-from foamlib import FoamFile
-from pydantic import ValidationError
-
 from app.foam_templates.dicts import FoamGenerationError, assert_parses, generate_case_files
 from app.models import (
-    BoundaryCondition, CaseConfig, FunctionObject, MeshSettings, PhysicsConfig,
-    RefinementBox, RefinementDistance, RunSettings,
+    BoundaryCondition,
+    CaseConfig,
+    FunctionObject,
+    MeshSettings,
+    PhysicsConfig,
+    RefinementBox,
+    RefinementDistance,
+    RunSettings,
 )
+from foamlib import FoamFile
+from pydantic import ValidationError
 
 SOLVERS = ["simpleFoam", "pimpleFoam", "pisoFoam", "icoFoam", "rhoSimpleFoam",
            "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam"]

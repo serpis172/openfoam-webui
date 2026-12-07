@@ -34,7 +34,7 @@
 ```bash
 git clone https://github.com/serpis172/openfoam-webui.git && cd openfoam-webui
 cp .env.example .env          # set REDIS_PASSWORD (alphanumeric) and API_KEY
-bash scripts/setup.sh         # builds the frontend and the Docker images, starts everything
+bash scripts/setup.sh         # builds the Docker images (frontend included) and starts everything
 ```
 
 Open <http://localhost:8000>. Windows: use WSL2 + Docker Desktop (see the [manual](docs/en/README.md#installation)).
@@ -49,6 +49,11 @@ Open <http://localhost:8000>. Windows: use WSL2 + Docker Desktop (see the [manua
 | REST / WebSocket API | [docs/en/API.md](docs/en/API.md) | [docs/it/API.md](docs/it/API.md) |
 
 Engineering logs (single language): [`ROADMAP.md`](ROADMAP.md) (IT, with implementation status), [`MESHING_FIXES.md`](MESHING_FIXES.md) (EN), [`CHANGELOG.md`](CHANGELOG.md).
+
+## License and security
+
+MIT — see [LICENSE](LICENSE). How to report a vulnerability, and the honest threat model
+(`API_KEY` is a padlock on the port, not per-user authentication) are in [SECURITY.md](SECURITY.md).
 
 ## Credits and third-party components
 

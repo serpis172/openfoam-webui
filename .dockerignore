@@ -1,0 +1,20 @@
+# Il contesto di build dell'API e' la radice del repo (contiene anche il
+# frontend): senza questo file il daemon riceverebbe node_modules, dist,
+# virtualenv e i casi di simulazione a ogni build.
+.git
+.github
+**/__pycache__
+**/*.py[cod]
+.venv
+venv
+frontend/node_modules
+frontend/dist
+frontend/coverage
+**/.pytest_cache
+**/.ruff_cache
+**/.mypy_cache
+data
+*.zip
+docs
+*.md
+!README.md

@@ -16,8 +16,8 @@ from pathlib import Path
 
 from foamlib import DimensionSet, FoamFieldFile, FoamFile
 
-from app.models import BoundaryCondition, CaseConfig
 from app.foam_templates.solver_info import is_buoyant
+from app.models import BoundaryCondition, CaseConfig
 
 
 def _boundary_condition_U(bc: BoundaryCondition) -> dict:

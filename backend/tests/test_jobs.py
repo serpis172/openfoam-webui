@@ -9,11 +9,10 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 import fakeredis
 import fakeredis.aioredis
 import pytest
-from fastapi.testclient import TestClient
-
 from app.main import app
-from app.routers import jobs
 from app.routers import cases as cases_router
+from app.routers import jobs
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

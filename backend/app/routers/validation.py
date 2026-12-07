@@ -52,19 +52,53 @@ def validate_foam_file(path: Path) -> list[str]:
     return check_braces(text)
 
 
+def _balanced_block(text: str, start: int) -> str | None:
+    """Contenuto del blocco che si apre in ``text[start]`` ('{' o '(').
+
+    Conteggio delle parentesi invece di una regex non-greedy: i blocchi
+    annidati (ogni patch ha il suo ``{ ... }``) chiuderebbero il match
+    troppo presto.
+    """
+    open_ch = text[start]
+    close_ch = "}" if open_ch == "{" else ")"
+    depth = 0
+
+    for i in range(start, len(text)):
+        ch = text[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return text[start + 1 : i]
+
+    return None
+
+
+def _keyword_body(text: str, keyword: str) -> str | None:
+    """Contenuto del blocco ``keyword``, sia nella forma a graffe sia in
+    quella con parentesi tonde usata da blockMeshDict (``boundary ( … );``)."""
+    for match in re.finditer(rf"\b{keyword}\s*([{{(])", text):
+        body = _balanced_block(text, match.start(1))
+        if body is not None:
+            return body
+    return None
+
+
 def extract_boundary_names(path: Path) -> set[str]:
     if not path.exists():
         return set()
 
     text = strip_comments(path.read_text(errors="ignore"))
+    # blockMeshDict scrive ``boundary ( inlet { … } … );``: la vecchia regex
+    # cercava solo ``boundary { … }`` e non trovava mai nulla, quindi il
+    # confronto con 0/U e 0/p ("mancano le boundary X") non scattava mai.
+    body = _keyword_body(text, "boundary")
 
-    boundary_block = re.search(r"boundary\s*\{(.*?)\}\s*\Z", text, re.DOTALL)
-
-    if not boundary_block:
+    if body is None:
         return set()
 
-    names = re.findall(r"^\s*([A-Za-z0-9_]+)\s*\{", boundary_block.group(1), re.MULTILINE)
-    return set(names)
+    return set(re.findall(r"^\s*([A-Za-z0-9_]+)\s*\{", body, re.MULTILINE))
 
 
 def extract_boundary_field_names(path: Path) -> set[str]:
@@ -72,14 +106,12 @@ def extract_boundary_field_names(path: Path) -> set[str]:
         return set()
 
     text = strip_comments(path.read_text(errors="ignore"))
+    body = _keyword_body(text, "boundaryField")
 
-    boundary_block = re.search(r"boundaryField\s*\{(.*?)\}\s*\Z", text, re.DOTALL)
-
-    if not boundary_block:
+    if body is None:
         return set()
 
-    names = re.findall(r"^\s*([A-Za-z0-9_]+)\s*\{", boundary_block.group(1), re.MULTILINE)
-    return set(names)
+    return set(re.findall(r"^\s*([A-Za-z0-9_]+)\s*\{", body, re.MULTILINE))
 
 
 @router.post("/{case_id}/validate")

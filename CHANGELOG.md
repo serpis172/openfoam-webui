@@ -2,6 +2,38 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **OpenFOAM integration job in CI** (`openfoam-integration`): installs OpenFOAM 2406 and actually runs
+  `blockMesh`/`snappyHexMesh`/`simpleFoam` on generated dictionaries. The four real tests used to be skipped on every run.
+- **Python lint gate** (`ruff`, `ruff.toml`) and **coverage** (`pytest-cov`, Vitest `test:coverage`).
+- **`LICENSE`** (MIT) and **`SECURITY.md`** (reporting + threat model); **Dependabot** (pip, npm, actions, docker)
+  and a weekly scheduled `pip-audit`/`npm audit` job.
+- **HTTP tests for auth and path traversal**, plus new tests for the files, validation, geometry and reports routers
+  and for `RunsTable` in the frontend.
+- **`worker/fsutil.py`**: atomic writes for `mesh_report.json`, `residuals.json` and `report.json`.
+
+### Changed
+- **The frontend is built inside the API image** (`backend/Dockerfile`, multi-stage). `docker compose up -d --build`
+  is now enough: no Node on the host, no stale `frontend/dist` bind mount, no separate `make frontend` step.
+- **Write endpoints hold the case lock** for the whole write (`/files` upload, text editor, delete, config save,
+  `/jobs/run|mesh`, STL repair) instead of only checking it first: a job can no longer start mid-write.
+- The API's own lock on a case is a short-lived Redis lock with a renewing TTL for uploads, released with a
+  token check (never deletes a worker's lock).
+- `results_service` uses an explicit, thread-safe cache (`clear_cache()`/`cache_info()`) keyed by path, mtime **and
+  size** instead of `lru_cache(maxsize=1)`; the API no longer pins a mesh it cannot release.
+- A truncated `report.json`/`mesh_report.json` now answers 200 with `error` instead of a bare 500, and a corrupt
+  `case.json` answers 500 with a readable message.
+- `worker` has a real healthcheck (`celery inspect ping`); `ruff` also runs in `make lint`.
+
+### Fixed
+- **Boundary names are actually validated**: `blockMeshDict` writes `boundary ( … );`, but the validator only looked
+  for `boundary { … }`, so "0/U is missing boundary X" could never fire. `extract_boundary_names` now handles both
+  forms (balanced-brace scan, nested patch blocks included).
+- 19 unused imports/variables removed from the frontend; `@typescript-eslint/no-unused-vars` is now an **error**.
+- `AGENTS`/docs drift: the API reference documents `POST /validation/{id}/validate` again.
+
 ## [5.0.0] — 2026-12-04
 
 > **Applying this release:** it deletes files (`viz/`, `backend/app/templates_generator.py`,

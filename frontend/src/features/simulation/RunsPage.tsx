@@ -1,6 +1,6 @@
 import React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Play, Square, RefreshCw, Loader } from 'lucide-react'
+import { Play, RefreshCw, Loader } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { RunsTable } from '@/components/tables/RunsTable'
 import { RunMonitoring } from './RunMonitoring'

@@ -1,10 +1,12 @@
 import hmac
 import re
 from pathlib import Path
+
 from fastapi import HTTPException
 from starlette.requests import HTTPConnection
 
 from app.config import settings
+
 
 def require_api_key(conn: HTTPConnection) -> None:
     """Lucchetto minimo sulla porta, non un sistema utenti (upgrade a

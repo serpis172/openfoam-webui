@@ -1,7 +1,7 @@
 """Tests for mesh quality validation (Bug #2)."""
 
 import pytest
-from mesh_validation import validate_mesh_quality, format_mesh_report
+from mesh_validation import format_mesh_report, validate_mesh_quality
 
 
 class TestMeshValidationEmptyMesh:

@@ -9,9 +9,9 @@ import time
 from pathlib import Path
 
 import redis
-from celery import Celery
-
 from case_lock import CaseBusyError, CaseLock
+from celery import Celery
+from fsutil import write_text_atomic
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 CASE_ROOT = Path(os.getenv("CASE_ROOT", "/data/cases"))
@@ -538,7 +538,7 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
 
     post_dir = case_dir / "postProcessing"
     post_dir.mkdir(exist_ok=True)
-    (post_dir / "mesh_report.json").write_text(json.dumps(mesh_report, indent=2))
+    write_text_atomic(post_dir / "mesh_report.json", json.dumps(mesh_report, indent=2))
 
     if not quality["is_valid"]:
         # mesh_report.json resta scritto (la UI deve poter mostrare
@@ -574,12 +574,12 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
                 # mai un 500 del worker per un'eccezione PyVista opaca.
                 mesh_report["mesh_valid"] = False
                 mesh_report["quality_issues"] = list(mesh_report.get("quality_issues", [])) + exc.issues
-        (post_dir / "mesh_report.json").write_text(json.dumps(mesh_report, indent=2))
+        write_text_atomic(post_dir / "mesh_report.json", json.dumps(mesh_report, indent=2))
     except Exception as exc:
         # il preview WebGL e' un extra visivo, non deve far fallire il job
         # di meshing: la mesh e' comunque generata e checkMesh ha girato.
         mesh_report["preview_error"] = str(exc)
-        (post_dir / "mesh_report.json").write_text(json.dumps(mesh_report, indent=2))
+        write_text_atomic(post_dir / "mesh_report.json", json.dumps(mesh_report, indent=2))
 
     publish_event(redis_client(), case_dir.name, {"type": "mesh", "mesh_valid": mesh_report.get("mesh_valid", False)})
     return mesh_report
@@ -707,7 +707,7 @@ def _run_openfoam_case(self, case_id):
 
     refresh_case_lock(job_id)
     residuals = parse_residuals(case_dir)
-    (post_dir / "residuals.json").write_text(json.dumps(residuals, indent=2))
+    write_text_atomic(post_dir / "residuals.json", json.dumps(residuals, indent=2))
 
     # Prima qui si riassegnava `mesh_report`, perdendo mesh_valid,
     # quality_issues e preview scritti da _generate_mesh: il report finale
@@ -721,7 +721,7 @@ def _run_openfoam_case(self, case_id):
         field: values[-1] for field, values in residuals.items() if values
     }
 
-    (post_dir / "report.json").write_text(json.dumps(final_report, indent=2))
+    write_text_atomic(post_dir / "report.json", json.dumps(final_report, indent=2))
 
     try:
         from thumbnails import render_thumbnails
@@ -731,10 +731,10 @@ def _run_openfoam_case(self, case_id):
         refresh_case_lock(job_id)
         final_report["thumbnails"] = render_thumbnails(case_dir)
         refresh_case_lock(job_id)
-        (post_dir / "report.json").write_text(json.dumps(final_report, indent=2))
+        write_text_atomic(post_dir / "report.json", json.dumps(final_report, indent=2))
     except Exception as exc:  # le miniature sono un extra, mai far fallire la run
         final_report["thumbnails_error"] = str(exc)
-        (post_dir / "report.json").write_text(json.dumps(final_report, indent=2))
+        write_text_atomic(post_dir / "report.json", json.dumps(final_report, indent=2))
 
     publish_event(redis_client(), case_id, {"type": "done", "status": "completed"})
 

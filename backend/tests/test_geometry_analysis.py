@@ -9,14 +9,16 @@ import math
 import numpy as np
 import pytest
 import trimesh
-from fastapi.testclient import TestClient
-
 from app.geometry_analysis import (
-    FlowInputs, analyze_stl, recommend_turbulence, safe_location_in_mesh,
+    FlowInputs,
+    analyze_stl,
+    recommend_turbulence,
+    safe_location_in_mesh,
     wall_distance_first_cell,
 )
 from app.main import app
 from app.models import CaseConfig, MeshSettings
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

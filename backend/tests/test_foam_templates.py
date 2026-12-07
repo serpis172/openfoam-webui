@@ -28,10 +28,9 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 from pathlib import Path
 
 import numpy as np
-from foamlib import DimensionSet, FoamFieldFile
-
 from app.foam_templates.fields import _boundary_condition_U, write_U
 from app.models import BoundaryCondition, CaseConfig
+from foamlib import DimensionSet, FoamFieldFile
 
 
 def test_write_U_default_config():
@@ -92,8 +91,8 @@ def test_boundary_condition_U_unrecognized_type_falls_back_to_zero_gradient():
 
 
 def test_write_p_non_buoyant_solver():
-    from app.models import PhysicsConfig
     from app.foam_templates.fields import write_p
+    from app.models import PhysicsConfig
 
     config = CaseConfig(physics=PhysicsConfig(solver="simpleFoam", pressure=0.0))
     case_dir = Path(tempfile.mkdtemp())
@@ -105,8 +104,8 @@ def test_write_p_non_buoyant_solver():
 
 
 def test_write_p_buoyant_solver_writes_both_p_and_p_rgh():
-    from app.models import PhysicsConfig
     from app.foam_templates.fields import write_p
+    from app.models import PhysicsConfig
 
     config = CaseConfig(physics=PhysicsConfig(solver="buoyantSimpleFoam", pressure=101325.0))
     case_dir = Path(tempfile.mkdtemp())
@@ -157,8 +156,8 @@ def test_boundary_condition_p_calculated_without_fixed_value():
 
 
 def test_write_g():
-    from app.models import PhysicsConfig
     from app.foam_templates.fields import write_g
+    from app.models import PhysicsConfig
 
     config = CaseConfig(physics=PhysicsConfig(gravity=[0.0, 0.0, -9.81]))
     case_dir = Path(tempfile.mkdtemp())
@@ -197,8 +196,8 @@ def test_boundary_condition_T_zero_gradient():
 
 
 def test_write_T():
-    from app.models import PhysicsConfig
     from app.foam_templates.fields import write_T
+    from app.models import PhysicsConfig
 
     config = CaseConfig(physics=PhysicsConfig(temperature=300.0))
     case_dir = Path(tempfile.mkdtemp())
@@ -257,8 +256,8 @@ def test_boundary_condition_turbulence_non_wall_uses_bc_type():
 
 
 def test_write_turbulence_fields_only_for_supported_models():
-    from app.models import PhysicsConfig
     from app.foam_templates.fields import write_turbulence_fields
+    from app.models import PhysicsConfig
 
     config = CaseConfig(physics=PhysicsConfig(turbulence="SpalartAllmaras"))
     case_dir = Path(tempfile.mkdtemp())
@@ -269,8 +268,8 @@ def test_write_turbulence_fields_only_for_supported_models():
 
 
 def test_write_turbulence_fields_k_omega_sst():
-    from app.models import PhysicsConfig
     from app.foam_templates.fields import write_turbulence_fields
+    from app.models import PhysicsConfig
 
     config = CaseConfig(physics=PhysicsConfig(turbulence="kOmegaSST"))
     case_dir = Path(tempfile.mkdtemp())

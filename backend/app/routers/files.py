@@ -6,11 +6,12 @@ from pathlib import Path
 import anyio
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from starlette.background import BackgroundTask
 from pydantic import BaseModel
+from starlette.background import BackgroundTask
 
 from app.config import settings
-from app.routers.jobs import ensure_case_free
+from app.fsutil import write_text_atomic
+from app.routers.jobs import case_write_lock
 from app.security import safe_join, sanitize_filename, validate_case_id
 
 router = APIRouter(tags=["files"])
@@ -85,9 +86,8 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
     case_dir = case_dir_or_404(case_id)
     # un upload puo' sovrascrivere un qualsiasi file del caso (STL, dict,
     # campi 0/*): sotto un solver in corso e' la stessa corruzione che il
-    # lock su POST /config esiste per evitare.
-    ensure_case_free(case_id)
-
+    # lock su POST /config esiste per evitare. Il lock si tiene per tutta la
+    # scrittura (vedi sotto), non solo per il controllo iniziale.
     rel_path = rel_path.strip()
     filename = sanitize_filename(file.filename or "upload.bin")
 
@@ -106,7 +106,10 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
     size = 0
 
     try:
-        with target.open("wb") as out:
+        # lock del caso tenuto per tutta la scrittura: un job non puo'
+        # partire a meta' upload. Il TTL viene rinnovato a ogni chunk, perche'
+        # un file da 2 GB impiega minuti e scadrebbe in mezzo.
+        with case_write_lock(case_id) as lock, target.open("wb") as out:
             while chunk := await file.read(1024 * 1024):
                 size += len(chunk)
 
@@ -115,6 +118,7 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
 
                 # Offload disk I/O to thread pool to avoid blocking the event loop
                 await _write_chunk_to_disk(out, chunk)
+                lock.refresh()
     except HTTPException:
         target.unlink(missing_ok=True)
         raise
@@ -151,8 +155,6 @@ def download_file(case_id: str, rel_path: str):
 @router.delete("/{case_id}/delete/{rel_path:path}")
 def delete_file(case_id: str, rel_path: str):
     case_dir = case_dir_or_404(case_id)
-    # cancellare constant/polyMesh o un dict mentre il worker li usa
-    ensure_case_free(case_id)
     target = safe_join(case_dir, rel_path)
 
     # ponytail: rel_path="." risolve a case_dir stessa -> rmtree cancella
@@ -163,10 +165,12 @@ def delete_file(case_id: str, rel_path: str):
     if not target.exists():
         raise HTTPException(status_code=404, detail="File non trovato")
 
-    if target.is_file():
-        target.unlink()
-    else:
-        shutil.rmtree(target)
+    # cancellare constant/polyMesh o un dict mentre il worker li usa
+    with case_write_lock(case_id):
+        if target.is_file():
+            target.unlink()
+        else:
+            shutil.rmtree(target)
 
     return {
         "status": "deleted",
@@ -194,13 +198,18 @@ def read_text_file(case_id: str, rel_path: str):
 @router.put("/{case_id}/text/{rel_path:path}")
 def save_text_file(case_id: str, rel_path: str, payload: TextFileSave):
     case_dir = case_dir_or_404(case_id)
-    # l'editor della pagina File riscrive system/* e 0/*: senza questo
-    # controllo si poteva cambiare fvSolution sotto un solver in corso.
-    if Path(rel_path).name != UI_STATE_FILE:
-        ensure_case_free(case_id)
     target = safe_join(case_dir, rel_path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(payload.content, encoding="utf-8")
+
+    if Path(rel_path).name == UI_STATE_FILE:
+        # l'editor della pagina File riscrive system/* e 0/*: senza lock si
+        # poteva cambiare fvSolution sotto un solver in corso. L'autosave
+        # dello stato UI resta invece permesso (OpenFOAM non lo legge mai).
+        write_text_atomic(target, payload.content)
+    else:
+        with case_write_lock(case_id):
+            # scrittura atomica: OpenFOAM legge questi dict mentre girano
+            # blockMesh/solver, un file troncato e' un errore di parsing
+            write_text_atomic(target, payload.content)
 
     return {
         "status": "saved",
