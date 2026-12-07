@@ -1,5 +1,5 @@
 celery[redis]==5.3.6
-redis==5.0.1
+redis==8.2.0
 # preview mesh GLB (mesh_export.py) e miniature (thumbnails.py)
 numpy>=2,<2.3
 pyvista==0.43.2
