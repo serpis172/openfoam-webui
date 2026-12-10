@@ -1,4 +1,4 @@
-import { get, post } from './client'
+import { get, post, del } from './client'
 import type { Run, Residuals } from '@/types/run'
 
 export interface JobStatus {
@@ -22,6 +22,11 @@ export const runsApi = {
 
   cancel: (jobId: string) =>
     post<{ status: string }>(`/jobs/${jobId}/cancel`),
+
+  /** Elimina una run conclusa dallo storico del caso. Il backend risponde
+   * 409 se la run è ancora in corso. */
+  remove: (caseId: string, runId: string) =>
+    del<{ status: string; case_id: string; run_id: string }>(`/jobs/case/${caseId}/runs/${runId}`),
 
   list: async (caseId: string): Promise<Run[]> => {
     const res = await get<{ case_id: string; runs: any[] }>(`/jobs/case/${caseId}/runs`)

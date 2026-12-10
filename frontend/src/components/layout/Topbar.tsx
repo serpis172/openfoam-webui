@@ -6,13 +6,15 @@ import {
   Moon, 
   Sun, 
   Settings, 
-  User, 
   Command,
   HelpCircle
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
+
+/** Documentazione utente: file nel repository, non una pagina della SPA. */
+const DOCS_URL = 'https://github.com/serpis172/openfoam-webui/blob/main/docs/it/README.md'
 
 export function Topbar() {
   const { theme, setTheme, setCommandPalette } = useUIStore()
@@ -23,7 +25,7 @@ export function Topbar() {
       {/* Logo */}
       <Link to="/" className="flex items-center gap-2">
         <Box className="w-6 h-6 text-primary" />
-        <span className="font-semibold text-lg">OpenFOAM Studio</span>
+        <span className="font-semibold text-lg">OpenFOAM Web UI</span>
       </Link>
 
       {/* Breadcrumb progetto corrente */}
@@ -58,25 +60,32 @@ export function Topbar() {
         variant="ghost"
         size="icon"
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        title={theme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
       >
         {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
       </Button>
 
-      {/* Help, Settings, User: nessuna pagina reale esiste ancora dietro
-       * questi bottoni. Meglio disabilitati con un motivo che finti e
-       * silenziosamente rotti (stesso principio applicato altrove:
-       * ResultsExport, Dashboard). */}
-      <Button variant="ghost" size="icon" disabled title="Documentazione non ancora disponibile">
+      {/* Aiuto: la documentazione è nel repository, non serve una pagina nuova. */}
+      <a
+        href={DOCS_URL}
+        target="_blank"
+        rel="noreferrer"
+        title="Apri la documentazione"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
+      >
         <HelpCircle className="w-4 h-4" />
-      </Button>
+      </a>
 
-      <Button variant="ghost" size="icon" disabled title="Impostazioni non ancora implementate">
+      <Link
+        to="/settings"
+        title="Impostazioni"
+        className="inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
+      >
         <Settings className="w-4 h-4" />
-      </Button>
+      </Link>
 
-      <Button variant="ghost" size="icon" disabled title="Profilo utente non ancora implementato">
-        <User className="w-4 h-4" />
-      </Button>
+      {/* Profilo rimosso: non esiste autenticazione multiutente, quindi
+       * un'icona utente sarebbe stata solo decorativa. */}
     </header>
   )
 }

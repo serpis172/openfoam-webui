@@ -150,7 +150,7 @@ Questo documento rappresenta il contratto ingegneristico per lo sviluppo. Ogni m
 
 ---
 
-## Stato di implementazione (release 5.0.0, 2026-12-04)
+## Stato di implementazione (release 5.1.0, 2026-12-10)
 
 Legenda: ✅ fatto e coperto da test · 🟡 fatto ma non verificabile senza OpenFOAM/hardware · ❌ non fatto (con motivo).
 

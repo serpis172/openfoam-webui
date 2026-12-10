@@ -277,5 +277,7 @@ docs/      en/ it/ images/
 * Niente cfMesh, niente selezioni con nome / raffinamento per regione dalla vista 3D, niente
   `interFoam`. Vedi [`ROADMAP.md`](../../ROADMAP.md) per stato e motivazioni.
 * Un worker esegue un job alla volta (`--concurrency=1`) per non sovraccaricare la CPU con i job MPI.
-* L'elaborazione dei risultati tiene in memoria fino a tre volumi (cache LRU).
+* L'elaborazione dei risultati tiene in memoria un solo volume alla volta, senza
+  gli array di cella dopo la conversione a punti. Un volume grande occupa centinaia
+  di MB: più voci in cache possono esaurire la memoria dell'API.
 * La UI è in italiano; la documentazione è bilingue.

@@ -16,7 +16,7 @@ Gli errori sono JSON `{"detail": "…"}`; gli errori di validazione (422) elenca
 | Method & path | Notes |
 |---|---|
 | `POST /cases/` | `{name, description?, solver}` → meta del caso (`id`). |
-| `GET /cases/` | Elenco con meta; `has_thumbnail` indica se esiste `postProcessing/thumb_p.png`. |
+| `GET /cases/` | Elenco con meta. Query: `q`, `solver`, `status` (`draft` = mai eseguito, `ready` = ha una run), `updated_after` (ISO 8601), `page`, `size`. `has_thumbnail` indica se esiste `postProcessing/thumb_p.png`. |
 | `GET /cases/{id}` | Meta + `config`. |
 | `POST /cases/{id}/config` | Body `CaseConfig`. Genera tutti i dizionari. **409** se un job è in corso, **422** se non valido. |
 | `POST /cases/{id}/clone?new_name=` | Copia senza storico run. |
@@ -51,9 +51,10 @@ Risposta (abbreviata):
 
 | | |
 |---|---|
-| `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** busy · **422** invalid `config.json` · **404**. |
+| `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** occupato · **422** `config.json` non valido · **404** · **429** oltre `JOB_RATE_LIMIT_PER_MINUTE` avvii sullo stesso caso in un minuto. |
 | `GET /jobs/{job_id}` | Stato Celery + `cancelled` (true se la run è stata fermata da un cancel esplicito). |
 | `POST /jobs/{job_id}/cancel` | Annullamento cooperativo: imposta `cancel:<job>`; il worker ferma il process group e registra `cancelled:<job>`. |
+| `DELETE /jobs/case/{id}/runs/{run_id}` | Rimuove una run conclusa dallo storico (non i file del caso). **404** run sconosciuta · **409** se la run è in coda o in corso. |
 | `GET /jobs/case/{id}/runs` | Storico run con stato mappato: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. Una run annullata chiude in Celery `FAILURE`: lo stato `cancelled` viene dal marcatore del worker. |
 | `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
 | `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Code dei log (legge solo la fine del file). |

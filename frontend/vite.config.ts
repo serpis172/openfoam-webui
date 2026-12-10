@@ -22,7 +22,15 @@ export default defineConfig({
         manualChunks: {
           'three': ['three'],
           'react-three': ['@react-three/fiber', '@react-three/drei'],
-          'charts': ['echarts', 'echarts-for-react'],
+          // solo i moduli ECharts importati da ResidualsChart (non il
+          // pacchetto intero, che supera 1 MB)
+          'charts': [
+            'echarts/core',
+            'echarts/charts',
+            'echarts/components',
+            'echarts/renderers',
+            'echarts-for-react/lib/core',
+          ],
         },
       },
     },

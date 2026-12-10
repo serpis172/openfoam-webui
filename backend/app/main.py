@@ -24,6 +24,27 @@ app = FastAPI(
 
 origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 
+
+def check_production_settings() -> None:
+    """Blocca l'avvio in produzione con una configurazione aperta.
+
+    Un container che parte "sano" senza API_KEY e con CORS '*' espone
+    l'esecuzione di OpenFOAM a chiunque raggiunga la porta. Meglio un
+    errore chiaro all'avvio che un servizio silenziosamente insicuro.
+    """
+    if settings.app_env.strip().lower() not in {"production", "prod"}:
+        return
+    problems = []
+    if not settings.api_key:
+        problems.append("API_KEY non impostata")
+    if "*" in [o.strip() for o in settings.cors_origins.split(",") if o.strip()]:
+        problems.append("CORS_ORIGINS non puo' essere '*'")
+    if problems:
+        raise RuntimeError("Configurazione di produzione non valida: " + "; ".join(problems))
+
+
+check_production_settings()
+
 # ponytail: allow_origins=["*"] + allow_credentials=True e' un mix pericoloso
 # (e i browser lo rifiutano comunque). Credenziali solo con origini esplicite.
 app.add_middleware(

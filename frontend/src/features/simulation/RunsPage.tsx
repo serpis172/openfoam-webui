@@ -83,7 +83,11 @@ export function RunsPage() {
       </div>
 
       <RunSettingsCard />
-      <RunsTable runs={runs || []} onCancelled={() => queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })} />
+      <RunsTable
+        runs={runs || []}
+        onCancelled={() => queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })}
+        onDeleted={() => queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })}
+      />
       <RunMonitoring projectId={currentProject?.id || ''} />
     </div>
   )

@@ -94,6 +94,8 @@ def create_case(payload: CaseCreate):
 def list_cases(
     q: str = Query("", description="Cerca per nome"),
     solver: str = Query("", description="Filtra per solver"),
+    status: str = Query("", description="Filtra per stato: draft (mai eseguito) o ready (ha una run)"),
+    updated_after: str = Query("", description="Solo casi aggiornati dopo questa data ISO 8601"),
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
 ):
@@ -121,6 +123,20 @@ def list_cases(
         if solver and meta.get("solver") != solver:
             continue
 
+        # Lo stato del progetto non e' salvato: si deriva da last_job_id,
+        # come fa normalizeProject nel frontend. Cosi' filtro e card
+        # mostrano lo stesso valore.
+        project_status = "ready" if meta.get("last_job_id") else "draft"
+        if status and project_status != status:
+            continue
+
+        if updated_after:
+            # created_at/updated_at sono ISO 8601 UTC: il confronto
+            # lessicografico coincide con quello cronologico.
+            if meta.get("updated_at", "") < updated_after:
+                continue
+
+        meta["status"] = project_status
         meta["has_thumbnail"] = (p / "postProcessing" / "thumb_p.png").exists()
         items.append(meta)
 

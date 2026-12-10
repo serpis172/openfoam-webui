@@ -16,7 +16,7 @@ Errors are JSON `{"detail": "…"}`; validation errors (422) list the offending 
 | Method & path | Notes |
 |---|---|
 | `POST /cases/` | `{name, description?, solver}` → case meta (`id`). |
-| `GET /cases/` | List with meta; `has_thumbnail` tells whether `postProcessing/thumb_p.png` exists. |
+| `GET /cases/` | List with meta. Query: `q`, `solver`, `status` (`draft` = never run, `ready` = has a run), `updated_after` (ISO 8601), `page`, `size`. `has_thumbnail` tells whether `postProcessing/thumb_p.png` exists. |
 | `GET /cases/{id}` | Meta + `config`. |
 | `POST /cases/{id}/config` | Body `CaseConfig`. Generates all dictionaries. **409** if a job runs, **422** if invalid. |
 | `POST /cases/{id}/clone?new_name=` | Copy without run history. |
@@ -51,9 +51,10 @@ Response (abridged):
 
 | | |
 |---|---|
-| `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** busy · **422** invalid `config.json` · **404**. |
+| `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** busy · **422** invalid `config.json` · **404** · **429** more than `JOB_RATE_LIMIT_PER_MINUTE` launches on the same case in one minute. |
 | `GET /jobs/{job_id}` | Celery state + `cancelled` (true when the run was stopped by an explicit cancel). |
 | `POST /jobs/{job_id}/cancel` | Cooperative cancel: sets `cancel:<job>`; the worker stops the process group and records `cancelled:<job>`. |
+| `DELETE /jobs/case/{id}/runs/{run_id}` | Removes a finished run from the history (not the case files). **404** unknown run · **409** while the run is queued or running. |
 | `GET /jobs/case/{id}/runs` | Run history with mapped status: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. A cancelled run ends in Celery `FAILURE`, the `cancelled` status comes from the worker's marker. |
 | `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
 | `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Log tails (reads only the end of the file). |

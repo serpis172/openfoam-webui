@@ -221,9 +221,62 @@ def test_map_run_status_uses_cancel_marker():
     assert jobs._map_run_status("SUCCESS", "run", None) == "completed"
 
 
+def test_job_launch_rate_limit_returns_429(fake, case_id, monkeypatch):
+    monkeypatch.setattr(jobs.settings, "job_rate_limit_per_minute", 1)
+
+    assert client.post("/api/jobs/run", json={"case_id": case_id}).status_code == 200
+    assert client.post("/api/jobs/run", json={"case_id": case_id}).status_code == 429
+
+
+def test_delete_run_removes_history_entry(fake, case_id, monkeypatch):
+    class Done:
+        state = "SUCCESS"
+        info = None
+        date_done = None
+
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: Done())
+    client.post("/api/jobs/run", json={"case_id": case_id})
+
+    r = client.delete(f"/api/jobs/case/{case_id}/runs/job-abc")
+    assert r.status_code == 200
+
+    meta = json.loads((jobs.settings.cases_root / case_id / "case.json").read_text())
+    assert meta["runs"] == [] and meta["last_job_id"] is None
+
+
+def test_delete_running_run_returns_409(fake, case_id, monkeypatch):
+    class Running:
+        state = "STARTED"
+        info = {"step": "simpleFoam"}
+        date_done = None
+
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: Running())
+    client.post("/api/jobs/run", json={"case_id": case_id})
+
+    r = client.delete(f"/api/jobs/case/{case_id}/runs/job-abc")
+    assert r.status_code == 409
+    meta = json.loads((jobs.settings.cases_root / case_id / "case.json").read_text())
+    assert len(meta["runs"]) == 1
+
+
+def test_delete_unknown_run_returns_404(fake, case_id):
+    assert client.delete(f"/api/jobs/case/{case_id}/runs/nope").status_code == 404
+
+
+def test_list_cases_filters_by_solver_and_status(case_id):
+    r = client.get("/api/cases/", params={"solver": "interFoam"}).json()
+    assert all(i["solver"] == "interFoam" for i in r["items"])
+
+    r = client.get("/api/cases/", params={"status": "draft"}).json()
+    assert r["items"] and all(i["status"] == "draft" for i in r["items"])
+
+    r = client.get("/api/cases/", params={"updated_after": "2999-01-01T00:00:00Z"}).json()
+    assert r["items"] == []
+
+
 def test_health_reports_version_and_redis(monkeypatch):
     r = client.get("/api/health").json()
-    assert r["version"] == "5.0.0" and r["redis"] in (True, False)
+    assert r["version"] == "5.1.0" and r["redis"] in (True, False)
 
 
 def test_residuals_use_initial_not_final(tmp_path):

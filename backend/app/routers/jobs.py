@@ -245,8 +245,31 @@ def _map_run_status(
     return "preparing"
 
 
+def enforce_job_rate_limit(case_id: str) -> None:
+    """Finestra fissa di un minuto per caso, contata su Redis.
+
+    Non e' un sistema anti-abuso completo: evita che un doppio clic o un
+    loop del client riempiano la coda Celery con lo stesso caso. Con Redis
+    irraggiungibile non blocca nulla (il worker non partirebbe comunque).
+    """
+    try:
+        client = redis_client()
+        key = f"ratelimit:jobs:{case_id}:{int(time.time() // 60)}"
+        count = client.incr(key)
+        if count == 1:
+            client.expire(key, 120)
+    except redis.RedisError:
+        return
+    if count > settings.job_rate_limit_per_minute:
+        raise HTTPException(
+            status_code=429,
+            detail="Troppi avvii di job in un minuto su questo caso: attendi e riprova",
+        )
+
+
 def _dispatch(task_name: str, kind: str, payload: RunRequest) -> dict:
     case_dir = case_dir_or_404(payload.case_id)
+    enforce_job_rate_limit(payload.case_id)
     # lock tenuto dal controllo fino alla registrazione della run: due POST
     # /run concorrenti non possono piu' riscrivere config.json (processors)
     # l'una sotto l'altra, e il worker non puo' partire in mezzo.
@@ -320,6 +343,41 @@ def list_runs(case_id: str):
         })
 
     return {"case_id": case_id, "runs": runs}
+
+
+@router.delete("/case/{case_id}/runs/{run_id}")
+def delete_run(case_id: str, run_id: str):
+    """Rimuove una run dallo storico del caso.
+
+    Le run non hanno una cartella propria: i file sono condivisi nel caso
+    (log.*, VTK/, processor*). Quindi si elimina solo la voce in case.json
+    e si aggiorna last_job_id. Una run in corso o in coda non si tocca.
+    """
+    case_dir = case_dir_or_404(case_id)
+    meta_file = case_dir / "case.json"
+    if not meta_file.exists():
+        raise HTTPException(status_code=404, detail="case.json mancante")
+
+    with case_write_lock(case_id):
+        meta = read_json_or_500(meta_file, "case.json")
+        runs = meta.get("runs", [])
+        entry = next((r for r in runs if r.get("job_id") == run_id), None)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Run non trovata")
+
+        result = celery_app.AsyncResult(run_id)
+        if result.state in ("PENDING", "STARTED", "RUNNING", "RETRY"):
+            raise HTTPException(
+                status_code=409, detail="Run ancora in corso: annullala prima di eliminarla"
+            )
+
+        meta["runs"] = [r for r in runs if r.get("job_id") != run_id]
+        remaining = [r["job_id"] for r in meta["runs"]]
+        meta["last_job_id"] = remaining[-1] if remaining else None
+        meta["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        write_text_atomic(meta_file, json.dumps(meta, indent=2))
+
+    return {"status": "deleted", "case_id": case_id, "run_id": run_id}
 
 
 @router.post("/{job_id}/cancel")

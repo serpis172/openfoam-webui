@@ -5,6 +5,7 @@ interface RawCaseMeta {
   id: string
   name: string
   solver: string
+  status?: string
   description?: string
   created_at: string
   updated_at: string
@@ -30,7 +31,7 @@ function normalizeProject(raw: RawCaseMeta): Project {
     // onesto e cheap: "ha mai girato qualcosa" si'/no. Lo stato preciso
     // di un job in corso si vede nella pagina Runs del progetto, dove
     // UNA chiamata basta.
-    status: raw.last_job_id ? 'ready' : 'draft',
+    status: (raw.status as Project['status']) || (raw.last_job_id ? 'ready' : 'draft'),
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
     tags: [],
@@ -40,7 +41,7 @@ function normalizeProject(raw: RawCaseMeta): Project {
 }
 
 export const projectsApi = {
-  list: async (params?: { q?: string; page?: number; size?: number }): Promise<ProjectListResponse> => {
+  list: async (params?: { q?: string; solver?: string; status?: string; page?: number; size?: number }): Promise<ProjectListResponse> => {
     const res = await get<{ items: RawCaseMeta[]; total: number; page: number; size: number }>('/cases/', params)
     return { ...res, items: res.items.map(normalizeProject) }
   },

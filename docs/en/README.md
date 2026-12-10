@@ -286,5 +286,7 @@ docs/      en/ it/ images/
   `interFoam`. See [`ROADMAP.md`](../../ROADMAP.md) for status and rationale.
 * One worker process runs one job at a time (`--concurrency=1`) so that MPI jobs do
   not oversubscribe the CPU.
-* Results processing holds up to three volumes in memory (LRU cache).
+* Results processing holds **one** volume at a time in memory, without the cell
+  arrays after the cell→point conversion. A large volume takes hundreds of MB, so
+  more cache entries can run the API out of memory.
 * The UI language is Italian; the documentation is bilingual.
