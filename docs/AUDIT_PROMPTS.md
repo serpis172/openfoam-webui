@@ -18,9 +18,9 @@ senza altro contesto.
 | 8 | Tema all'avvio | ✅ | localStorage + script inline, verificato nel browser |
 | 9 | Nome prodotto | ✅ | "OpenFOAM Web UI" ovunque |
 | 10 | cfMesh | ⛔ | bloccato: nessun OpenFOAM nella VM |
-| 11 | Named selections | ⛔ | non iniziato: richiede picking 3D e test con OpenFOAM |
-| 12 | interFoam | ⛔ | bloccato: nessun caso reale per verificare i dizionari |
-| 13 | Viewer su dati reali | ⛔ | bloccato: manca un output reale di foamToVTK |
+| 11 | Named selections | ⛔ | non iniziato: richiede picking 3D; il raffinamento per box nominato e' gia' disponibile via `refinement_boxes` |
+| 12 | interFoam | ✅ | implementato e verificato su OpenFOAM 2412 (damBreak-like, RAS e laminare) |
+| 13 | Viewer su dati reali | ✅ | test di integrazione su output reale di foamToVTK (filtri + encode/decode) |
 | 14 | Speed-up GPU | ⛔ | bloccato: nessun host con GPU |
 | 15 | Code splitting | ✅ | entry 435→134 kB; chunk lazy three 667 kB, charts 518 kB |
 | 16 | Build Docker | ⛔ | bloccato: Docker non installato; CI ora costruisce l'immagine API su ogni PR |

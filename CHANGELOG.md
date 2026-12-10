@@ -138,7 +138,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ### Security
 - `FunctionObject.name/patches/fields/type` were interpolated unvalidated into `controlDict` (dictionary/`#codeStream` injection) — now regex/whitelist validated.
 - Task `case_id` validated in the worker too (tasks are queueable outside the API).
-- `interFoam` rejected with an explicit message instead of generating an incomplete case.
+- `interFoam` supported for incompressible free-surface flows: generates `alpha.water`, two-phase `transportProperties`, `setFieldsDict`, `g`, `p_rgh`, `nut`; the worker runs `setFields` before the solver.
 
 ### Removed
 - `viz/` (trame viewer container), `backend/app/templates_generator.py`, `backend/app/mesh_validation.py` (unused duplicate), `backend/test/` (duplicate of `tests/`), `.github/workflow/` (typo duplicate of `workflows/`), root `package-lock.json`, orphan frontend components (`Viewport3D`, `BottomPanel`, `PropertiesPanel`, `ProjectWorkspace`, …), `@monaco-editor/react` (unused).

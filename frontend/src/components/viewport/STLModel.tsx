@@ -140,9 +140,10 @@ interface STLModelProps {
   color?: string
   onStats?: (stats: GeometryStats) => void
   onValidation?: (validation: GeometryValidation) => void
+  onPick?: (point: [number, number, number]) => void
 }
 
-export function STLModel({ source, wireframe = false, color = '#60a5fa', onStats, onValidation }: STLModelProps) {
+export function STLModel({ source, wireframe = false, color = '#60a5fa', onStats, onValidation, onPick }: STLModelProps) {
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
 
   useEffect(() => {
@@ -155,13 +156,14 @@ export function STLModel({ source, wireframe = false, color = '#60a5fa', onStats
     return () => URL.revokeObjectURL(url)
   }, [source])
 
-  return objectUrl ? (
+      return objectUrl ? (
     <STLGeometryLoader
       url={objectUrl}
       wireframe={wireframe}
       color={color}
       onStats={onStats}
       onValidation={onValidation}
+      onPick={onPick}
     />
   ) : null
 }
@@ -172,12 +174,14 @@ function STLGeometryLoader({
   color,
   onStats,
   onValidation,
+  onPick,
 }: {
   url: string
   wireframe: boolean
   color: string
   onStats?: (stats: GeometryStats) => void
   onValidation?: (validation: GeometryValidation) => void
+  onPick?: (point: [number, number, number]) => void
 }) {
   const geometry = useLoader(STLLoader, url, loader => {
     // ponytail: header inutile per i blob: locali (File caricato dal
@@ -212,7 +216,11 @@ function STLGeometryLoader({
   }, [geometry])
 
   return (
-    <mesh geometry={geometry}>
+    <mesh geometry={geometry} onClick={(e) => {
+      e.stopPropagation()
+      const p = e.point
+      onPick?.([p.x, p.y, p.z])
+    }}>
       <meshStandardMaterial color={color} wireframe={wireframe} side={THREE.DoubleSide} />
     </mesh>
   )

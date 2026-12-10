@@ -8,10 +8,9 @@ import { getMaterial } from '@/lib/materials'
 // e ALLOWED_TURBULENCE_MODELS: il backend rifiuta (422) qualunque cosa
 // fuori da questi due insiemi, per bloccare injection nei dict OpenFOAM.
 const BACKEND_ALLOWED_SOLVERS = new Set([
-  // interFoam e' ammesso dalla whitelist di sicurezza del backend ma non e'
-  // ancora supportato (servono campi alpha): qui non e' offerto.
   'simpleFoam', 'pimpleFoam', 'pisoFoam', 'icoFoam',
   'rhoSimpleFoam', 'rhoPimpleFoam', 'buoyantSimpleFoam', 'buoyantPimpleFoam',
+  'interFoam',
 ])
 
 const TURBULENCE_MODEL_MAP: Record<string, string> = {

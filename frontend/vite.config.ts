@@ -53,6 +53,7 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: true, ws: true } },
   },
   test: {
+    exclude: ['e2e/**', 'node_modules/**'],
     // `npm run test:coverage`: report testuale in CI e lcov per gli editor
     coverage: {
       provider: 'v8',

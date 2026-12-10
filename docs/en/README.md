@@ -153,8 +153,10 @@ Upload an STL (drag & drop). Then use **Analysis and suggestions**:
 Choose analysis type, compressibility, thermal model, turbulence model and
 material. The solver is derived from these choices (`simpleFoam`, `pimpleFoam`,
 `rhoSimpleFoam`, `rhoPimpleFoam`, `buoyantSimpleFoam`, `buoyantPimpleFoam`, …).
-`interFoam` is intentionally unavailable: it needs phase-fraction fields that are
-not generated yet.
+`interFoam` is now available for incompressible free-surface (two-phase) flows:
+it generates `alpha.water`, the two-phase `transportProperties`, `setFieldsDict`
+and runs with `setFields` before the solver. Compressible multiphase solvers
+are not supported.
 
 ### 4. Boundary conditions
 
@@ -256,10 +258,11 @@ and are skipped when `blockMesh` is not on `PATH`. CI (`.github/workflows/ci.yml
 runs all three suites and builds the Docker images.
 
 **Honest scope note:** the generated OpenFOAM dictionaries are validated
-syntactically (re-parsed with foamlib) and by unit tests, but the end-to-end
-solver pipeline requires OpenFOAM and was not executed in the environment where
-this release was developed. Run the integration tests on a machine with OpenFOAM
-before relying on a new solver/mesher combination.
+syntactically (re-parsed with foamlib), by unit tests and by integration tests
+that run `blockMesh`, `snappyHexMesh`, the solver and `foamToVTK` on a real
+OpenFOAM 2412 installation (see `backend/tests/integration/`). New solver/mesher
+combinations should still be checked on a machine with OpenFOAM before relying on
+them.
 
 ## Security
 
@@ -282,8 +285,8 @@ docs/      en/ it/ images/
 
 ## Known limitations
 
-* No cfMesh, no named selections / per-region refinement from the 3D view, no
-  `interFoam`. See [`ROADMAP.md`](../../ROADMAP.md) for status and rationale.
+* No cfMesh and no named selections / per-region refinement from the 3D view.
+  See [`ROADMAP.md`](../../ROADMAP.md) for status and rationale.
 * One worker process runs one job at a time (`--concurrency=1`) so that MPI jobs do
   not oversubscribe the CPU.
 * Results processing holds **one** volume at a time in memory, without the cell
