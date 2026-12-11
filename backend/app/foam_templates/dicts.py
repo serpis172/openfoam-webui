@@ -26,6 +26,7 @@ from app.foam_templates.fields import (
     write_turbulence_fields,
     write_U,
 )
+from app.cfmesh_domain import build_external_domain, domain_path
 from app.foam_templates.solver_info import (
     STEADY_STATE_SOLVERS,
     is_buoyant,
@@ -120,6 +121,21 @@ def generate_case_files(case_dir: Path, config: CaseConfig, meta: dict):
 
     if config.mesh.mesh_type == "cfMesh" and config.mesh.stl_file:
         generate_cfmesh_dict(case_dir, config)
+        if config.mesh.cfmesh_domain == "external":
+            # Il dominio box+oggetto e' un file derivato (non un upload): si
+            # ricostruisce a ogni salvataggio, cosi' cambiare la geometria o
+            # il dominio aggiorna davvero quello che cfMesh legge.
+            try:
+                build_external_domain(
+                    case_dir,
+                    config.mesh.stl_file,
+                    config.mesh.domain_min,
+                    config.mesh.domain_max,
+                )
+            except FileNotFoundError:
+                # Geometria non ancora caricata: il worker rifiuta il job con
+                # un messaggio che dice cosa manca (check_mesh_inputs).
+                pass
 
     if is_compressible(solver):
         # thermophysicalProperties sostituisce transportProperties per i
@@ -790,7 +806,10 @@ def generate_cfmesh_dict(case_dir: Path, config: CaseConfig):
     Verificato con cartesianMesh di OpenFOAM v2406 su un cubo chiuso:
     cartesianMesh mescola il volume DELIMITATO dalla superficie, quindi per
     aerodinamica esterna lo STL deve descrivere il dominio (un contenitore
-    con la cavita' dell'oggetto), non il solo oggetto.
+    con la cavita' dell'oggetto), non il solo oggetto. Con `cfmesh_domain
+    = "external"` quel contenitore lo costruisce app/cfmesh_domain.py (box
+    del dominio + oggetto in cavita', con patch inlet/outlet/walls) e qui si
+    punta `surfaceFile` al file derivato `_domain.stl`.
 
     `surfaceFile` e' relativo alla radice del caso: cfMesh non cerca in
     constant/triSurface come snappyHexMesh (senza il prefisso si ferma con
@@ -799,6 +818,9 @@ def generate_cfmesh_dict(case_dir: Path, config: CaseConfig):
     stl_name = Path(config.mesh.stl_file).name
     if not stl_name:
         return
+
+    external = config.mesh.cfmesh_domain == "external"
+    surface_name = domain_path(case_dir, stl_name).name if external else stl_name
 
     spans = [
         abs(hi - lo) / max(1, cells)
@@ -830,6 +852,43 @@ def generate_cfmesh_dict(case_dir: Path, config: CaseConfig):
     }}
 """
 
+    # Raffinamento locale vicino alla superficie.
+    #
+    # cfMesh ha UNA fascia graduata per superficie (`localRefinement`:
+    # cellSize + refinementThickness in numero di celle), mentre
+    # snappyHexMesh accetta una lista di fasce per distanza. Le fasce della
+    # UI vengono quindi ridotte alla piu' fine (cellSize) e alla piu' ampia
+    # (spessore): la transizione tra le due la fa la crescita automatica di
+    # cfMesh verso maxCellSize, non un secondo livello esplicito. Scriverne
+    # una per fascia produrrebbe un dizionario che cfMesh ignora in parte.
+    #
+    # Senza fasce definite non si scrive nulla: `boundaryCellSize` copre gia'
+    # il raffinamento a parete, e una fascia implicita cambierebbe il
+    # comportamento dei casi esistenti senza che l'utente l'abbia chiesto.
+    local_refinement = ""
+    if config.mesh.refinement_distances:
+        finest = min(
+            config.mesh.refinement_distances,
+            key=lambda band: max_cell_size / (2 ** max(0, band.level)),
+        )
+        finest_cell_size = max(
+            max_cell_size / (2 ** max(0, finest.level)),
+            min_cell_size,
+        )
+        widest_distance = max(band.distance for band in config.mesh.refinement_distances)
+        thickness_in_cells = max(1.0, widest_distance / finest_cell_size)
+
+        local_refinement = f"""localRefinement
+{{
+    \"{surface_name}\"
+    {{
+        cellSize            {finest_cell_size:.8g};
+        refinementThickness {thickness_in_cells:.8g};
+    }}
+}}
+
+"""
+
     boundary_layers = ""
     if config.mesh.layers > 0:
         # maxFirstLayerThickness e' assoluto in cfMesh; con thicknessRatio
@@ -844,20 +903,20 @@ def generate_cfmesh_dict(case_dir: Path, config: CaseConfig):
 
 """
 
-    content = f"""surfaceFile "constant/triSurface/{stl_name}";
+    content = f"""surfaceFile "constant/triSurface/{surface_name}";
 
 maxCellSize             {max_cell_size:.8g};
 boundaryCellSize        {boundary_cell_size:.8g};
 boundaryCellSizeRefinementThickness {boundary_cell_size * 2:.8g};
 minCellSize             {min_cell_size:.8g};
 
-{boundary_layers}objectRefinements
+{local_refinement}{boundary_layers}objectRefinements
 {{
 {object_refinements}}}
 
 surfaceFeatureExtraction
 {{
-    {stl_name}
+    {surface_name}
     {{
         featureAngle 30;
     }}
@@ -865,6 +924,37 @@ surfaceFeatureExtraction
 """
 
     write_file(case_dir / "system/meshDict", content, "dictionary")
+
+    if external:
+        generate_change_dictionary_dict(case_dir)
+
+
+def generate_change_dictionary_dict(case_dir: Path):
+    """Tipi di patch per il dominio esterno cfMesh.
+
+    cfMesh crea tutte le patch come `wall`, anche quelle del box che sono
+    inlet/outlet. Con `wall` il solver applica le wall function e `wallDist`
+    misura la distanza dalla parete piu' vicina, quindi il box del dominio
+    entrerebbe nel calcolo della distanza di parete dell'oggetto e
+    falserebbe il kOmegaSST. `changeDictionary` (utility OpenFOAM) riscrive
+    il tipo delle patch gia' esistenti; il worker lo lancia subito dopo
+    cartesianMesh, solo per il dominio esterno.
+    """
+
+    content = """boundary
+{
+    inlet
+    {
+        type            patch;
+    }
+    outlet
+    {
+        type            patch;
+    }
+}
+"""
+
+    write_file(case_dir / "system/changeDictionaryDict", content, "dictionary")
 
 
 def generate_transport_properties(case_dir: Path, config: CaseConfig):

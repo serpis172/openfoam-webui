@@ -469,6 +469,19 @@ def check_mesh_inputs(case_dir: Path, mesh: dict, mesh_type: str) -> None:
             "configurazione del caso per rigenerarlo."
         )
 
+    if mesh_type == "cfMesh" and mesh.get("cfmesh_domain") == "external":
+        # Il dominio box+oggetto lo costruisce il backend al salvataggio della
+        # config (perche' li' c'e' gia' lo STL). Se manca, cartesianMesh
+        # partirebbe con un surfaceFile inesistente e fallirebbe dopo aver
+        # ripulito il caso.
+        domain_stl = case_dir / "constant/triSurface" / f"{Path(stl_file).stem}_domain.stl"
+        if not domain_stl.is_file():
+            raise RuntimeError(
+                f"Dominio cfMesh {domain_stl.name!r} mancante: salva di nuovo la "
+                "configurazione del caso (il dominio esterno viene rigenerato "
+                "dal STL della geometria)."
+            )
+
 
 def _generate_mesh(self, job_id: str, case_dir: Path, config: dict) -> dict:
     """Meshing + checkMesh + preview WebGL: fattorizzato fuori da
@@ -510,6 +523,12 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
         # (e anzi verrebbe sovrascritto). cartesianMesh legge
         # system/meshDict e constant/triSurface.
         run_step(self, job_id, case_dir, "cartesianMesh", ["cartesianMesh"])
+
+        if mesh.get("cfmesh_domain") == "external":
+            # cfMesh marca ogni patch come `wall`, compreso il box del
+            # dominio: senza questo passo le wall function e la distanza di
+            # parete verrebbero applicate anche a inlet/outlet.
+            run_step(self, job_id, case_dir, "changeDictionary", ["changeDictionary"])
     else:
         run_step(self, job_id, case_dir, "blockMesh", ["blockMesh"])
 

@@ -10,9 +10,10 @@ from pathlib import Path
 import redis
 import redis.asyncio as aioredis
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError
 
+from app.case_series import forces_csv, residuals_csv
 from app.celery_app import celery_app
 from app.config import settings
 from app.fsutil import read_json_or_500, write_text_atomic
@@ -407,6 +408,40 @@ def case_residuals(case_id: str):
         "case_id": case_id,
         "residuals": residuals,
     }
+
+
+@router.get("/case/{case_id}/export/{kind}.csv")
+def case_export(case_id: str, kind: str):
+    """Serie temporali in CSV: `kind` = `forces` oppure `residuals`.
+
+    Il CSV si genera qui e non nel browser: i sorgenti sono file di testo sul
+    server (`postProcessing/forces/*/forces.dat`, `residuals.json`) che il
+    frontend non ha, e un download diretto evita di trasferire due volte gli
+    stessi numeri (prima come JSON, poi come CSV).
+    """
+    case_dir = case_dir_or_404(case_id)
+
+    builders = {
+        "forces": forces_csv,
+        "residuals": residuals_csv,
+    }
+
+    builder = builders.get(kind)
+    if builder is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Esportazione {kind!r} non disponibile (ammesse: {', '.join(sorted(builders))})",
+        )
+
+    return PlainTextResponse(
+        builder(case_dir),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{case_id}-{kind}.csv"',
+            # I numeri cambiano a ogni run: nessuna cache intermedia.
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/case/{case_id}/logs")
