@@ -7,8 +7,10 @@ import {
   Sun, 
   Settings, 
   Command,
-  HelpCircle
+  HelpCircle,
+  LogOut,
 } from 'lucide-react'
+import { useAuthStore } from '@/stores/authStore'
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -19,6 +21,7 @@ const DOCS_URL = 'https://github.com/serpis172/openfoam-webui/blob/main/docs/it/
 export function Topbar() {
   const { theme, setTheme, setCommandPalette } = useUIStore()
   const { currentProject } = useProjectStore()
+  const { status, username, logout } = useAuthStore()
 
   return (
     <header className="h-14 border-b bg-card flex items-center px-4 gap-4">
@@ -84,8 +87,20 @@ export function Topbar() {
         <Settings className="w-4 h-4" />
       </Link>
 
-      {/* Profilo rimosso: non esiste autenticazione multiutente, quindi
-       * un'icona utente sarebbe stata solo decorativa. */}
+      {/* Utente: con una sessione attiva il bottone fa il logout (senza,
+       * non c'e' modo di uscire se non cancellando il cookie a mano). */}
+      {status === 'authenticated' ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="gap-2"
+          title={`Esci (${username ?? 'utente'})`}
+          onClick={() => void logout()}
+        >
+          <span className="hidden md:inline text-xs">{username}</span>
+          <LogOut className="w-4 h-4" />
+        </Button>
+      ) : null}
     </header>
   )
 }

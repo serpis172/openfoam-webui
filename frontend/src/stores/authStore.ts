@@ -1,0 +1,92 @@
+import { create } from 'zustand'
+import { authApi } from '@/api/auth'
+import { ApiError } from '@/api/client'
+
+type AuthStatus = 'checking' | 'authenticated' | 'anonymous'
+
+interface AuthState {
+  status: AuthStatus
+  username: string | null
+  /** Il server richiede una sessione per usare le API. */
+  required: boolean
+  sessionStore: string | null
+  error: string | null
+  busy: boolean
+
+  check: () => Promise<void>
+  login: (username: string, password: string) => Promise<boolean>
+  logout: () => Promise<void>
+}
+
+export const useAuthStore = create<AuthState>((set) => ({
+  status: 'checking',
+  username: null,
+  required: false,
+  sessionStore: null,
+  error: null,
+  busy: false,
+
+  check: async () => {
+    try {
+      const session = await authApi.session()
+      set({
+        status: session.authenticated ? 'authenticated' : 'anonymous',
+        username: session.username,
+        required: session.required,
+        error: null,
+      })
+
+      // Se il server non richiede login non serve sapere altro.
+      if (!session.authenticated) {
+        try {
+          const mode = await authApi.mode()
+          set({ required: mode.required, sessionStore: mode.store })
+        } catch {
+          // /auth/mode e' pubblico: se fallisce siamo offline, non e' un
+          // motivo per bloccare l'app con un errore di login.
+        }
+      }
+    } catch (error) {
+      set({ status: 'anonymous', error: null })
+    }
+  },
+
+  login: async (username, password) => {
+    set({ busy: true, error: null })
+    try {
+      const session = await authApi.login(username, password)
+      set({
+        status: 'authenticated',
+        username: session.username,
+        required: true,
+        busy: false,
+      })
+      return true
+    } catch (error) {
+      const message = error instanceof ApiError ? error.message : 'Accesso non riuscito'
+      set({ busy: false, error: message })
+      return false
+    }
+  },
+
+  logout: async () => {
+    try {
+      await authApi.logout()
+    } finally {
+      set({ status: 'anonymous', username: null })
+    }
+  },
+}))
+
+// Una 401 da qualsiasi endpoint significa sessione scaduta o revocata: la UI
+// deve tornare alla pagina di login invece di mostrare errori sparsi. Il
+// client axios non importa lo store (eviterebbe il ciclo di import), emette
+// un evento che ascoltiamo qui.
+if (typeof window !== 'undefined') {
+  window.addEventListener('auth:unauthorized', () => {
+    const state = useAuthStore.getState()
+    if (state.status === 'authenticated') {
+      useAuthStore.setState({ status: 'anonymous', username: null })
+    }
+  })
+}

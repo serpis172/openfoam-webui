@@ -19,6 +19,7 @@ from app.fsutil import read_json_or_500, write_text_atomic
 from app.logs import tail_lines
 from app.models import CaseConfig
 from app.residuals import parse_latest_residuals
+from app import sessions
 from app.security import safe_join, validate_case_id
 
 router = APIRouter(tags=["jobs"])
@@ -541,12 +542,19 @@ async def case_ws(websocket: WebSocket, case_id: str):
             await websocket.close(code=4404)
             return
 
-        if settings.api_key:
+        # Sessione a cookie (login) oppure, per script e CI, la chiave API
+        # come primo messaggio: il browser manda il cookie da solo su una
+        # WebSocket stessa-origine, un header custom no.
+        session_ok = sessions.get_session(websocket.cookies.get(sessions.SESSION_COOKIE)) is not None
+        if not session_ok and settings.api_key:
             first = await asyncio.wait_for(websocket.receive_json(), timeout=5)
             key = str(first.get("api_key", "")) if isinstance(first, dict) else ""
             if not hmac.compare_digest(key, settings.api_key):
                 await websocket.close(code=4401)
                 return
+        elif not session_ok and sessions.auth_enabled():
+            await websocket.close(code=4401)
+            return
 
         # snapshot iniziale: chi si connette a run in corso (o dopo un
         # reload) vede subito residui e coda log, senza aspettare eventi

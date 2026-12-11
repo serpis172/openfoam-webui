@@ -6,9 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app import sessions
 from app.config import settings
-from app.routers import cases, files, geometry, jobs, results, terminal, validation
-from app.security import require_api_key
+from app.routers import auth, cases, files, geometry, jobs, results, terminal, validation
+from app.security import require_auth
 from app.version import __version__
 
 logging.basicConfig(
@@ -71,7 +72,7 @@ def health():
         "app": "OpenFOAM Web UI",
         "version": __version__,
         "redis": redis_ok,
-        "auth_required": bool(settings.api_key),
+        "auth_required": bool(settings.api_key) or sessions.auth_enabled(),
     }
 
 
@@ -87,7 +88,11 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-_auth = [Depends(require_api_key)]
+# Auth senza dipendenza: login/logout/session devono rispondere anche a chi
+# non ha ancora una sessione.
+app.include_router(auth.router, prefix="/api/auth")
+
+_auth = [Depends(require_auth)]
 app.include_router(cases.router, prefix="/api/cases", dependencies=_auth)
 app.include_router(jobs.router, prefix="/api/jobs", dependencies=_auth)
 app.include_router(files.router, prefix="/api/files", dependencies=_auth)
@@ -96,7 +101,13 @@ app.include_router(results.router, prefix="/api/results", dependencies=_auth)
 app.include_router(validation.router, prefix="/api/validation", dependencies=_auth)
 app.include_router(terminal.router, prefix="/api/terminal", dependencies=_auth)
 
-if not settings.api_key:
+if sessions.auth_enabled() and not sessions.has_credentials():
+    logging.warning(
+        "AUTH_MODE=password ma nessuna password configurata: nessuno potra' "
+        "accedere. Imposta AUTH_PASSWORD o AUTH_PASSWORD_HASH nel .env."
+    )
+
+if not settings.api_key and not sessions.auth_enabled():
     logging.warning(
         "API_KEY non impostata: tutti gli endpoint /api sono aperti a chiunque "
         "raggiunga questo host. Imposta API_KEY in .env prima di esporre il servizio."

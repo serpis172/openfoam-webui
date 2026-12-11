@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { ToastProvider } from '@/hooks/useToast'
+import { AuthGate } from '@/features/auth/AuthGate'
 
 // Route caricate su richiesta: three.js ed ECharts escono dal bundle
 // iniziale e arrivano solo quando si apre un progetto o i risultati.
@@ -19,6 +20,7 @@ const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then(
 export default function App() {
   return (
     <ToastProvider>
+      <AuthGate>
       <AppShell>
         <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Caricamento…</div>}>
         <Routes>
@@ -43,6 +45,7 @@ export default function App() {
         </Routes>
         </Suspense>
       </AppShell>
+      </AuthGate>
     </ToastProvider>
   )
 }

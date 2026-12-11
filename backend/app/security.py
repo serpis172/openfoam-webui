@@ -5,23 +5,53 @@ from pathlib import Path
 from fastapi import HTTPException
 from starlette.requests import HTTPConnection
 
+from app import sessions
 from app.config import settings
 
 
+def require_auth(conn: HTTPConnection) -> str:
+    """Guardia unica di tutte le API: sessione (cookie) oppure API key.
+
+    Ordine voluto:
+    1. API key valida -> ok. Serve a script/CI e ai deploy esistenti che la
+       usano gia', anche quando l'autenticazione a password e' attiva.
+    2. Cookie di sessione valido -> ok, l'identita' e' l'utente.
+    3. Nessuna delle due e nessuna autenticazione configurata -> ok (uso
+       locale/esplicitamente aperto).
+    4. Altrimenti 401.
+
+    Le WebSocket non passano di qui: l'handshake le autentica in
+    routers/jobs.py::case_ws (cookie di sessione o API key nel primo
+    messaggio), perche' il browser non manda header su una WebSocket.
+    """
+    if conn.scope["type"] == "websocket":
+        return "websocket"
+
+    if settings.api_key:
+        key = conn.headers.get("x-api-key")
+        if key and hmac.compare_digest(key, settings.api_key):
+            return "api-key"
+
+    record = sessions.get_session(conn.cookies.get(sessions.SESSION_COOKIE))
+    if record is not None:
+        return record["username"]
+
+    if not sessions.auth_enabled() and not settings.api_key:
+        return "anonymous"
+
+    raise HTTPException(status_code=401, detail="Autenticazione richiesta")
+
+
 def require_api_key(conn: HTTPConnection) -> None:
-    """Lucchetto minimo sulla porta, non un sistema utenti (upgrade a
-    OAuth2/JWT quando servira' il multi-tenant). Senza API_KEY (deploy
-    locale/dev) non controlla nulla.
+    """Nome storico, stesso comportamento di require_auth.
 
     Prende HTTPConnection e non APIKeyHeader: quest'ultimo richiede un
     Request e fa crollare le route WebSocket con TypeError. Le WebSocket
-    si autenticano col primo messaggio (vedi routers/jobs.py::case_ws),
+    si autenticano nell'handshake (vedi routers/jobs.py::case_ws),
     perche' i browser non possono impostare header su una WebSocket."""
-    if not settings.api_key or conn.scope["type"] == "websocket":
+    if conn.scope["type"] == "websocket":
         return
-    key = conn.headers.get("x-api-key")
-    if not key or not hmac.compare_digest(key, settings.api_key):
-        raise HTTPException(status_code=401, detail="API key mancante o non valida")
+    require_auth(conn)
 
 
 def sanitize_filename(filename: str) -> str:

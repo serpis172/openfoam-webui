@@ -6,8 +6,23 @@ const API_BASE = '/api'
 // ignorato lato server.
 const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly detail?: unknown,
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
 export const apiClient = axios.create({
   baseURL: API_BASE,
+  // Necessario perche' il cookie di sessione HttpOnly viaggi anche quando
+  // frontend e backend stanno su origini diverse (Vite dev su :3000 -> API
+  // su :8000). Same-origin funziona comunque.
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
     ...(API_KEY ? { 'X-API-Key': API_KEY } : {}),
@@ -18,9 +33,18 @@ export const apiClient = axios.create({
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    const message = error.response?.data?.detail || error.message || 'Errore API'
+    const status = error.response?.status
+    const detail = error.response?.data?.detail
+    const message = (typeof detail === 'string' && detail) || error.message || 'Errore API'
     console.error('API Error:', message)
-    return Promise.reject(new Error(message))
+
+    // 401 = sessione scaduta/revocata. L'evento evita un import circolare
+    // (client -> store -> client): lo store ascolta e riporta al login.
+    if (status === 401 && !String(error.config?.url ?? '').includes('/auth/')) {
+      window.dispatchEvent(new CustomEvent('auth:unauthorized'))
+    }
+
+    return Promise.reject(new ApiError(message, status, detail))
   }
 )
 
