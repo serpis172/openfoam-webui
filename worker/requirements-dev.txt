@@ -1,4 +1,4 @@
 -r requirements.txt
 pytest==9.2.0
 pytest-cov==7.1.0
-fakeredis[lua]==2.26.2
+fakeredis[lua]==2.41.0
