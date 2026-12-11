@@ -1,6 +1,14 @@
 import React from 'react'
-import ReactECharts from 'echarts-for-react'
+import ReactEChartsCore from 'echarts-for-react/lib/core'
+import * as echarts from 'echarts/core'
+import { LineChart } from 'echarts/charts'
+import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { CanvasRenderer } from 'echarts/renderers'
+import type { EChartsOption } from 'echarts'
 import type { Residuals } from '@/types/run'
+
+// Solo i moduli usati: il pacchetto completo pesa ~1 MB, questi ~350 kB.
+echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
 interface ResidualsChartProps {
   residuals: Residuals
@@ -21,14 +29,14 @@ export function ResidualsChart({ residuals }: ResidualsChartProps) {
 
   const series = fields.map((field) => ({
     name: field,
-    type: 'line',
+    type: 'line' as const,
     data: residuals[field as keyof Residuals],
     lineStyle: { width: 1.5 },
     smooth: true,
     showSymbol: false,
   }))
 
-  const option = {
+  const option: EChartsOption = {
     tooltip: {
       trigger: 'axis',
       axisPointer: {
@@ -80,7 +88,7 @@ export function ResidualsChart({ residuals }: ResidualsChartProps) {
 
   return (
     <div className="h-56">
-      <ReactECharts option={option} style={{ height: '100%', width: '100%' }} />
+      <ReactEChartsCore echarts={echarts} option={option} style={{ height: '100%', width: '100%' }} />
     </div>
   )
 }

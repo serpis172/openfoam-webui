@@ -66,6 +66,12 @@ class PhysicsConfig(BaseModel):
     # incompressibili puri (nessun effetto sul dict generato).
     temperature: float = Field(default=300.0, gt=0, description="Kelvin")
     gravity: List[float] = [0.0, 0.0, -9.81]
+    # Solo per interFoam (multifase): proprieta' della seconda fase e
+    # tensione superficiale. Per gli altri solver sono ignorati.
+    rho2: float = Field(default=1.0, gt=0, description="kg/m3")
+    nu2: float = Field(default=1.48e-05, gt=0, description="m2/s")
+    surface_tension: float = Field(default=0.07, ge=0, description="N/m")
+    initial_alpha: float = Field(default=0.5, ge=0, le=1, description="frazione di volume iniziale della fase primaria")
 
     @field_validator("solver")
     @classmethod
@@ -265,8 +271,9 @@ class MeshSettings(BaseModel):
 ALLOWED_FUNCTION_OBJECT_TYPES = {"forces", "probes", "wallHeatFlux"}
 _FOAM_NAME = r"^[a-zA-Z0-9_.-]+$"
 UNSUPPORTED_SOLVERS = {
-    # interFoam richiede alpha.water, proprieta' di fase e g: non generati
-    "interFoam": "richiede campi alpha e proprieta' di fase non ancora generati",
+    # Tutti i solver in ALLOWED_SOLVERS sono ora supportati. Mantenuto come
+    # punto di estensione: aggiungere qui un solver per bloccarlo con un
+    # messaggio chiaro finche' i template non sono pronti.
 }
 
 

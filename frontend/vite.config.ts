@@ -22,7 +22,15 @@ export default defineConfig({
         manualChunks: {
           'three': ['three'],
           'react-three': ['@react-three/fiber', '@react-three/drei'],
-          'charts': ['echarts', 'echarts-for-react'],
+          // solo i moduli ECharts importati da ResidualsChart (non il
+          // pacchetto intero, che supera 1 MB)
+          'charts': [
+            'echarts/core',
+            'echarts/charts',
+            'echarts/components',
+            'echarts/renderers',
+            'echarts-for-react/lib/core',
+          ],
         },
       },
     },
@@ -45,6 +53,7 @@ export default defineConfig({
     proxy: { '/api': { target: 'http://localhost:8000', changeOrigin: true, ws: true } },
   },
   test: {
+    exclude: ['e2e/**', 'node_modules/**'],
     // `npm run test:coverage`: report testuale in CI e lcov per gli editor
     coverage: {
       provider: 'v8',

@@ -150,7 +150,7 @@ Questo documento rappresenta il contratto ingegneristico per lo sviluppo. Ogni m
 
 ---
 
-## Stato di implementazione (release 5.0.0, 2026-12-04)
+## Stato di implementazione (release 5.1.0, 2026-12-10)
 
 Legenda: ✅ fatto e coperto da test · 🟡 fatto ma non verificabile senza OpenFOAM/hardware · ❌ non fatto (con motivo).
 
@@ -165,9 +165,10 @@ Legenda: ✅ fatto e coperto da test · 🟡 fatto ma non verificabile senza Ope
 | 2.2 WebSocket | ✅ | Pub/Sub Redis → WS, snapshot iniziale, fallback a polling. SSE mantenuto per compatibilità. |
 | 3.1 Aero Intelligence Engine | ✅ | `geometry_analysis.py`: Reynolds, turbolenza, y⁺, dominio, `locationInMesh` sicuro, riparazione. Le formule sono stime da lastra piana: indicative, non sostituiscono il giudizio dell'utente. |
 | 3.2 cfMesh | ❌ | Non incluso nei pacchetti `.deb` ESI: serve compilarlo dai sorgenti; inoltre per flussi esterni richiede la generazione di una superficie di dominio con patch. Senza OpenFOAM per verificare, implementarlo avrebbe prodotto codice non testabile. |
-| 3.2 Named selections | ❌ | Richiede il parsing dei solid/regioni dell'STL, picking 3D e mappatura su `regions{}` di snappy + BC. Non implementato. |
+| 3.2 interFoam | ✅ | Flussi incomprimibili a superficie libera: `alpha.water`, `transportProperties` bifase, `setFieldsDict`, `g`, `p_rgh`, `nut`; il worker lancia `setFields` prima del solver. Verificato su OpenFOAM 2412 (damBreak-like). I solver multifase comprimibili restano fuori. |
+| 3.2 Named selections | ❌ | Richiede il parsing dei solid/regioni dell'STL, picking 3D e mappatura su `regions{}` di snappy + BC. Non implementato. (Il raffinamento per box nominato è già disponibile via `refinement_boxes`.) |
 | 4.1 Rimozione trame | ✅ | Container `viz/` eliminato. |
-| 4.2 Viewer vtk.js | 🟡 | **Deviazione motivata:** vtk.js non ha un reader per `vtkUnstructuredGrid` (formato di `internal.vtu`). Slice/clip/streamline/iso sono calcolati con PyVista lato server e disegnati con three.js. Verificato con dati sintetici, non con output reale di `foamToVTK`. |
+| 4.2 Viewer vtk.js | ✅ | **Deviazione motivata:** vtk.js non ha un reader per `vtkUnstructuredGrid` (formato di `internal.vtu`). Slice/clip/streamline/iso sono calcolati con PyVista lato server e disegnati con three.js. Verificato su output reale di `foamToVTK` (test di integrazione). |
 | 5.1 GPU/Ginkgo | 🟡 | I nomi `GinkgoPCG` del piano non esistono in OGL: il solver è `GKOCG` con `libs ("libOGL.so")` e `executor`. Generazione coperta da test; build `Dockerfile.gpu` e speed-up mai misurati. La stima «500–800%» del piano non è verificata. |
 | 5.2 Miniature | ✅ | `worker/thumbnails.py` (sotto `xvfb-run`), mostrate nelle card. |
 

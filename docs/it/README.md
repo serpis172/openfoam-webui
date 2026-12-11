@@ -146,8 +146,10 @@ Carica un STL (drag & drop). Poi usa **Analisi e suggerimenti**:
 
 Scegli tipo di analisi, comprimibilità, modello termico, modello di turbolenza e materiale. Il solver
 deriva da queste scelte (`simpleFoam`, `pimpleFoam`, `rhoSimpleFoam`, `rhoPimpleFoam`,
-`buoyantSimpleFoam`, `buoyantPimpleFoam`, …). `interFoam` è volutamente non disponibile: richiede campi
-di frazione di fase non ancora generati.
+`buoyantSimpleFoam`, `buoyantPimpleFoam`, …). `interFoam` è ora disponibile per flussi incomprimibili a superficie libera
+(bifase): genera `alpha.water`, `transportProperties` bifase, `setFieldsDict`
+e lancia `setFields` prima del solver. I solver multifase comprimibili non sono
+supportati.
 
 ### 4. Condizioni al contorno
 
@@ -249,9 +251,9 @@ I test che richiedono OpenFOAM reale sono in `backend/tests/integration` e vengo
 `blockMesh` non è nel `PATH`. La CI (`.github/workflows/ci.yml`) esegue le tre suite e costruisce le immagini Docker.
 
 **Nota onesta sul perimetro:** i dizionari OpenFOAM generati sono validati sintatticamente (riletti con
-foamlib) e con test unitari, ma la pipeline completa col solver richiede OpenFOAM e non è stata eseguita
-nell'ambiente in cui è stata sviluppata questa release. Esegui i test di integrazione su una macchina con
-OpenFOAM prima di fidarti di una nuova combinazione solver/mesher.
+foamlib), con test unitari e con test di integrazione che eseguono `blockMesh`, `snappyHexMesh`, il solver e
+`foamToVTK` su una vera installazione OpenFOAM 2412 (vedi `backend/tests/integration/`). Le nuove combinazioni
+solver/mesher vanno comunque verificate su una macchina con OpenFOAM prima di fidarsene.
 
 ## Sicurezza
 
@@ -274,8 +276,10 @@ docs/      en/ it/ images/
 
 ## Limiti noti
 
-* Niente cfMesh, niente selezioni con nome / raffinamento per regione dalla vista 3D, niente
-  `interFoam`. Vedi [`ROADMAP.md`](../../ROADMAP.md) per stato e motivazioni.
+* Niente cfMesh e niente selezioni con nome / raffinamento per regione dalla vista 3D.
+  Vedi [`ROADMAP.md`](../../ROADMAP.md) per stato e motivazioni.
 * Un worker esegue un job alla volta (`--concurrency=1`) per non sovraccaricare la CPU con i job MPI.
-* L'elaborazione dei risultati tiene in memoria fino a tre volumi (cache LRU).
+* L'elaborazione dei risultati tiene in memoria un solo volume alla volta, senza
+  gli array di cella dopo la conversione a punti. Un volume grande occupa centinaia
+  di MB: più voci in cache possono esaurire la memoria dell'API.
 * La UI è in italiano; la documentazione è bilingue.

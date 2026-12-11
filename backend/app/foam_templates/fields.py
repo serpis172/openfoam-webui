@@ -16,7 +16,7 @@ from pathlib import Path
 
 from foamlib import DimensionSet, FoamFieldFile, FoamFile
 
-from app.foam_templates.solver_info import is_buoyant
+from app.foam_templates.solver_info import is_buoyant, uses_p_rgh
 from app.models import BoundaryCondition, CaseConfig
 
 
@@ -78,22 +78,27 @@ def write_p(case_dir: Path, config: CaseConfig) -> None:
     physics = config.physics
     boundary = {bc.name: _boundary_condition_p(bc) for bc in config.boundaries}
 
-    if is_buoyant(physics.solver):
+    if uses_p_rgh(physics.solver):
+        # interFoam (multifase) e i solver buoyant risolvono p_rgh. Solo i
+        # solver buoyant scrivono anche 0/p come campo calcolato (p =
+        # p_rgh + rho*g*h): interFoam non lo richiede, il tutorial ufficiale
+        # ha solo p_rgh.
         _write_scalar_field(
             case_dir / "0" / "p_rgh",
             DimensionSet(mass=1, length=-1, time=-2),
             physics.pressure,
             boundary,
         )
-        calculated_boundary = {
-            bc.name: _boundary_condition_p(bc, calculated=True) for bc in config.boundaries
-        }
-        _write_scalar_field(
-            case_dir / "0" / "p",
-            DimensionSet(mass=1, length=-1, time=-2),
-            physics.pressure,
-            calculated_boundary,
-        )
+        if is_buoyant(physics.solver):
+            calculated_boundary = {
+                bc.name: _boundary_condition_p(bc, calculated=True) for bc in config.boundaries
+            }
+            _write_scalar_field(
+                case_dir / "0" / "p",
+                DimensionSet(mass=1, length=-1, time=-2),
+                physics.pressure,
+                calculated_boundary,
+            )
         return
 
     _write_scalar_field(
@@ -231,3 +236,38 @@ def write_U(case_dir: Path, config: CaseConfig) -> None:
     field.boundary_field = {
         bc.name: _boundary_condition_U(bc) for bc in config.boundaries
     }
+
+
+def write_alpha(case_dir: Path, config: CaseConfig) -> None:
+    """Campo alpha.water per interFoam: frazione di volume della fase primaria.
+
+    Boundary: zeroGradient su tutti i patch e' il default del tutorial
+    damBreak. Il valore iniziale viene poi sovrascritto da setFieldsDict."""
+    boundary = {bc.name: {"type": "zeroGradient"} for bc in config.boundaries}
+    _write_scalar_field(
+        case_dir / "0" / "alpha.water",
+        DimensionSet(),
+        config.physics.initial_alpha,
+        boundary,
+    )
+
+
+def write_nut(case_dir: Path, config: CaseConfig) -> None:
+    """Diffusivita' turbolenta cinematica: richiesta da qualunque solver RAS.
+
+    Boundary: nutkWallFunction sulle pareti, calculated altrove, come nel
+    tutorial ufficiale pitzDaily. Senza questo file simpleFoam/interFoam
+    con turbolenza attiva si fermano all'avvio cercando 0/nut."""
+    boundary = {}
+    for bc in config.boundaries:
+        if bc.patch_type == "wall":
+            boundary[bc.name] = {"type": "nutkWallFunction", "value": 0}
+        else:
+            boundary[bc.name] = {"type": "calculated", "value": 0}
+
+    _write_scalar_field(
+        case_dir / "0" / "nut",
+        DimensionSet(length=2, time=-1),
+        0,
+        boundary,
+    )

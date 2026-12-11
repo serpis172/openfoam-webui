@@ -4,6 +4,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 
 ## [Unreleased]
 
+## [5.1.0] — 2026-12-10
+
 ### Added
 - **OpenFOAM integration job in CI** (`openfoam-integration`): installs OpenFOAM 2406 and actually runs
   `blockMesh`/`snappyHexMesh`/`simpleFoam` on generated dictionaries. The four real tests used to be skipped on every run.
@@ -33,6 +35,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   forms (balanced-brace scan, nested patch blocks included).
 - 19 unused imports/variables removed from the frontend; `@typescript-eslint/no-unused-vars` is now an **error**.
 - `AGENTS`/docs drift: the API reference documents `POST /validation/{id}/validate` again.
+
+### Added
+- **Settings page** (`/settings`): theme choice (saved per browser) and live server status from `/api/health`.
+  The Help icon now opens the documentation; the unused Profile icon is gone.
+- **Dashboard filters** by solver and project status, kept in the query string so a reload keeps them.
+- **`DELETE /api/jobs/case/{id}/runs/{run_id}`**: removes a finished run from the history (409 while it runs).
+- **Job launch rate limit** (`JOB_RATE_LIMIT_PER_MINUTE`, default 10 per case): a request loop now gets 429.\n- **Production start guard** (`APP_ENV=production`): the API refuses to start without `API_KEY` or with `CORS_ORIGINS=*`.
+- **`docs/en|it/DEPLOY.md`**: TLS reverse proxy, backup, update and known limits.
+
+### Changed
+- **Routes are lazy-loaded**: three.js and ECharts no longer load with the first page.
+- The default `CORS_ORIGINS` is empty (same-origin UI), not `*`.
+- CI builds the API image on every pull request (the OpenFOAM worker image stays on `main`).
+
+### Fixed
+- **Dark theme was not applied at start**: the store said `dark` but the document had no class, so the first
+  toggle click did nothing. The theme now comes from `localStorage` (fallback: system) and is applied before render.
+- The product name is **OpenFOAM Web UI** everywhere (the topbar said "OpenFOAM Studio").
+
+### Docs
+- "Known limitations" no longer claims a three-volume LRU cache: results processing keeps **one** volume mesh
+  (`CACHE_MAXSIZE = 1`). Fixed in both languages.
 
 ## [5.0.0] — 2026-12-04
 
@@ -114,7 +138,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ### Security
 - `FunctionObject.name/patches/fields/type` were interpolated unvalidated into `controlDict` (dictionary/`#codeStream` injection) — now regex/whitelist validated.
 - Task `case_id` validated in the worker too (tasks are queueable outside the API).
-- `interFoam` rejected with an explicit message instead of generating an incomplete case.
+- `interFoam` supported for incompressible free-surface flows: generates `alpha.water`, two-phase `transportProperties`, `setFieldsDict`, `g`, `p_rgh`, `nut`; the worker runs `setFields` before the solver.
 
 ### Removed
 - `viz/` (trame viewer container), `backend/app/templates_generator.py`, `backend/app/mesh_validation.py` (unused duplicate), `backend/test/` (duplicate of `tests/`), `.github/workflow/` (typo duplicate of `workflows/`), root `package-lock.json`, orphan frontend components (`Viewport3D`, `BottomPanel`, `PropertiesPanel`, `ProjectWorkspace`, …), `@monaco-editor/react` (unused).

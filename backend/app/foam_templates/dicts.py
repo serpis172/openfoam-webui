@@ -17,8 +17,10 @@ from pathlib import Path
 from foamlib import FoamFile
 
 from app.foam_templates.fields import (
+    write_alpha,
     write_alphat,
     write_g,
+    write_nut,
     write_p,
     write_T,
     write_turbulence_fields,
@@ -28,6 +30,7 @@ from app.foam_templates.solver_info import (
     STEADY_STATE_SOLVERS,
     is_buoyant,
     is_compressible,
+    is_multiphase,
     solver_algorithm,
 )
 from app.fsutil import write_text_atomic
@@ -134,8 +137,14 @@ def generate_case_files(case_dir: Path, config: CaseConfig, meta: dict):
         if not config.physics.laminar:
             write_alphat(case_dir, config)
 
+    if is_multiphase(solver):
+        write_g(case_dir, config)
+        write_alpha(case_dir, config)
+        generate_set_fields_dict(case_dir, config)
+
     if not config.physics.laminar:
         write_turbulence_fields(case_dir, config)
+        write_nut(case_dir, config)
 
 
 def generate_control_dict(case_dir: Path, config: CaseConfig, solver: str):
@@ -185,6 +194,10 @@ def generate_control_dict(case_dir: Path, config: CaseConfig, solver: str):
     functions_block = "\n".join(functions)
 
     gpu_libs = 'libs            ("libOGL.so");\n\n' if config.run.gpu_executor != "none" else ""
+    adjust_block = (
+        "\nadjustTimeStep  yes;\n\nmaxCo           1;\nmaxAlphaCo      1;\nmaxDeltaT       1;\n"
+        if is_multiphase(solver) else ""
+    )
 
     content = f"""application     {solver};
 
@@ -196,7 +209,7 @@ stopAt          endTime;
 endTime         {config.physics.end_time};
 
 deltaT          {config.physics.delta_t};
-
+{adjust_block}
 writeControl    timeStep;
 writeInterval   {config.physics.write_interval};
 
@@ -221,6 +234,50 @@ functions
 
 
 def generate_fv_schemes(case_dir: Path, solver: str):
+    if is_multiphase(solver):
+        content = """ddtSchemes
+{
+    default         Euler;
+}
+
+gradSchemes
+{
+    default         Gauss linear;
+}
+
+divSchemes
+{
+    div(rhoPhi,U)   Gauss linearUpwind grad(U);
+    div(phi,alpha)  Gauss vanLeer;
+    div(phirb,alpha) Gauss linear;
+    div(phi,k)      bounded Gauss upwind;
+    div(phi,omega)  bounded Gauss upwind;
+    div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;
+}
+
+laplacianSchemes
+{
+    default         Gauss linear corrected;
+}
+
+interpolationSchemes
+{
+    default         linear;
+}
+
+wallDist
+{
+    method          meshWave;
+}
+
+snGradSchemes
+{
+    default         corrected;
+}
+"""
+        write_file(case_dir / "system/fvSchemes", content, "dictionary")
+        return
+
     ddt_scheme = "steadyState" if solver in STEADY_STATE_SOLVERS else "Euler"
     compressible = is_compressible(solver)
 
@@ -267,6 +324,11 @@ interpolationSchemes
     default         linear;
 }}
 
+wallDist
+{{
+    method          meshWave;
+}}
+
 snGradSchemes
 {{
     default         corrected;
@@ -277,6 +339,75 @@ snGradSchemes
 
 
 def generate_fv_solution(case_dir: Path, solver: str, gpu_executor: str = "none"):
+    if is_multiphase(solver):
+        content = """solvers
+{
+    "alpha.water.*"
+    {
+        nAlphaCorr      2;
+        nAlphaSubCycles 1;
+        cAlpha          1;
+
+        MULESCorr       yes;
+        nLimiterIter    5;
+
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-8;
+        relTol          0;
+    }
+
+    "pcorr.*"
+    {
+        solver          PCG;
+        preconditioner  DIC;
+        tolerance       1e-5;
+        relTol          0;
+    }
+
+    p_rgh
+    {
+        solver          PCG;
+        preconditioner  DIC;
+        tolerance       1e-7;
+        relTol          0.05;
+    }
+
+    p_rghFinal
+    {
+        $p_rgh;
+        relTol          0;
+    }
+
+    "(U|k|omega|epsilon).*"
+    {
+        solver          smoothSolver;
+        smoother        symGaussSeidel;
+        tolerance       1e-06;
+        relTol          0;
+        minIter         1;
+    }
+}
+
+PIMPLE
+{
+    momentumPredictor   no;
+    nOuterCorrectors    1;
+    nCorrectors         3;
+    nNonOrthogonalCorrectors 0;
+}
+
+relaxationFactors
+{
+    equations
+    {
+        ".*" 1;
+    }
+}
+"""
+        write_file(case_dir / "system/fvSolution", content, "dictionary")
+        return
+
     algorithm = solver_algorithm(solver)
     buoyant = is_buoyant(solver)
     compressible = is_compressible(solver)
@@ -642,6 +773,29 @@ mergeTolerance 1e-6;
 
 
 def generate_transport_properties(case_dir: Path, config: CaseConfig):
+    if is_multiphase(config.physics.solver):
+        p = config.physics
+        content = f"""phases          (water air);
+
+water
+{{
+    transportModel  Newtonian;
+    nu              {p.nu};
+    rho             {p.rho};
+}}
+
+air
+{{
+    transportModel  Newtonian;
+    nu              {p.nu2};
+    rho             {p.rho2};
+}}
+
+sigma            {p.surface_tension};
+"""
+        write_file(case_dir / "constant/transportProperties", content, "dictionary")
+        return
+
     content = f"""transportModel  Newtonian;
 
 nu              [0 2 -1 0 0 0 0] {config.physics.nu};
@@ -714,3 +868,28 @@ def generate_turbulence_properties(case_dir: Path, config: CaseConfig):
 
     write_file(case_dir / "constant/turbulenceProperties", content, "dictionary")
 
+
+
+def generate_set_fields_dict(case_dir: Path, config: CaseConfig) -> None:
+    xmin, ymin, zmin = config.mesh.domain_min
+    xmax, ymax, zmax = config.mesh.domain_max
+    mid_z = (zmin + zmax) / 2.0
+
+    content = f"""defaultFieldValues
+(
+    volScalarFieldValue alpha.water 0
+);
+
+regions
+(
+    boxToCell
+    {{
+        box ({xmin} {ymin} {zmin}) ({xmax} {ymax} {mid_z});
+        fieldValues
+        (
+            volScalarFieldValue alpha.water 1
+        );
+    }}
+);
+"""
+    write_file(case_dir / "system/setFieldsDict", content, "dictionary")

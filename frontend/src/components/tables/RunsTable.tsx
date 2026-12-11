@@ -11,13 +11,15 @@ import { useToast } from '@/hooks/useToast'
 interface RunsTableProps {
   runs: Run[]
   onCancelled?: () => void
+  onDeleted?: () => void
 }
 
 const CANCELLABLE_STATUSES = new Set(['queued', 'preparing', 'meshing', 'running', 'postprocessing'])
 
-export function RunsTable({ runs, onCancelled }: RunsTableProps) {
+export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
   const { toast } = useToast()
   const [cancellingId, setCancellingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const handleCancel = async (runId: string) => {
     setCancellingId(runId)
@@ -29,6 +31,20 @@ export function RunsTable({ runs, onCancelled }: RunsTableProps) {
       toast({ title: 'Impossibile annullare', description: err?.message || 'Errore sconosciuto', variant: 'destructive' })
     } finally {
       setCancellingId(null)
+    }
+  }
+
+  const handleDelete = async (run: Run) => {
+    if (!window.confirm('Eliminare questa run dallo storico? I file del caso restano.')) return
+    setDeletingId(run.id)
+    try {
+      await runsApi.remove(run.projectId, run.id)
+      toast({ title: 'Run eliminata', description: 'La voce è stata rimossa dallo storico.' })
+      onDeleted?.()
+    } catch (err: any) {
+      toast({ title: 'Impossibile eliminare', description: err?.message || 'Errore sconosciuto', variant: 'destructive' })
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -75,13 +91,19 @@ export function RunsTable({ runs, onCancelled }: RunsTableProps) {
                       >
                         {cancellingId === run.id ? <Loader className="w-4 h-4 animate-spin" /> : <Square className="w-4 h-4" />}
                       </Button>
-                      {/* ponytail: "Refresh" per-riga era ridondante (la
-                       * pagina già polla automaticamente); "Delete" non
-                       * ha nessun endpoint backend che cancelli una run
-                       * storica - disabilitato onestamente invece di un
-                       * bottone che non fa nulla. */}
-                      <Button variant="ghost" size="icon" disabled title="Non ancora implementato">
-                        <Trash2 className="w-4 h-4 text-destructive" />
+                      {/* "Refresh" per-riga sarebbe ridondante: la pagina
+                       * polla già da sola. L'eliminazione tocca solo lo
+                       * storico in case.json, non i file del caso. */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleDelete(run)}
+                        disabled={cancellable || deletingId === run.id}
+                        title={cancellable ? 'Run in corso: annullala prima' : 'Elimina dallo storico'}
+                      >
+                        {deletingId === run.id
+                          ? <Loader className="w-4 h-4 animate-spin" />
+                          : <Trash2 className="w-4 h-4 text-destructive" />}
                       </Button>
                     </div>
                   </td>

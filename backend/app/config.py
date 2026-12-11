@@ -6,6 +6,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    # "production" attiva i controlli di avvio in main.py (API_KEY e CORS).
+    app_env: str = "development"
+
     data_root: Path = Path("/data")
     templates_dir: Path = Path("/app/templates")
     static_dir: Path = Path("/app/static")
@@ -15,11 +18,17 @@ class Settings(BaseSettings):
     max_upload_mb: int = 2048
     max_cases: int = 100
     job_timeout_seconds: int = 86400
+    # Tetto agli avvii di job per caso in un minuto: ferma un loop di
+    # richieste che riempirebbe la coda Celery.
+    job_rate_limit_per_minute: int = 10
     default_processors: int = 4
 
     enable_terminal: bool = False
     api_key: str = ""
-    cors_origins: str = "*"
+    # Vuoto = nessun header CORS. La UI e' servita dalla stessa origine
+    # dell'API (anche in dev, grazie al proxy di Vite), quindi il default
+    # aperto non serviva a nulla.
+    cors_origins: str = ""
     allowed_geometry_extensions: str = ".stl,.obj,.vtk,.vtp"
 
     @property

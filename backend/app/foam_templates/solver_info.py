@@ -21,6 +21,9 @@ incompleti."""
 # sarebbe rifiutato di leggere il dict all'avvio).
 STEADY_STATE_SOLVERS = {"simpleFoam", "rhoSimpleFoam", "buoyantSimpleFoam"}
 BUOYANT_SOLVERS = {"buoyantSimpleFoam", "buoyantPimpleFoam"}
+# interFoam risolve p_rgh (pressione meno il contributo idrostatico) e
+# richiede constant/g, come i solver buoyant, ma non ha scambio termico.
+MULTIPHASE_SOLVERS = {"interFoam"}
 COMPRESSIBLE_SOLVERS = {
     "rhoSimpleFoam",
     "rhoPimpleFoam",
@@ -35,6 +38,15 @@ def solver_algorithm(solver: str) -> str:
 
 def is_buoyant(solver: str) -> bool:
     return solver in BUOYANT_SOLVERS
+
+
+def is_multiphase(solver: str) -> bool:
+    return solver in MULTIPHASE_SOLVERS
+
+
+def uses_p_rgh(solver: str) -> bool:
+    """Solver che risolvono p_rgh invece di p (buoyant + multifase)."""
+    return is_buoyant(solver) or is_multiphase(solver)
 
 
 def is_compressible(solver: str) -> bool:

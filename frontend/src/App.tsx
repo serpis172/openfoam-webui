@@ -1,24 +1,30 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
-import { ProjectLayout } from '@/components/layout/ProjectLayout'
 import { ToastProvider } from '@/hooks/useToast'
-import { Dashboard } from '@/features/projects/Dashboard'
-import { GeometryPage } from '@/features/geometry/GeometryPage'
-import { MeshPage } from '@/features/mesh/MeshPage'
-import { PhysicsPage } from '@/features/physics/PhysicsPage'
-import { BoundaryConditionsPage } from '@/features/boundaryConditions/BoundaryConditionsPage'
-import { RunsPage } from '@/features/simulation/RunsPage'
-import { FilesPage } from '@/features/files/FilesPage'
-import { ResultsPage } from '@/features/results/ResultsPage'
+
+// Route caricate su richiesta: three.js ed ECharts escono dal bundle
+// iniziale e arrivano solo quando si apre un progetto o i risultati.
+const Dashboard = lazy(() => import('@/features/projects/Dashboard').then((m) => ({ default: m.Dashboard })))
+const ProjectLayout = lazy(() => import('@/components/layout/ProjectLayout').then((m) => ({ default: m.ProjectLayout })))
+const GeometryPage = lazy(() => import('@/features/geometry/GeometryPage').then((m) => ({ default: m.GeometryPage })))
+const MeshPage = lazy(() => import('@/features/mesh/MeshPage').then((m) => ({ default: m.MeshPage })))
+const PhysicsPage = lazy(() => import('@/features/physics/PhysicsPage').then((m) => ({ default: m.PhysicsPage })))
+const BoundaryConditionsPage = lazy(() => import('@/features/boundaryConditions/BoundaryConditionsPage').then((m) => ({ default: m.BoundaryConditionsPage })))
+const RunsPage = lazy(() => import('@/features/simulation/RunsPage').then((m) => ({ default: m.RunsPage })))
+const FilesPage = lazy(() => import('@/features/files/FilesPage').then((m) => ({ default: m.FilesPage })))
+const ResultsPage = lazy(() => import('@/features/results/ResultsPage').then((m) => ({ default: m.ResultsPage })))
+const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
 export default function App() {
   return (
     <ToastProvider>
       <AppShell>
+        <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Caricamento…</div>}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/projects" element={<Dashboard />} />
+          <Route path="/settings" element={<SettingsPage />} />
 
           {/* Workspace a tre pannelli (albero passi · viewport persistente · proprietà):
               ProjectLayout carica il progetto e lo stato UI una volta per tutte le rotte figlie. */}
@@ -35,6 +41,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </AppShell>
     </ToastProvider>
   )

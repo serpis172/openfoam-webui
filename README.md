@@ -47,6 +47,7 @@ Open <http://localhost:8000>. Windows: use WSL2 + Docker Desktop (see the [manua
 | Step-by-step tutorial | [docs/en/TUTORIAL.md](docs/en/TUTORIAL.md) | [docs/it/TUTORIAL.md](docs/it/TUTORIAL.md) |
 | Architecture | [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md) | [docs/it/ARCHITECTURE.md](docs/it/ARCHITECTURE.md) |
 | REST / WebSocket API | [docs/en/API.md](docs/en/API.md) | [docs/it/API.md](docs/it/API.md) |
+| Production deployment (TLS, backup, update) | [docs/en/DEPLOY.md](docs/en/DEPLOY.md) | [docs/it/DEPLOY.md](docs/it/DEPLOY.md) |
 
 Engineering logs (single language): [`ROADMAP.md`](ROADMAP.md) (IT, with implementation status), [`MESHING_FIXES.md`](MESHING_FIXES.md) (EN), [`CHANGELOG.md`](CHANGELOG.md).
 

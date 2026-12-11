@@ -24,8 +24,8 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
   const isResults = section === 'results'
   const isMesh = section === 'mesh'
 
-  const { geometryFile, geometryFileName, meshSettings } = useWizardStore()
-  const { wireframe, showDomain, toggleWireframe, toggleDomain, resetView, capture, setGeometryInfo } = useViewportStore()
+  const { geometryFile, geometryFileName, meshSettings, setMeshSettings } = useWizardStore()
+  const { wireframe, showDomain, pickMode, toggleWireframe, toggleDomain, togglePickMode, resetView, capture, setGeometryInfo } = useViewportStore()
 
   const meshReport = useQuery({
     queryKey: ['meshReport', projectId],
@@ -59,6 +59,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
           <>
             <Button variant={wireframe ? 'default' : 'ghost'} size="icon" onClick={toggleWireframe} title="Wireframe"><Grid3x3 className="w-4 h-4" /></Button>
             <Button variant={showDomain ? 'default' : 'ghost'} size="icon" onClick={toggleDomain} title="Mostra dominio e punto di seed"><Scan className="w-4 h-4" /></Button>
+            <Button variant={pickMode ? 'default' : 'ghost'} size="icon" onClick={togglePickMode} title="Seleziona regione (crea box di raffinamento)"><Scan className="w-4 h-4" /></Button>
           </>
         )}
         {isResults && (
@@ -92,6 +93,21 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
                 color="#8fb4ff"
                 onStats={(st) => setGeometryInfo(st, useViewportStore.getState().geometryValidation)}
                 onValidation={(va) => setGeometryInfo(useViewportStore.getState().geometryStats, va)}
+                onPick={pickMode ? (point) => {
+                  const n = meshSettings.refinementBoxes.length + 1
+                  const s = 0.5
+                  setMeshSettings({
+                    refinementBoxes: [
+                      ...meshSettings.refinementBoxes,
+                      {
+                        name: `region_${n}`,
+                        min: [point[0] - s, point[1] - s, point[2] - s],
+                        max: [point[0] + s, point[1] + s, point[2] + s],
+                        level: 2,
+                      },
+                    ],
+                  })
+                } : undefined}
               />
             ) : null}
           </Suspense>

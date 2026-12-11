@@ -26,7 +26,7 @@ from foamlib import FoamFile
 from pydantic import ValidationError
 
 SOLVERS = ["simpleFoam", "pimpleFoam", "pisoFoam", "icoFoam", "rhoSimpleFoam",
-           "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam"]
+           "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam", "interFoam"]
 
 
 def _gen(solver="simpleFoam", **kw):
@@ -116,9 +116,24 @@ def test_invalid_gpu_executor_rejected():
         RunSettings(gpu_executor="rm -rf")
 
 
-def test_interfoam_rejected_with_reason():
-    with pytest.raises(ValidationError, match="non ancora supportato"):
-        PhysicsConfig(solver="interFoam")
+def test_interfoam_generates_valid_dicts():
+    d = _gen("interFoam")
+    assert (d / "constant/transportProperties").exists()
+    assert (d / "constant/g").exists()
+    assert (d / "0/alpha.water").exists()
+    assert (d / "system/setFieldsDict").exists()
+    for f in d.rglob("*"):
+        if f.is_file() and f.suffix == "" and f.name != "g":
+            assert_parses(f)
+
+
+def test_interfoam_invalid_params_rejected():
+    with pytest.raises(ValidationError):
+        PhysicsConfig(solver="interFoam", rho2=0)
+    with pytest.raises(ValidationError):
+        PhysicsConfig(solver="interFoam", surface_tension=-1)
+    with pytest.raises(ValidationError):
+        PhysicsConfig(solver="interFoam", initial_alpha=1.5)
 
 
 def test_assert_parses_flags_broken_file(tmp_path):

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import { Plus, Search, Filter, Grid, List } from 'lucide-react'
 import { projectsApi } from '@/api/projects'
 import { Button } from '@/components/ui/Button'
@@ -8,14 +9,41 @@ import { CreateProjectModal } from './CreateProjectModal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader'
 
+// Deve restare allineato a ALLOWED_SOLVERS in backend/app/models.py.
+const SOLVERS = [
+  'simpleFoam',
+  'pimpleFoam',
+  'pisoFoam',
+  'icoFoam',
+  'rhoSimpleFoam',
+  'rhoPimpleFoam',
+  'buoyantSimpleFoam',
+  'buoyantPimpleFoam',
+]
+
 export function Dashboard() {
-  const [search, setSearch] = useState('')
+  // I filtri stanno nella query string: un reload o un link condiviso li
+  // conserva, senza stato duplicato tra URL e componente.
+  const [params, setParams] = useSearchParams()
+  const q = params.get('q') ?? ''
+  const solver = params.get('solver') ?? ''
+  const status = params.get('status') ?? ''
+  const [showFilters, setShowFilters] = useState(Boolean(solver || status))
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [createModalOpen, setCreateModalOpen] = useState(false)
 
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(key, value)
+    else next.delete(key)
+    setParams(next, { replace: true })
+  }
+
+  const activeFilters = [solver, status].filter(Boolean).length
+
   const { data, isLoading } = useQuery({
-    queryKey: ['projects', search],
-    queryFn: () => projectsApi.list({ q: search }),
+    queryKey: ['projects', q, solver, status],
+    queryFn: () => projectsApi.list({ q, solver, status }),
   })
 
   const projects = data?.items || []
@@ -44,14 +72,28 @@ export function Dashboard() {
           <input
             type="text"
             placeholder="Cerca progetti..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={q}
+            onChange={(e) => setParam('q', e.target.value)}
             className="w-full pl-10 pr-4 py-2 rounded-lg border bg-background focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
 
-        <Button variant="outline" size="icon" disabled title="Filtri avanzati non ancora implementati">
-          <Filter className="w-4 h-4" />
+        <Button
+          variant={showFilters || activeFilters > 0 ? 'default' : 'outline'}
+          size="icon"
+          onClick={() => setShowFilters((v) => !v)}
+          title="Filtri"
+          aria-label="Mostra i filtri"
+          aria-expanded={showFilters}
+        >
+          <span className="relative">
+            <Filter className="w-4 h-4" />
+            {activeFilters > 0 && (
+              <span className="absolute -top-2 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] text-destructive-foreground">
+                {activeFilters}
+              </span>
+            )}
+          </span>
         </Button>
 
         <div className="flex rounded-lg border overflow-hidden">
@@ -72,6 +114,48 @@ export function Dashboard() {
         </div>
       </div>
 
+      {showFilters && (
+        <div className="flex flex-wrap items-center gap-3 mb-6 rounded-lg border bg-card p-3">
+          <label className="text-sm text-muted-foreground" htmlFor="filter-solver">Solver</label>
+          <select
+            id="filter-solver"
+            value={solver}
+            onChange={(e) => setParam('solver', e.target.value)}
+            className="rounded-md border bg-background px-2 py-1.5 text-sm"
+          >
+            <option value="">Tutti</option>
+            {SOLVERS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+
+          <label className="text-sm text-muted-foreground" htmlFor="filter-status">Stato</label>
+          <select
+            id="filter-status"
+            value={status}
+            onChange={(e) => setParam('status', e.target.value)}
+            className="rounded-md border bg-background px-2 py-1.5 text-sm"
+          >
+            <option value="">Tutti</option>
+            <option value="draft">Mai eseguito</option>
+            <option value="ready">Ha una run</option>
+          </select>
+
+          {(solver || status) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                const next = new URLSearchParams(params)
+                next.delete('solver')
+                next.delete('status')
+                setParams(next, { replace: true })
+              }}
+            >
+              Azzera filtri
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Content */}
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -82,7 +166,11 @@ export function Dashboard() {
       ) : projects.length === 0 ? (
         <EmptyState
           title="Nessun progetto"
-          description="Crea il tuo primo progetto di simulazione CFD per iniziare."
+          description={
+            solver || status || q
+              ? 'Nessun progetto corrisponde ai filtri. Prova ad azzerarli.'
+              : 'Crea il tuo primo progetto di simulazione CFD per iniziare.'
+          }
           action={
             <Button onClick={() => setCreateModalOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />

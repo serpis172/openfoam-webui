@@ -5,7 +5,24 @@
     <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="OpenFOAM Web UI - Simulazione CFD professionale" />
-    <title>OpenFOAM Studio</title>
+    <title>OpenFOAM Web UI</title>
+    <script>
+      // Applica il tema prima del bundle: evita il flash chiaro all'avvio.
+      // La chiave deve coincidere con THEME_STORAGE_KEY in src/stores/uiStore.ts.
+      (function () {
+        try {
+          var t = localStorage.getItem('openfoam-theme')
+          if (t !== 'light' && t !== 'dark') {
+            t = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark'
+          }
+          document.documentElement.classList.toggle('dark', t === 'dark')
+        } catch (e) {
+          document.documentElement.classList.add('dark')
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

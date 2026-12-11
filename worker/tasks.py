@@ -681,6 +681,9 @@ def _run_openfoam_case(self, case_id):
         issues = "; ".join(mesh_report.get("quality_issues") or ["mesh non valida"])
         raise RuntimeError(f"Mesh non valida, simulazione non avviata: {issues}")
 
+    if solver == "interFoam" and (case_dir / "system/setFieldsDict").is_file():
+        run_step(self, job_id, case_dir, "setFields", ["setFields"])
+
     if processors > 1:
         run_step(self, job_id, case_dir, "decomposePar", ["decomposePar", "-force"])
         run_step(

@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@/api/runs', () => ({ runsApi: { cancel: vi.fn() } }))
+vi.mock('@/api/runs', () => ({ runsApi: { cancel: vi.fn(), remove: vi.fn() } }))
 
 import { runsApi } from '@/api/runs'
 import { RunsTable } from '@/components/tables/RunsTable'
@@ -10,6 +10,7 @@ import { ToastProvider } from '@/hooks/useToast'
 import type { Run } from '@/types/run'
 
 const cancel = vi.mocked(runsApi.cancel)
+const remove = vi.mocked(runsApi.remove)
 
 function run(overrides: Partial<Run> = {}): Run {
   return {
@@ -35,6 +36,7 @@ describe('RunsTable', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     cancel.mockResolvedValue(undefined as never)
+    remove.mockResolvedValue(undefined as never)
   })
 
   afterEach(cleanup)
@@ -76,6 +78,32 @@ describe('RunsTable', () => {
     await waitFor(() => expect(cancel).toHaveBeenCalledWith('job-1'))
     await waitFor(() => expect(onCancelled).toHaveBeenCalled())
     expect(screen.getByText('Annullamento richiesto')).toBeTruthy()
+  })
+
+  it('elimina una run conclusa dopo la conferma', async () => {
+    const onDeleted = vi.fn()
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const { container } = render(
+      <ToastProvider>
+        <RunsTable runs={[run({ id: 'finita', status: 'completed' })]} onDeleted={onDeleted} />
+      </ToastProvider>,
+    )
+
+    const button = container.querySelector<HTMLButtonElement>('button[title="Elimina dallo storico"]')!
+    fireEvent.click(button)
+
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('p1', 'finita'))
+    await waitFor(() => expect(onDeleted).toHaveBeenCalled())
+    confirmSpy.mockRestore()
+  })
+
+  it('non elimina una run in corso', () => {
+    const { container } = renderTable([run({ status: 'running' })])
+
+    const button = container.querySelector<HTMLButtonElement>(
+      'button[title="Run in corso: annullala prima"]',
+    )!
+    expect(button.disabled).toBe(true)
   })
 
   it('mostra un messaggio quando non ci sono run', () => {

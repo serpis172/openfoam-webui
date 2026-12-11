@@ -133,7 +133,24 @@ jobs:
       - name: Installa dipendenze Python
         run: pip install -r backend/requirements-dev.txt
       - name: Test di integrazione (blockMesh, snappyHexMesh, solver)
-        run: cd backend && pytest tests/integration -v
+        # Con OpenFOAM installato nessun test deve essere saltato: uno skip
+        # renderebbe il job verde senza aver provato niente, che era
+        # esattamente il problema di partenza.
+        run: |
+          cd backend
+          set -o pipefail
+          pytest tests/integration -v 2>&1 | tee integration.log
+          if grep -q "SKIPPED" integration.log; then
+            echo "OpenFOAM e' installato ma alcuni test sono stati saltati" >&2
+            exit 1
+          fi
+      - name: Allega i log dei test se falliscono
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openfoam-integration-logs
+          path: backend/integration.log
+          if-no-files-found: ignore
 
   audit:
     # solo schedulato/manuale: le dipendenze hanno pin vecchi e un audit a
@@ -166,8 +183,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Valida docker-compose
         run: docker compose config -q
-      # l'immagine OpenFOAM richiede molto tempo e su ogni PR ripartirebbe
-      # senza cache: sulle PR si valida solo la configurazione
-      - name: Build immagini (solo main)
+      # L'immagine API (frontend + Python) e' veloce: si costruisce su ogni
+      # PR, cosi' un Dockerfile rotto non arriva su main. L'immagine worker
+      # installa OpenFOAM e su ogni PR ripartirebbe senza cache: resta
+      # limitata a main.
+      - name: Build immagine API
+        run: docker compose build api
+      - name: Build stack completo (solo main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker compose build
