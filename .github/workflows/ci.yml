@@ -73,7 +73,7 @@ jobs:
         node: ["20", "22"]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
           cache: npm
@@ -169,7 +169,7 @@ jobs:
           pip install pip-audit
           pip-audit -r backend/requirements.txt
           pip-audit -r worker/requirements.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "20"
       - name: npm audit (frontend)
