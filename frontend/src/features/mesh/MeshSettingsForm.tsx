@@ -117,11 +117,37 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
           </div>
 
           {settings.meshType === 'cfMesh' && (
-            <p className="mt-2 text-[11px] text-amber-600">
-              `cartesianMesh` mescola il volume <strong>delimitato</strong> dallo STL: per
-              aerodinamica esterna serve un STL di dominio (un contenitore con la cavità
-              dell'oggetto), non il solo oggetto — altrimenti la mesh è il suo interno.
-            </p>
+            <div className="mt-3 space-y-2">
+              <label className="block text-sm font-medium">Dominio cfMesh</label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => onChange({ cfmeshDomain: 'internal' })}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    (settings.cfmeshDomain ?? 'internal') === 'internal'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <h3 className="font-medium text-sm mb-1">Interno</h3>
+                  <p className="text-xs text-muted-foreground">Il volume racchiuso dallo STL (es. dentro un condotto)</p>
+                </button>
+                <button
+                  onClick={() => onChange({ cfmeshDomain: 'external' })}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    settings.cfmeshDomain === 'external'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <h3 className="font-medium text-sm mb-1">Esterno</h3>
+                  <p className="text-xs text-muted-foreground">Il fluido attorno all'oggetto (aerodinamica)</p>
+                </button>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                `cartesianMesh` mescola il volume racchiuso dalla superficie. Con l'esterno il
+                backend costruisce un dominio box con l'oggetto in cavità e le patch inlet/outlet/walls.
+              </p>
+            </div>
           )}
         </div>
 

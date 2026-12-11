@@ -87,6 +87,7 @@ export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string) {
     // UI, minima un ottavo (cfMesh rifiuta min > boundary cell size).
     max_cell_size: mesh.globalSize,
     min_cell_size: mesh.globalSize / 8,
+    cfmesh_domain: mesh.cfmeshDomain ?? 'internal',
     domain_min: toSnakeVector(mesh.domainMin),
     domain_max: toSnakeVector(mesh.domainMax),
     cells: toSnakeVector(mesh.cells).map(Math.round),

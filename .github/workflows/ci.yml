@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # Ogni branch, non solo main: un branch di feature deve poter verificare
+  # se stesso prima del merge.
   push:
-    branches: [main]
   pull_request:
   schedule:
     # audit delle dipendenze: le vulnerabilita' nuove compaiono senza che
@@ -152,6 +153,26 @@ jobs:
           name: openfoam-integration-logs
           path: backend/integration.log
           if-no-files-found: ignore
+
+      # Il log di un job richiede un login GitHub per essere letto: questo
+      # passo ripubblica l'estratto del fallimento come annotazione, visibile
+      # nella UI e leggibile dall'API senza account.
+      - name: Pubblica l'estratto del fallimento
+        if: failure()
+        run: |
+          python - <<'PY'
+          import pathlib, re
+
+          log = pathlib.Path("backend/integration.log")
+          text = log.read_text(errors="replace") if log.exists() else "integration.log non trovato"
+          blocks = re.split(r"\n_{5,} ", text)
+          failures = [b for b in blocks if "failed (rc=" in b or "AssertionError" in b]
+          for index, block in enumerate(failures or [text[-6000:]]):
+              lines = [ln for ln in block.splitlines() if ln.strip()][:60]
+              message = "\n".join(lines)[-6000:]
+              escaped = message.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+              print(f"::error title=OpenFOAM integration failure {index + 1}::{escaped}")
+          PY
 
   audit:
     # solo schedulato/manuale: le dipendenze hanno pin vecchi e un audit a

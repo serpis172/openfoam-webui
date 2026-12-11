@@ -14,6 +14,10 @@ export interface RefinementBox {
 
 export interface MeshSettings {
   meshType: MeshType
+  /** Solo cfMesh: "internal" mescola il volume racchiuso dallo STL,
+   * "external" il fluido attorno all'oggetto (il backend costruisce il
+   * dominio box + oggetto in cavita'). */
+  cfmeshDomain?: 'internal' | 'external'
   globalSize: number
   surfaceRefinement: number
   volumeRefinement: number
