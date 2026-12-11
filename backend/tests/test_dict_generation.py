@@ -136,6 +136,39 @@ def test_interfoam_invalid_params_rejected():
         PhysicsConfig(solver="interFoam", initial_alpha=1.5)
 
 
+def test_cfmesh_generates_meshdict_and_not_snappy():
+    mesh = MeshSettings(
+        mesh_type="cfMesh",
+        stl_file="box.stl",
+        max_cell_size=0.2,
+        surface_refinement=2,
+        layers=2,
+        refinement_boxes=[RefinementBox(name="wake", min=[0, 0, 0], max=[1, 1, 1], level=1)],
+    )
+    d = _gen(mesh=mesh)
+    mesh_dict = d / "system/meshDict"
+    assert mesh_dict.exists()
+    assert not (d / "system/snappyHexMeshDict").exists()
+
+    parsed = FoamFile(mesh_dict)
+    # cfMesh risolve surfaceFile dalla radice del caso, non da constant/triSurface.
+    assert 'surfaceFile "constant/triSurface/box.stl";' in mesh_dict.read_text()
+    assert parsed["maxCellSize"] == pytest.approx(0.2)
+    assert parsed["boundaryCellSize"] == pytest.approx(0.05)
+    assert parsed["boundaryLayers"]["nLayers"] == 2
+    assert parsed["objectRefinements"]["wake"]["cellSize"] == pytest.approx(0.1)
+
+
+def test_unknown_mesh_type_rejected():
+    with pytest.raises(ValidationError):
+        MeshSettings(mesh_type="foamyMesh")
+
+
+def test_cfmesh_counts_its_surface_as_available_patch():
+    cfg = CaseConfig(mesh=MeshSettings(mesh_type="cfMesh", stl_file="box.stl"))
+    assert "box" in cfg._available_patches()
+
+
 def test_assert_parses_flags_broken_file(tmp_path):
     f = tmp_path / "bad"
     f.write_text("FoamFile { version 2.0; ")

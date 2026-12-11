@@ -434,25 +434,24 @@ def check_mesh_inputs(case_dir: Path, mesh: dict, mesh_type: str) -> None:
     criptico di blockMesh/snappyHexMesh ("cannot find file ...", codice
     di uscita 1) dopo aver gia' pulito il caso. Qui il messaggio dice
     cosa manca e come rimediare."""
-    if mesh_type not in ("blockMesh", "snappyHexMesh"):
+    if mesh_type not in ("blockMesh", "snappyHexMesh", "cfMesh"):
         raise RuntimeError(
             f"mesh_type non supportato: {mesh_type!r} (valori ammessi: "
-            "blockMesh, snappyHexMesh)"
+            "blockMesh, snappyHexMesh, cfMesh)"
         )
 
-    if not (case_dir / "system/blockMeshDict").is_file():
-        raise RuntimeError(
-            "system/blockMeshDict mancante: salva di nuovo la configurazione "
-            "del caso per rigenerare i file OpenFOAM."
-        )
-
-    if mesh_type != "snappyHexMesh":
+    if mesh_type == "blockMesh":
+        if not (case_dir / "system/blockMeshDict").is_file():
+            raise RuntimeError(
+                "system/blockMeshDict mancante: salva di nuovo la configurazione "
+                "del caso per rigenerare i file OpenFOAM."
+            )
         return
 
     stl_file = mesh.get("stl_file") or ""
     if not stl_file:
         raise RuntimeError(
-            "mesh_type snappyHexMesh ma nessun file STL selezionato "
+            f"mesh_type {mesh_type} ma nessun file STL selezionato "
             "(mesh.stl_file vuoto): carica una geometria e selezionala."
         )
 
@@ -463,9 +462,10 @@ def check_mesh_inputs(case_dir: Path, mesh: dict, mesh_type: str) -> None:
             "constant/triSurface: caricalo di nuovo."
         )
 
-    if not (case_dir / "system/snappyHexMeshDict").is_file():
+    dict_name = "meshDict" if mesh_type == "cfMesh" else "snappyHexMeshDict"
+    if not (case_dir / f"system/{dict_name}").is_file():
         raise RuntimeError(
-            "system/snappyHexMeshDict mancante: salva di nuovo la "
+            f"system/{dict_name} mancante: salva di nuovo la "
             "configurazione del caso per rigenerarlo."
         )
 
@@ -505,7 +505,13 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
     if run_settings.get("clean_start", True):
         clean_case(case_dir)
 
-    run_step(self, job_id, case_dir, "blockMesh", ["blockMesh"])
+    if mesh_type == "cfMesh":
+        # cfMesh genera la mesh da zero: il background blockMesh non serve
+        # (e anzi verrebbe sovrascritto). cartesianMesh legge
+        # system/meshDict e constant/triSurface.
+        run_step(self, job_id, case_dir, "cartesianMesh", ["cartesianMesh"])
+    else:
+        run_step(self, job_id, case_dir, "blockMesh", ["blockMesh"])
 
     if mesh_type == "snappyHexMesh":
         # ponytail: qui c'era anche un passo `surfaceFeatureExtract`. Il

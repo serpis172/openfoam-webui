@@ -81,14 +81,12 @@ export function mapPhysicsConfig(physics: PhysicsConfig, run?: RunSettings) {
 }
 
 export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string) {
-  if (mesh.meshType === 'cfMesh') {
-    throw new ConfigMappingError(
-      'cfMesh non è ancora implementato lato worker: usa blockMesh o snappyHexMesh.'
-    )
-  }
-
   return {
     mesh_type: mesh.meshType,
+    // Solo cfMesh li usa: dimensione massima di cella = global size della
+    // UI, minima un ottavo (cfMesh rifiuta min > boundary cell size).
+    max_cell_size: mesh.globalSize,
+    min_cell_size: mesh.globalSize / 8,
     domain_min: toSnakeVector(mesh.domainMin),
     domain_max: toSnakeVector(mesh.domainMax),
     cells: toSnakeVector(mesh.cells).map(Math.round),

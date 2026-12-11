@@ -67,7 +67,16 @@ def test_inputs_ok_blockmesh(tmp_path):
 
 def test_inputs_reject_unknown_mesh_type(tmp_path):
     with pytest.raises(RuntimeError, match="mesh_type non supportato"):
-        tasks.check_mesh_inputs(_case_with_dicts(tmp_path), {}, "cfMesh")
+        tasks.check_mesh_inputs(_case_with_dicts(tmp_path), {}, "foamyMesh")
+
+
+def test_inputs_cfmesh_needs_surface_and_meshdict(tmp_path):
+    case = _case_with_dicts(tmp_path, stl=True)
+    with pytest.raises(RuntimeError, match="meshDict mancante"):
+        tasks.check_mesh_inputs(case, {"stl_file": "car.stl"}, "cfMesh")
+
+    (case / "system/meshDict").write_text("x")
+    tasks.check_mesh_inputs(case, {"stl_file": "car.stl"}, "cfMesh")
 
 
 def test_inputs_missing_blockmeshdict(tmp_path):
