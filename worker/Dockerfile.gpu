@@ -5,7 +5,7 @@
 # (serve una macchina con GPU e driver NVIDIA + nvidia-container-toolkit).
 # Uso:  docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
 # e in un caso imposta  run.gpu_executor = "cuda"  (UI: Simulazione > Acceleratore).
-FROM nvidia/cuda:12.4.1-devel-ubuntu22.04
+FROM nvidia/cuda:13.5.0-devel-ubuntu22.04
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8
 
