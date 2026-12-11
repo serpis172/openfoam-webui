@@ -70,7 +70,8 @@ jobs:
       matrix:
         # build locale e runner usano Node LTS: entrambe le versioni devono
         # passare con lo stesso lockfile
-        node: ["20", "22"]
+        # vitest 5 richiede Node >= 22.12
+        node: ["22", "24"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -86,7 +87,7 @@ jobs:
       - name: Test (vitest)
         run: cd frontend && npm test
       - name: Coverage (vitest, solo Node 20)
-        if: matrix.node == '20'
+        if: matrix.node == '22'
         run: cd frontend && npm run test:coverage
       # `npm run build` rifarebbe `tsc`: qui il typecheck e' gia' passato, serve
       # solo il bundle (prima `tsc` girava due volte per ogni PR)
@@ -171,7 +172,7 @@ jobs:
           pip-audit -r worker/requirements.txt
       - uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "22"
       - name: npm audit (frontend)
         run: cd frontend && npm audit --audit-level=high
 

@@ -194,12 +194,10 @@ def streamlines_of(mesh: pv.DataSet, seeds: int, max_length: float | None) -> pv
     zs = np.linspace(zmin + 0.1 * (zmax - zmin), zmax - 0.1 * (zmax - zmin), n)
     pts = np.array([[x, y, z] for y in ys for z in zs])
     diag = float(np.linalg.norm([xmax - xmin, ymax - ymin, zmax - zmin]))
-    # max_time e' un tempo di propagazione (lunghezza / velocita'), non una
-    # lunghezza: lo si ricava dalla velocita' media del campo
-    speed = float(np.mean(np.linalg.norm(np.asarray(mesh.point_data["U"]), axis=1))) or 1.0
+    # pyvista >= 0.49 ha rimosso max_time: max_length e' gia' una lunghezza
     lines = mesh.streamlines_from_source(
         pv.PolyData(pts), vectors="U", integrator_type=45,
-        max_time=(max_length or 3 * diag) / speed, max_steps=5000,
+        max_length=float(max_length or 3 * diag), max_steps=5000,
         integration_direction="forward", compute_vorticity=False,
     )
     if lines.n_points == 0:

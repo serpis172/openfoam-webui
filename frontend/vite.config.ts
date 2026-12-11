@@ -19,18 +19,14 @@ export default defineConfig({
     assetsDir: 'assets',
     rollupOptions: {
       output: {
-        manualChunks: {
-          'three': ['three'],
-          'react-three': ['@react-three/fiber', '@react-three/drei'],
-          // solo i moduli ECharts importati da ResidualsChart (non il
-          // pacchetto intero, che supera 1 MB)
-          'charts': [
-            'echarts/core',
-            'echarts/charts',
-            'echarts/components',
-            'echarts/renderers',
-            'echarts-for-react/lib/core',
-          ],
+        // vite 8 (rolldown) accetta solo una funzione: i chunk restano gli
+        // stessi di prima (three, react-three, charts)
+        manualChunks: (id: string) => {
+          if (!id.includes('node_modules')) return undefined
+          if (id.includes('node_modules/three/')) return 'three'
+          if (id.includes('@react-three/')) return 'react-three'
+          if (id.includes('/echarts')) return 'charts'
+          return undefined
         },
       },
     },
