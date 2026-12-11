@@ -79,6 +79,29 @@ export function PhysicsWizard() {
               </p>
             </button>
           </div>
+
+          {physicsConfig.compressibility === 'compressible' && (
+            <div className="mt-3 p-3 border rounded-lg bg-muted/30">
+              <label className="block text-xs font-medium mb-1">
+                Pressione di riferimento (sovrapressione) [Pa]
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  className="w-40 px-3 py-2 rounded-lg border bg-background text-sm"
+                  value={physicsConfig.pressure ?? 0}
+                  onChange={e => setPhysicsConfig({ pressure: Number(e.target.value) })}
+                />
+                <span className="text-xs text-muted-foreground">
+                  sovrapressione rispetto a 1 atm
+                </span>
+              </div>
+              <p className="text-[10px] text-muted-foreground mt-1">
+                0 = atmosfera. In 0/p (e 0/p_rgh per i buoyant) OpenFOAM riceve la
+                pressione assoluta: {round((physicsConfig.pressure ?? 0) + ATMOSPHERIC_PRESSURE, 0)} Pa.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Thermal */}
@@ -222,6 +245,8 @@ export function PhysicsWizard() {
     </Card>
   )
 }
+
+const ATMOSPHERIC_PRESSURE = 101325
 
 function round(n: number, decimals = 1): number {
   const f = Math.pow(10, decimals)

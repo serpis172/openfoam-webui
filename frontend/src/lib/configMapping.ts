@@ -71,7 +71,7 @@ export function mapPhysicsConfig(physics: PhysicsConfig, run?: RunSettings) {
     turbulence,
     laminar: physics.turbulenceModel === 'laminar',
     velocity: [run?.velocity ?? physics.referenceValues?.velocity ?? 10, 0, 0],
-    pressure: 0,
+    pressure: physics.pressure ?? 0,
     temperature: physics.temperature ?? 300,
     gravity: physics.gravity ?? [0, 0, -9.81],
     end_time: run?.endTime ?? 1000,

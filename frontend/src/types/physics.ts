@@ -13,6 +13,14 @@ export interface PhysicsConfig {
   gravity?: [number, number, number]
   /** Kelvin. Rilevante solo quando thermal === 'heatTransfer'. */
   temperature?: number
+  /**
+   * Sovrapressione rispetto a 1 atm, in Pa (0 = ambiente).
+   * Nei casi comprimibili il backend scrive la pressione assoluta
+   * `pressure + 101325` in 0/p e 0/p_rgh, perché i solver della famiglia
+   * rho e buoyant ne ricavano la densità; negli incomprimibili il valore
+   * è usato com'è come pressione cinematica (p/ρ).
+   */
+  pressure?: number
   referenceValues?: {
     velocity: number
     length: number
