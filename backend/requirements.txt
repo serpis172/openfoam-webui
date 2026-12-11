@@ -15,7 +15,7 @@ numpy>=2,<2.3
 trimesh==4.4.9
 shapely==2.2.0
 networkx==3.7
-scipy>=1.14,<1.16
+scipy>=1.18.1,<1.19
 pyvista==0.49.3
 # pyvista 0.43 si rompe con vtk >= 9.4 (AttributeError: _association_complex_names)
 vtk==9.7.2
