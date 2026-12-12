@@ -31,7 +31,7 @@ incompressible and compressible, isothermal and buoyant).
 |---|---|
 | Workspace | Three panels: step tree with status icons, persistent 3D viewport, resizable properties panel. State is saved per project (`ui_state.json`) and restored on reload. |
 | Geometry | STL upload, preview, statistics, **analysis** (watertightness, frontal area, units check), **repair**, Reynolds number, turbulence-model suggestion, first-cell height for y⁺ = 1 and 30, suggested domain/cells and **safe `locationInMesh`**. |
-| Meshing | `blockMesh`, `snappyHexMesh` (surface/volume refinement, distance refinement, refinement boxes, boundary layers) and `cfMesh` (`cartesianMesh`, internal or external domain, max/min cell size). `checkMesh` parsing; degenerate meshes reported as invalid. The worker image does **not** build cfMesh yet, see [Known limitations](#known-limitations). |
+| Meshing | `blockMesh`, `snappyHexMesh` (surface/volume refinement, distance refinement, refinement boxes, boundary layers) and `cfMesh` (`cartesianMesh`, internal or external domain, max/min cell size). `checkMesh` parsing; degenerate meshes reported as invalid. cfMesh is built into the worker image (see [Known limitations](#known-limitations)). |
 | Physics | Steady/transient, incompressible/compressible, isothermal/heat transfer, laminar / k-ω SST / k-ε / Spalart–Allmaras, material library, gravity. |
 | Boundary conditions | Per-patch editor, validated against the patches that really exist (HTTP 422 with the list of available patches otherwise). |
 | Solver | Whitelisted solvers, serial or MPI (`decomposePar`/`reconstructPar`), cooperative cancel, timeout, per-case Redis lock. |
@@ -298,9 +298,8 @@ docs/      en/ it/ images/
 
 ## Known limitations
 
-* cfMesh is supported by the generator, the worker and the UI, but `worker/Dockerfile`
-  does not compile it yet: `cartesianMesh` is missing from the image, so the mesh job stops
-  at that step. Build cfMesh into the worker image to use it.
+* cfMesh is supported end to end: `worker/Dockerfile` now builds it from source
+  (fork ported to OpenFOAM v2406) and installs `cartesianMesh` into the image.
 * No named selections / per-region refinement from the 3D view.
   See [`ROADMAP.md`](../../ROADMAP.md) for status and rationale.
 * The login is one account. There is no user list, no per-user case ownership.

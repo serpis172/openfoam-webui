@@ -40,16 +40,30 @@ ENV PATH=/opt/openfoam2406/platforms/linux64GccDPInt32Opt/bin:$PATH
 RUN if [ ! -e /opt/openfoam2406/etc/bashrc ] && [ -d /usr/lib/openfoam/openfoam2406 ]; then \
         ln -s /usr/lib/openfoam/openfoam2406 /opt/openfoam2406; \
     fi \
-    && bash -c 'source "$OPENFOAM_BASHRC" && blockMesh -help >/dev/null' \
+    && bash -c 'source "$OPENFOAM_BASHRC" && blockMesh -help >/dev/null && cartesianMesh -help >/dev/null' \
     || (echo "ERRORE: OpenFOAM non utilizzabile via $OPENFOAM_BASHRC" >&2; exit 1)
 
-# cfMesh (terzo mesher, opzionale). La sorgente va scaricata dal sito del
-# progetto (https://sourceforge.net/projects/cfmesh/) e compilata con
-# OpenFOAM attivo: clone + Allwmake + copia dei binari in PATH. Fino a
-# quando non viene aggiunto all'immagine, un job cfMesh si ferma al passo
-# cartesianMesh con un errore chiaro (gestito in tasks.py::run_step).
-# RUN cd /tmp && wget -q https://.../cfMesh-*.tar.gz && tar -xzf ... && \
-#     cd cfMesh-* && source "$OPENFOAM_BASHRC" && ./Allwmake
+# cfMesh (terzo mesher). Compilato dal fork portato a OpenFOAM v2406:
+# clone + Allwmake, poi copia dei binari/librerie nell'installazione di
+# sistema di OpenFOAM, cosi' cartesianMesh e' in PATH quando il worker
+# esegue un job cfMesh. Se la build fallisce, il build dell'immagine
+# fallisce (meglio qui che a runtime con "command not found").
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    build-essential \
+    zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN bash -lc 'set -e; \
+    source /opt/openfoam2406/etc/bashrc; \
+    rm -rf /tmp/cfmesh; \
+    git clone --depth 1 https://github.com/Codeynamics/cfMesh-Installation-v2406.git /tmp/cfmesh; \
+    cd /tmp/cfmesh; \
+    ./Allwmake; \
+    if [ -x "$$FOAM_USER_APPBIN/cartesianMesh" ]; then cp "$$FOAM_USER_APPBIN/cartesianMesh" "$$FOAM_APPBIN/"; fi; \
+    if [ -d "$$FOAM_USER_LIBBIN" ]; then cp -n "$$FOAM_USER_LIBBIN"/* "$$FOAM_LIBBIN/" 2>/dev/null || true; fi; \
+    cartesianMesh -help >/dev/null' \
+    || (echo "ERRORE: build cfMesh fallito" >&2; exit 1)
 
 WORKDIR /app
 

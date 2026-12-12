@@ -2,6 +2,7 @@ import type { MeshSettings } from '@/types/mesh'
 import type { PhysicsConfig } from '@/types/physics'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
 import type { RunSettings } from '@/stores/wizardStore'
+import type { FunctionObjectConfig } from '@/types/functionObjects'
 import { getMaterial } from '@/lib/materials'
 
 // Deve restare sincronizzato con backend/app/models.py ALLOWED_SOLVERS
@@ -204,6 +205,7 @@ export function buildCaseConfig(input: {
   boundaries: BoundaryCondition[]
   stlFileName?: string
   run?: RunSettings
+  functionObjects?: FunctionObjectConfig[]
 }) {
   const wallPatchNames = input.boundaries
     .filter(bc => bc.type === 'wall' || bc.type === 'movingWall' || bc.type === 'noSlipWall' || bc.type === 'slipWall')
@@ -213,12 +215,28 @@ export function buildCaseConfig(input: {
   // automatico per i solver termici, non serve un pannello dedicato
   // per una cosa che ha senso sempre in questo caso - se non ci sono
   // pareti non viene aggiunto nulla di inutile.
-  const functionObjects: any[] = []
-  if (wallPatchNames.length > 0) {
-    functionObjects.push({ type: 'forces', name: 'forces', patches: wallPatchNames, fields: [], rho: 1.225, origin: [0, 0, 0], probe_locations: [] })
-  }
-  if (BUOYANT_SOLVERS.has(input.physics.solver) && wallPatchNames.length > 0) {
-    functionObjects.push({ type: 'wallHeatFlux', name: 'wallHeatFlux', patches: wallPatchNames, fields: [], rho: 1.225, origin: [0, 0, 0], probe_locations: [] })
+  // Se l'utente ha configurato function objects dal pannello, usali cosi'
+  // come sono; altrimenti mantieni il comportamento precedente
+  // (forces automatico sulle pareti, wallHeatFlux per i solver termici).
+  let functionObjects: any[]
+  if (input.functionObjects && input.functionObjects.length > 0) {
+    functionObjects = input.functionObjects.map(fo => ({
+      type: fo.type,
+      name: fo.name,
+      patches: fo.patches,
+      fields: fo.fields,
+      rho: fo.rho,
+      origin: fo.origin,
+      probe_locations: fo.probe_locations,
+    }))
+  } else {
+    functionObjects = []
+    if (wallPatchNames.length > 0) {
+      functionObjects.push({ type: 'forces', name: 'forces', patches: wallPatchNames, fields: [], rho: 1.225, origin: [0, 0, 0], probe_locations: [] })
+    }
+    if (BUOYANT_SOLVERS.has(input.physics.solver) && wallPatchNames.length > 0) {
+      functionObjects.push({ type: 'wallHeatFlux', name: 'wallHeatFlux', patches: wallPatchNames, fields: [], rho: 1.225, origin: [0, 0, 0], probe_locations: [] })
+    }
   }
 
   return {

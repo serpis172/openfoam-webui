@@ -288,9 +288,8 @@ docs/      en/ it/ images/
 
 ## Limiti noti
 
-* cfMesh è supportato da generatore, worker e UI, ma `worker/Dockerfile` non lo compila ancora:
-  `cartesianMesh` manca dall'immagine, quindi il job di mesh si ferma a quel passo.
-  Per usarlo va compilato cfMesh nell'immagine del worker.
+* cfMesh è supportato end-to-end: `worker/Dockerfile` lo compila da sorgente
+  (fork portato a OpenFOAM v2406) e installa `cartesianMesh` nell'immagine.
 * Niente selezioni con nome / raffinamento per regione dalla vista 3D.
   Vedi [`ROADMAP.md`](../../ROADMAP.md) per stato e motivazioni.
 * Il login è un solo account. Non c'è elenco utenti né proprietà dei casi per utente.

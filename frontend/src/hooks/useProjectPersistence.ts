@@ -16,6 +16,7 @@ function payloadOf(): PersistedState {
     physicsConfig: s.physicsConfig,
     boundaryConditions: s.boundaryConditions,
     runSettings: s.runSettings,
+    functionObjects: s.functionObjects,
   }
 }
 

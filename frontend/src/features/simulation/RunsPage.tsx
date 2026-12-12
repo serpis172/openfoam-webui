@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { RunsTable } from '@/components/tables/RunsTable'
 import { RunMonitoring } from './RunMonitoring'
 import { RunSettingsCard } from './RunSettingsCard'
+import { FunctionObjectsCard } from './FunctionObjectsCard'
 import { runsApi } from '@/api/runs'
 import { projectsApi } from '@/api/projects'
 import { formatApiError } from '@/api/client'
@@ -17,7 +18,7 @@ export function RunsPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { currentProject } = useProjectStore()
-  const { meshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings } = useWizardStore()
+  const { meshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings, functionObjects } = useWizardStore()
 
   // ponytail: prima leggeva runsApi.logs() (file di log, {name, tail})
   // e lo passava a RunsTable che si aspetta Run[] ({id, status, ...}) -
@@ -47,6 +48,7 @@ export function RunsPage() {
         boundaries: boundaryConditions,
         stlFileName: geometryFileName ?? undefined,
         run: runSettings,
+        functionObjects,
       })
       await projectsApi.updateConfig(currentProject.id, config)
 
@@ -84,6 +86,7 @@ export function RunsPage() {
       </div>
 
       <RunSettingsCard />
+      <FunctionObjectsCard />
       <RunsTable
         runs={runs || []}
         onCancelled={() => queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })}

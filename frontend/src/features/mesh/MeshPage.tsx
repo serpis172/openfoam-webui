@@ -16,7 +16,7 @@ import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
 export function MeshPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings } = useWizardStore()
+  const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings, functionObjects } = useWizardStore()
   const { currentProject } = useProjectStore()
   const [meshJobId, setMeshJobId] = useState<string | null>(null)
 
@@ -63,6 +63,7 @@ export function MeshPage() {
         boundaries: boundaryConditions,
         stlFileName: geometryFileName ?? undefined,
         run: runSettings,
+        functionObjects,
       })
       await projectsApi.updateConfig(currentProject.id, config)
 

@@ -3,6 +3,7 @@ import { defaultBoundaryConditions } from '@/lib/availablePatches'
 import type { PhysicsConfig } from '@/types/physics'
 import type { MeshSettings } from '@/types/mesh'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
+import type { FunctionObjectConfig } from '@/types/functionObjects'
 
 /** Impostazioni di esecuzione: prima erano costanti nascoste in
  * configMapping (velocita' 10 m/s, 1000 iterazioni, ...) e l'utente non
@@ -28,6 +29,7 @@ export interface PersistedState {
   physicsConfig: PhysicsConfig
   boundaryConditions: BoundaryCondition[]
   runSettings: RunSettings
+  functionObjects: FunctionObjectConfig[]
 }
 
 interface WizardState extends PersistedState {
@@ -44,6 +46,7 @@ interface WizardState extends PersistedState {
   setPhysicsConfig: (config: Partial<PhysicsConfig>) => void
   setBoundaryConditions: (conditions: BoundaryCondition[]) => void
   setRunSettings: (settings: Partial<RunSettings>) => void
+  setFunctionObjects: (objects: FunctionObjectConfig[]) => void
   hydrate: (state: Partial<PersistedState> | null) => void
   reset: () => void
 }
@@ -96,6 +99,7 @@ const initial = (): PersistedState => ({
   physicsConfig: defaultPhysicsConfig,
   boundaryConditions: [],
   runSettings: defaultRunSettings,
+  functionObjects: [],
 })
 
 export const useWizardStore = create<WizardState>((set) => ({
@@ -115,6 +119,8 @@ export const useWizardStore = create<WizardState>((set) => ({
     set((s) => ({ boundaryConditions: conditions, revision: s.revision + 1 })),
   setRunSettings: (settings) =>
     set((s) => ({ runSettings: { ...s.runSettings, ...settings }, revision: s.revision + 1 })),
+  setFunctionObjects: (objects) =>
+    set((s) => ({ functionObjects: objects, revision: s.revision + 1 })),
 
   // hydrate/reset NON incrementano revision: caricare lo stato dal server
   // non deve innescare un salvataggio identico
@@ -137,6 +143,7 @@ export const useWizardStore = create<WizardState>((set) => ({
         meshSettings,
         physicsConfig: { ...base.physicsConfig, ...(state?.physicsConfig ?? {}) },
         runSettings: { ...base.runSettings, ...(state?.runSettings ?? {}) },
+        functionObjects: state?.functionObjects ?? [],
         boundaryConditions,
         geometryFile: null,
         hydrated: true,
