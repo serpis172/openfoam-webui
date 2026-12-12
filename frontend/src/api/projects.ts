@@ -1,4 +1,4 @@
-import { get, post, del } from './client'
+import { get, post, patch, del } from './client'
 import type { Project, ProjectListResponse, CreateProjectRequest } from '@/types/project'
 
 interface RawCaseMeta {
@@ -53,6 +53,11 @@ export const projectsApi = {
 
   create: async (data: CreateProjectRequest): Promise<Project> => {
     const res = await post<RawCaseMeta>('/cases/', data)
+    return normalizeProject(res)
+  },
+
+  update: async (id: string, data: { name?: string; description?: string }): Promise<Project> => {
+    const res = await patch<RawCaseMeta>(`/cases/${id}`, data)
     return normalizeProject(res)
   },
 

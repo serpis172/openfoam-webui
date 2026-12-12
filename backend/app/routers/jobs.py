@@ -10,7 +10,7 @@ from pathlib import Path
 import redis
 import redis.asyncio as aioredis
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import PlainTextResponse, StreamingResponse
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from app.case_series import forces_csv, residuals_csv
@@ -535,30 +535,6 @@ def case_mesh_report(case_id: str):
         "case_id": case_id,
         "mesh_report": mesh_report,
     }
-
-
-@router.get("/case/{case_id}/stream")
-def case_stream(request: Request, case_id: str):
-    case_dir = case_dir_or_404(case_id)
-
-    async def event_stream():
-        # ponytail: async + asyncio.sleep, non thread bloccato per client.
-        # Disconnect check + tetto ore evita stream orfani infiniti.
-        max_iterations = 3600  # ~2h a 2s/iterazione, poi il client rifà GET
-        for _ in range(max_iterations):
-            if await request.is_disconnected():
-                break
-
-            logs = sorted(case_dir.glob("log.*"))
-            payload = {"case_id": case_id, "logs": []}
-
-            for log in logs[-3:]:
-                payload["logs"].append({"name": log.name, "tail": tail_lines(log, 20)})
-
-            yield f"data: {json.dumps(payload)}\n\n"
-            await asyncio.sleep(2)
-
-    return StreamingResponse(event_stream(), media_type="text/event-stream")
 
 
 @router.websocket("/case/{case_id}/ws")

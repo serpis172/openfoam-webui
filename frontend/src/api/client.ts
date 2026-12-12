@@ -6,6 +6,29 @@ const API_BASE = '/api'
 // ignorato lato server.
 const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
 
+export function formatApiError(err: unknown): string {
+  const anyErr = err as any
+  const detail = anyErr?.detail ?? anyErr?.response?.data?.detail ?? anyErr?.response?.data
+  if (typeof detail === 'string' && detail.trim()) return detail
+  if (Array.isArray(detail)) {
+    const parts = detail
+      .map((d: any) => {
+        const loc = Array.isArray(d?.loc) ? d.loc.filter((x: any) => x !== 'body').join('.') : ''
+        const msg = d?.msg ?? d?.message ?? ''
+        return loc ? `${loc}: ${msg}` : String(msg)
+      })
+      .filter(Boolean)
+    if (parts.length) return parts.join('; ')
+  }
+  if (detail && typeof detail === 'object') {
+    if (typeof detail.message === 'string') return detail.message
+    try { return JSON.stringify(detail) } catch { /* fallthrough */ }
+  }
+  const msg = anyErr?.message
+  if (typeof msg === 'string' && msg.trim() && msg !== 'Network Error') return msg
+  return 'Errore API'
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -35,7 +58,7 @@ apiClient.interceptors.response.use(
   (error) => {
     const status = error.response?.status
     const detail = error.response?.data?.detail
-    const message = (typeof detail === 'string' && detail) || error.message || 'Errore API'
+    const message = formatApiError({ detail, response: error.response, message: error.message })
     console.error('API Error:', message)
 
     // 401 = sessione scaduta/revocata. L'evento evita un import circolare

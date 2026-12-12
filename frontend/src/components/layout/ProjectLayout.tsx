@@ -11,6 +11,7 @@ import { useProjectStore } from '@/stores/projectStore'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useProjectPersistence } from '@/hooks/useProjectPersistence'
 import { ProjectViewport } from '@/components/viewport/ProjectViewport'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { cn } from '@/lib/utils'
 
 type StepState = 'done' | 'warn' | 'todo' | 'busy'
@@ -38,6 +39,9 @@ export function ProjectLayout() {
   const hydrated = useWizardStore((s) => s.hydrated)
   const geometryFileName = useWizardStore((s) => s.geometryFileName)
   const bcCount = useWizardStore((s) => s.boundaryConditions.length)
+  const solver = useWizardStore((s) => s.physicsConfig.solver)
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState('')
 
   const [width, setWidth] = useState(() => Number(localStorage.getItem('ofw.propsWidth')) || 460)
   const dragging = useRef(false)
@@ -83,7 +87,7 @@ export function ProjectLayout() {
   const state: Record<string, StepState> = {
     geometry: geometryFileName ? 'done' : 'todo',
     mesh: meshQ.data?.status === 'ready' ? (meshQ.data.valid === false ? 'warn' : 'done') : 'todo',
-    physics: 'done',
+    physics: solver !== 'simpleFoam' ? 'done' : 'todo',
     'boundary-conditions': bcCount > 0 ? 'done' : 'todo',
     runs: !lastRun ? 'todo' : ['queued', 'preparing', 'meshing', 'running', 'postprocessing'].includes(lastRun.status) ? 'busy' : lastRun.status === 'completed' ? 'done' : 'warn',
     results: lastRun?.status === 'completed' ? 'done' : 'todo',
@@ -95,7 +99,23 @@ export function ProjectLayout() {
       <div className="h-10 shrink-0 border-b bg-panel text-slate-200 flex items-center gap-3 px-3 text-sm">
         <Link to="/projects" className="flex items-center gap-1 text-slate-300 hover:text-white"><ArrowLeft className="w-4 h-4" /> Progetti</Link>
         <span className="text-slate-500">/</span>
-        <span className="font-medium truncate">{data.meta.name}</span>
+        {editingName ? (
+          <input
+            autoFocus
+            className="font-medium truncate bg-white/10 rounded px-1 text-white"
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={async () => {
+              setEditingName(false)
+              if (nameDraft.trim() && nameDraft !== data.meta.name) {
+                try { await projectsApi.update(projectId!, { name: nameDraft.trim() }) } catch { /* ignore */ }
+              }
+            }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
+          />
+        ) : (
+          <button className="font-medium truncate hover:underline" onClick={() => { setNameDraft(data.meta.name); setEditingName(true) }} title="Rinomina">{data.meta.name}</button>
+        )}
         <span className="text-xs text-slate-400">{data.meta.solver}</span>
         <div className="flex-1" />
         <span className={cn('flex items-center gap-1 text-xs', saveStatus === 'error' ? 'text-bad' : 'text-slate-400')}>
@@ -134,7 +154,9 @@ export function ProjectLayout() {
           role="separator" aria-orientation="vertical" aria-label="Ridimensiona pannello proprietà"
         />
         <aside className="dark panel-dark shrink-0 overflow-y-auto lg:h-auto flex-1 lg:flex-none" style={{ width: window.innerWidth >= 1024 ? width : undefined }}>
-          <Outlet />
+          <ErrorBoundary>
+            <Outlet />
+          </ErrorBoundary>
         </aside>
       </div>
     </div>

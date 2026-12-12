@@ -164,7 +164,7 @@ Legenda: ✅ fatto e coperto da test · 🟡 fatto ma non verificabile senza Ope
 | 2.1 Layout a 3 pannelli | ✅ | `ProjectLayout` + viewport persistente. Screenshot in `docs/images/`. |
 | 2.2 WebSocket | ✅ | Pub/Sub Redis → WS, snapshot iniziale, fallback a polling. SSE mantenuto per compatibilità. |
 | 3.1 Aero Intelligence Engine | ✅ | `geometry_analysis.py`: Reynolds, turbolenza, y⁺, dominio, `locationInMesh` sicuro, riparazione. Le formule sono stime da lastra piana: indicative, non sostituiscono il giudizio dell'utente. |
-| 3.2 cfMesh | ❌ | Non incluso nei pacchetti `.deb` ESI: serve compilarlo dai sorgenti; inoltre per flussi esterni richiede la generazione di una superficie di dominio con patch. Senza OpenFOAM per verificare, implementarlo avrebbe prodotto codice non testabile. |
+| 3.2 cfMesh | 🟡 | Codice portato il 2026-12-12: `system/meshDict` (`generate_cfmesh_dict`), `cartesianMesh` nel worker, selettore in UI, dominio interno/esterno con superficie `_domain.stl` e patch nominate, max/min cell size. Coperto da test sui dizionari e sul worker. **Manca il binario:** `worker/Dockerfile` non compila cfMesh, quindi un job cfMesh si ferma al passo `cartesianMesh` finché non lo si aggiunge all'immagine. Mai eseguito su OpenFOAM reale. |
 | 3.2 interFoam | ✅ | Flussi incomprimibili a superficie libera: `alpha.water`, `transportProperties` bifase, `setFieldsDict`, `g`, `p_rgh`, `nut`; il worker lancia `setFields` prima del solver. Verificato su OpenFOAM 2412 (damBreak-like). I solver multifase comprimibili restano fuori. |
 | 3.2 Named selections | ❌ | Richiede il parsing dei solid/regioni dell'STL, picking 3D e mappatura su `regions{}` di snappy + BC. Non implementato. (Il raffinamento per box nominato è già disponibile via `refinement_boxes`.) |
 | 4.1 Rimozione trame | ✅ | Container `viz/` eliminato. |
@@ -177,6 +177,9 @@ Il resto del file sopra è il piano originale, conservato come registro delle de
 ---
 
 # Audit completo — 2026-12-11 (su `main`, versione 5.0.0)
+
+> **Superato in parte:** lo stato aggiornato, le percentuali e il piano di lavoro sono nella sezione
+> «Audit completo — 2026-12-12 (2° ciclo)» in fondo al file. Questa sezione resta come registro.
 
 Questo audit sostituisce, per il lavoro futuro, le sezioni 1–5 qui sopra: quelle restano come registro
 delle decisioni, ma lo stato reale e le priorità sono quelle di questa sezione.
@@ -206,7 +209,7 @@ codice, non da uno script. Nessuno dei tre era nella tabella di stato precedente
 | Area | Peso | Stato | Perché |
 |---|---|---|---|
 | Motore dizionari + validazione | 15% | **95%** | Tipizzato, riletto con foamlib, 96–98% di copertura. Manca solo la migrazione completa a foamlib (§1.1, bloccata da una limitazione reale della libreria). |
-| Pipeline meshing | 15% | **75%** | `blockMesh`/`snappyHexMesh` solidi e con controlli pre-flight; mancano cfMesh, feature snapping, named selections, patch di dominio configurabili (le 3 patch sono hard-coded). |
+| Pipeline meshing | 15% | **75%** | `blockMesh`/`snappyHexMesh` solidi e con controlli pre-flight; mancano feature snapping, named selections, patch di dominio configurabili (le 3 patch sono hard-coded). **Aggiornamento 2026-12-12:** cfMesh c'è nel codice (dict, worker, UI), ma il binario non è nell'immagine del worker; la percentuale non cambia finché non gira davvero. |
 | Esecuzione solver | 10% | **85%** | Lock, cancel cooperativo, timeout per step, MPI, residui live. Non verificato su OpenFOAM reale in questo ambiente; concurrency 1. |
 | Risultati / post-processing | 10% | **80%** | Slice/clip/streamline/iso lato server funzionanti. Mancano forze, sonde, export dei campi, isosuperfici di vettori. |
 | API e sicurezza | 10% | **90%** | Whitelist, `safe_join`, lock, 409/422 corretti. Manca auth multi-utente (dichiarato) e un `PATCH` sui metadati del caso. |
@@ -358,3 +361,309 @@ prerequisiti del primo giro utente completo.
 
 Le percentuali restano una stima: variano con il peso che si dà a «prodotto» rispetto a «motore». Il numero che
 conta è che i primi due P0 sono verificati e riproducibili con uno script, e che nessun test attuale li copre.
+
+---
+
+# Aggiornamento — 2026-12-12 (port del branch `freebuff/dacd7986ea13f9f7d5058615`)
+
+`main` è una riscrittura più recente dello stesso progetto, quindi il port è stato un adattamento, non un
+cherry-pick: sono entrate solo le funzioni davvero assenti. Sei commit, ognuno con i test aggiornati.
+
+| Commit | Funzione | Stato |
+|---|---|---|
+| `6d42f71` | cfMesh come terzo mesher (`meshDict`, `cartesianMesh`, max/min cell size) | 🟡 codice e test; binario non nell'immagine |
+| `6bd5e4d` | Login a sessioni: cookie HttpOnly, sessione in Redis (fallback in memoria), scrypt, rate limit, `/api/auth/{mode,login,logout,session}`, pagina di login e logout | ✅ test backend; UI non provata in browser |
+| `3644898` | Analisi e riparazione STL via API, dominio suggerito dalla geometria, export CSV di forze e residui | ✅ test backend |
+| `0f8c14b` | CI su ogni branch con annotazioni `::error`; scelta dominio interno/esterno in UI per cfMesh | ✅ workflow |
+| `414e287` | Stime di Reynolds e altezza prima cella nel passo Fisica (`aeroEstimates.ts`) | ✅ test frontend |
+| `6c08d55` | Convenzione di pressione: il valore inserito è quello effettivamente scritto nel dizionario | ✅ |
+
+## Cosa non è stato portato, e perché
+
+* **Viewer vtk.js nel browser** (`44354ec`, `2aaa1ff`): `main` calcola i risultati lato server
+  (`results_service.py`) e li disegna con three.js. Due viewer sarebbero codice morto.
+  Resta valida la deviazione del §4.2: vtk.js non legge `internal.vtu`.
+* **Licenza Apache** (`c3b1361`): `main` è MIT; le due non convivono.
+* **Commit già presenti in forma equivalente** (`4958233`, `1641c38`, `646252b`, `e50bae7`, `e1699bc`,
+  `46875e4`, `64c8d06`): lock Redis, gestione mesh degeneri, export, fix UI. Portarli avrebbe
+  duplicato codice.
+
+## Cosa resta fuori adesso
+
+1. **cfMesh nell'immagine del worker.** Manca il blocco di build (clone + `Allwmake`) e il `PATH` per
+   `cartesianMesh`. Fino ad allora la feature è raggiungibile dalla UI ma il job fallisce con
+   «command not found» al passo `cartesianMesh`. Non verificato: build Docker non eseguibile qui.
+2. **Named selections / raffinamento per regione dalla vista 3D** (invariato, §3.2).
+3. **Login multiutente.** Il login è un solo account: niente elenco utenti, ruoli o casi per utente.
+   `API_KEY` resta un lucchetto sulla porta.
+4. **Verifica su OpenFOAM reale** di `cartesianMesh` e `changeDictionary` con dominio esterno: qui non
+   c'è OpenFOAM, quindi i test coprono solo i dizionari generati.
+5. **Prova in browser** di login, selettore cfMesh e stime aero: non eseguita in questa sessione.
+
+## Verifiche eseguite dopo il port
+
+Backend `249 passed, 5 skipped`; worker `102 passed, 1 skipped`; frontend `tsc --noEmit` 0 errori,
+`vitest run` 14 file / 63 test, `vite build` ok (solo warning chunk > 500 kB).
+
+Lo stato delle fasi A–F della §H non cambia: il lavoro portato non chiude i P0 dell'audit.
+
+---
+
+# Audit completo — 2026-12-12 (2° ciclo, su `main` @ `6c08d55`)
+
+Secondo audit completo: codice, architettura, UI e UX. Aggiorna le percentuali del primo audit e
+sostituisce il piano §H. I difetti P0 sono stati **riprodotti oggi con uno script**, non copiati dal
+ciclo precedente.
+
+## A. Misure eseguite oggi
+
+Comandi lanciati in questa sessione, con l'esito reale:
+
+| Controllo | Comando | Esito |
+|---|---|---|
+| Test backend | `pytest backend -q` | ✅ **249 passati, 5 saltati** (11,8 s) |
+| Copertura backend | `pytest backend --cov=app -q` | ✅ **89%** (`main.py` 76%, `models.py` 96%) |
+| Test worker | `pytest worker -q` | ✅ **102 passati, 1 saltato** |
+| Typecheck frontend | `npx tsc --noEmit` | ✅ 0 errori |
+| Lint frontend | `npm run lint` | ✅ 0 errori |
+| Test frontend | `vitest run` | ✅ 14 file, 63 test |
+| Copertura frontend | `vitest run --coverage` | ⚠️ **25,6% istruzioni** (era 15,2%): `api/` 0%, `features/` 0%, `authStore.ts` 0% |
+| Build frontend | `vite build` | ✅ ok, chunk: `index` **416 kB**, `charts` **542 kB**, `react-three` **946 kB** (gzip 136/183/252 kB) |
+| Riproduzione P0-1 | `CaseConfig(boundaries=[])` + `generate_case_files` | ❌ `0/U` **non contiene** `inlet`: `boundaryField\n{\n}` vuoto |
+| Riproduzione P0-2 | `CaseConfig` con preset «External Aerodynamics» | ❌ rifiutato: `farfield`/`body` non sono patch della mesh |
+
+Non misurati: lint Python (`ruff` non installato in questa VM; il job CI lo esegue), build Docker,
+run OpenFOAM reale, resa in browser.
+
+## B. Percentuale di completamento (pesata sul valore per l'utente)
+
+| Area | Peso | 2026-12-11 | **Ora** | Perché |
+|---|---|---|---|---|
+| Motore dizionari + validazione | 15% | 95% | **95%** | Invariato: tipizzato, riletto con foamlib, 96–98% di copertura. |
+| Pipeline meshing | 15% | 75% | **78%** | cfMesh nel codice, ma il binario non è nell'immagine e le patch restano 3 fisse. |
+| Esecuzione solver | 10% | 85% | **87%** | Lock Redis, cancel, timeout per step. Non provato su OpenFOAM qui; 1 job alla volta. |
+| Risultati / post-processing | 10% | 80% | **82%** | Export CSV forze/residui; mancano forze calcolate per gli incomprimibili e sonde. |
+| API e sicurezza | 10% | 90% | **92%** | Login a sessioni, rate limit, cookie `HttpOnly`/`SameSite=Lax`. Un solo account. |
+| UI (componenti, coerenza) | 10% | 65% | **68%** | Pagina Impostazioni e AuthGate reali; indicatori di passo ancora falsi, nessun error boundary. |
+| UX / flusso utente | 15% | 55% | **58%** | Analisi STL e login aiutano; i tre P0 sono ancora aperti. |
+| Design system / palette §0 | 5% | 70% | **72%** | Palette applicata; font dichiarati e mai caricati. |
+| Test e CI | 5% | 75% | **80%** | Frontend 15%→25,6%, CI su ogni branch, nessuna soglia di copertura. |
+| Documentazione | 3% | 80% | **81%** | Bilingue e onesta; `docs/*/API.md` non cita `/api/auth`. |
+| Operazioni / deploy | 2% | 80% | **82%** | Compose, healthcheck, limiti di memoria. Nessuna pulizia automatica dei casi. |
+
+**Stato complessivo: 79%** (media pesata: 7925/100).
+
+Tre letture diverse, tutte vere:
+
+* **Motore** (dizionari, meshing, solver, API): **~90%**.
+* **Piattaforma usabile da un utente esperto**: **~87%**.
+* **Prodotto pronto per un utente nuovo**: **~66%**, perché il primo giro si rompe ancora sui P0.
+
+Il +2% rispetto al 77% viene da login, analisi STL, export CSV, stime aero e copertura frontend.
+Non viene dai P0: sono tutti e tre ancora aperti.
+
+## C. Cosa manca (funzioni non presenti)
+
+1. **Forze e coefficienti (Cd, Cl, Cm).** È l'output principale di un caso aerodinamico e non esiste:
+   `configMapping.ts:199-207` scrive `function_objects: []` per ogni solver non buoyant, quindi nemmeno
+   `postProcessing/forces` viene prodotto. Non c'è UI per configurare patch, centro di rotazione, rho.
+2. **Sonde (probes).** Il modello `FunctionObject` le supporta (`models.py`), la UI no: nessun punto di
+   misura, nessun grafico nel tempo.
+3. **Named selections / raffinamento per regione dalla vista 3D.** Invariato dal piano §3.2.
+4. **Patch per faccia nel `blockMeshDict`.** Oggi esistono solo `inlet`, `outlet`, `walls`. Mancano
+   `front`/`back` (2D con `empty`), simmetria su un lato, `wedge` assialsimmetrico: la UI offre quei tipi
+   di BC (`BCEditDialog.tsx:21-23`) ma nessuna mesh può soddisfarli.
+5. **Multiutente e ruoli.** Login a un solo account; casi condivisi; `API_KEY` nel bundle JS.
+6. **Pulizia automatica dei casi.** `MAX_CASES=100` blocca la creazione (`cases.py:57`), ma non esiste
+   un job che elimini casi vecchi: a 100 casi l'utente non può più creare nulla.
+7. **Confronto tra run.** Lo storico esiste, ma non si possono sovrapporre residui o forze di due run.
+8. **Report esportabile.** Ci sono CSV di forze e residui; manca un PDF/immagine con mesh, BC e risultati.
+9. **Interfaccia multilingua.** La UI è solo in italiano, la documentazione è bilingue.
+10. **Modelli LES/DES.** `configMapping.ts:22-27` li blocca con un messaggio: corretto, ma sono una
+    funzione attesa in un prodotto CFD.
+11. **GPU misurata.** `GKOCG` è generato, ma nessuno speed-up è stato misurato (invariato §5.1).
+12. **cfMesh usabile.** Codice, UI e test ci sono; il binario no (§D-1).
+
+## D. Cosa è incompleto (difetti verificati oggi)
+
+### P0 — bloccano il primo giro di un utente nuovo
+
+**P0-1 · Nessuna BC predefinita → `0/U` senza patch → il solver non parte.**
+* `wizardStore.ts:94` parte con `boundaryConditions: []`; `hydrate()` non aggiunge default.
+* `mapBoundaryConditions` (`configMapping.ts:131`) mappa una lista vuota in una lista vuota, senza errore.
+* Riprodotto: `0/U` contiene `boundaryField\n{\n}`; `simpleFoam` si fermerebbe con «Cannot find patchField
+  entry for inlet». La mesh invece si genera, quindi l'utente vede una mesh valida e un errore criptico dopo.
+* Fix: `lib/availablePatches.ts` con `defaultBoundaryConditions(mesh, stl)`; usarli in `hydrate()` quando lo
+  stato salvato è `null`; `mapBoundaryConditions` lancia `ConfigMappingError` su lista vuota; banner nella
+  pagina BC quando `bcCount === 0`.
+
+**P0-2 · Tre preset su quattro nominano patch che non esistono.**
+* `BCPresets.tsx:35` (`farfield`), `:37` (`body`), `:60` (`hotFins`), `:66` (`ductWalls`), `:81-83`
+  (`hotWall`, `coldWall`, `openings`) contro `models.py::_available_patches` che restituisce solo
+  `inlet`, `outlet`, `walls` (+ stem STL per snappy/cfMesh).
+* Riprodotto: «External Aerodynamics» → 422. Il backend ha ragione; il preset è inapplicabile per costruzione.
+* Fix: una sola fonte di verità per le patch (endpoint `GET /api/cases/{id}/patches` che legge la config);
+  `BCPresets` disabilita i preset incompatibili e spiega perché; in `BCEditDialog` il campo «Patch» diventa
+  una `<select>` con le patch disponibili (testo libero solo se la mesh non esiste ancora).
+
+**P0-3 · I 422 diventano «[object Object]» nei toast.**
+* `client.ts:38`: `detail` è accettato solo se stringa. FastAPI restituisce una **lista** di `{loc, msg}` per
+  gli errori di validazione, quindi il messaggio utile diventa illeggibile.
+* In più `MeshPage.tsx` e `RunsPage.tsx` leggono `err?.response?.data?.detail` su un `ApiError`, che ha
+  `detail` e non `response`: il ramo non scatta mai.
+* Fix: `formatApiError(err)` che gestisce stringa, lista (`mesh.domain_max: ...`) e corpo vuoto; usarlo in
+  `client.ts`, `MeshPage`, `RunsPage`, `ProjectCard`, `FilesPage`.
+
+### P1 — funzioni incomplete o incoerenti
+
+1. **cfMesh non parte.** `worker/Dockerfile` non compila cfMesh e non aggiunge `cartesianMesh` al `PATH`;
+   `run_step` lancia `subprocess.Popen` senza gestire `FileNotFoundError`, quindi il job si ferma con un
+   traceback invece di «cfMesh non installato nell'immagine».
+2. **Nessuna rinomina del progetto.** `cases.py` non ha `PATCH /cases/{id}`: nome, descrizione e solver sono
+   immutabili dopo la creazione. Serve `CaseUpdate` + `ensure_case_free` + rinomina inline nel breadcrumb.
+3. **Dashboard senza paginazione.** `Dashboard.tsx:46` chiama `projectsApi.list({q, solver, status})`; il
+   backend espone `page`, `size`, `total` (`cases.py:97-163`) e la UI li ignora. Oltre il 20° progetto non è
+   raggiungibile. Fix: stato pagina in query string, «20 di N», taglia 24/48.
+4. **I template del progetto sono decorativi.** `CreateProjectModal.tsx` invia `template`, ma `CaseCreate`
+   (`models.py`) non ha quel campo e Pydantic lo scarta: il template cambia **solo** il solver. Un utente che
+   sceglie «Scambio Termico» non riceve né BC né mesh coerenti. Fix: salvare il template in `case.json` e
+   generare una config iniziale per template, oppure togliere la scelta e lasciare il solo solver.
+5. **k e omega sono costanti.** `configMapping.ts:174-177` scrive `k=0.1`, `omega=1.0` per ogni patch e ogni
+   velocità. Con 30 m/s e 1 m/s la turbolenza iniziale è identica, contro quanto dicono le stime aero già
+   presenti in `aeroEstimates.ts`. Fix: `k = 1.5 (I·U)²`, `omega = k^0.5/(C_μ^0.25·L)` con `I` scelto
+   dall'utente (1–10%).
+6. **Indicatore dei passi non veritiero.** `ProjectLayout.tsx:86` scrive `physics: 'done'` sempre, e lo step
+   `files` resta `todo` per costruzione (non è un passo). Fix: `physics` è `done` solo se il solver è stato
+   cambiato o le stime aero applicate; `files` è informativo, senza pallino.
+7. **Nessun error boundary.** Un errore di render in una pagina svuota l'intera shell (`App.tsx`). Fix:
+   `ErrorBoundary` attorno a `<Outlet/>` con messaggio e «Ricarica».
+8. **`config.json` si può salvare invalido.** `files.py::save_text_file` non valida il contenuto: l'editor
+   può scrivere un `config.json` che il worker interpreterà male. Fix: se `rel_path == config.json`, parse
+   con `CaseConfig` e rispondere 422 con gli errori.
+9. **Tipi di BC offerti ma impossibili.** `cyclic` è bloccato con un messaggio onesto; `empty`, `wedge`,
+   `symmetry` restano selezionabili ma nessuna patch della mesh può accettarli (§C-4). O si generano le patch
+   per faccia, o si nascondono i tipi non utilizzabili.
+10. **API non documentata.** `docs/en/API.md` e `docs/it/API.md`: **0** occorrenze di `/api/auth`. Mancano
+    `mode`, `login`, `logout`, `session`, `PATCH /cases/{id}` e va segnalato che `/jobs/case/{id}/stream`
+    (SSE) è di compatibilità.
+11. **Nessuna soglia di copertura in CI.** `grep --cov-fail-under` → 0. La copertura può scendere senza che
+    nessuno se ne accorga. Playwright esiste (`frontend/e2e/smoke.spec.ts`) ma **non è in CI**.
+12. **Accessibilità non verificata e contrasto sospetto.** `text-ok` (`#ccffdd`) su sfondo chiaro resta usato
+    per testo (es. `GeometryAnalysis`, `RunMonitoring`); il contrasto non è stato rimisurato oggi. Serve un
+    token scuro `--ok-strong` per il testo e un controllo con axe sulle pagine principali.
+
+## E. Cosa è inefficiente
+
+| # | Dove | Problema | Rimedio |
+|---|---|---|---|
+| E1 | `routers/jobs.py:328` | `list_runs` crea un `AsyncResult` per run a ogni polling: con 50 run sono 50 round trip Redis per richiesta | leggere `result.meta` in un `pipeline()` o persistire lo stato terminale in `case.json` |
+| E2 | `worker/tasks.py:362` | `parse_residuals` legge **interi** log con `read_text` (possono essere GB) | leggere solo la coda, o scrivere `residuals.json` in modo incrementale |
+| E3 | `worker/tasks.py:362` + `app/case_series.py:90` | due parser di residui quasi identici | uno solo, richiamato da entrambi (o test che ne verifica l'uguaglianza) |
+| E4 | `routers/files.py:40` | `list_files` scandisce tutto il caso con `rglob`; `FilesPage` scarta `VTK/` e `processor*` **dopo** il trasferimento | filtro lato server (parametro `exclude`) e paginazione dell'elenco |
+| E5 | `routers/files.py:220` | `download-all` costruisce lo zip completo in `/tmp` e poi lo serve | streaming zip, ed escludere `VTK/`, `processor*`, `postProcessing/thumb_*` |
+| E6 | `results_service.py:74` | cache a **una** mesh e nessuna cache della superficie: ogni slice ricalcola `extract_surface()` | cache 2 voci con tetto di memoria + superficie per `(file, mtime)` |
+| E7 | `routers/jobs.py:540` | endpoint SSE `/case/{id}/stream`: nessun client lo usa (la UI usa la WebSocket) | rimuovere, o marcarlo deprecato e testarlo |
+| E8 | `docker-compose.yml` worker | `--concurrency=1`: due casi indipendenti si accodano anche con CPU libere | alzare a 2 con lock per caso (già presente) e un tetto CPU per job |
+| E9 | `components/layout/Sidebar.tsx:33` | `workspaceNavigation` duplica i `STEPS` di `ProjectLayout` | una sola lista condivisa |
+| E10 | `tailwind.config.js:85-86` | dichiara `Inter`/`JetBrains Mono` che nessun file carica: si usa il fallback di sistema | caricare i font in locale, o togliere i nomi dichiarati |
+
+## F. Piano di lavoro, in ordine di esecuzione
+
+Regola: A e B prima di C; C prima di D. Ogni voce è chiusa solo con i test indicati.
+
+### Fase A — Sblocco primo giro (1,5 giorni) → atteso 84%
+
+| # | Task | File | Test di accettazione |
+|---|---|---|---|
+| A1 | `availablePatches(mesh, stl)` e `defaultBoundaryConditions` | `frontend/src/lib/availablePatches.ts` (nuovo) | vitest: blockMesh → 3 patch; snappy/cfMesh → + stem STL |
+| A2 | Default applicati all'idratazione di un progetto nuovo | `wizardStore.ts:94`, `useProjectPersistence.ts` | vitest: `hydrate(null)` produce `inlet`/`outlet`/`walls` |
+| A3 | Errore esplicito su lista BC vuota + banner in pagina | `configMapping.ts`, `BoundaryConditionsPage.tsx` | vitest: `buildCaseConfig` con `[]` lancia; pytest: `0/U` contiene `inlet` |
+| A4 | Preset filtrati dalle patch reali, con motivo | `BCPresets.tsx` | vitest: ogni preset applicato passa `buildCaseConfig` per blockMesh e snappy |
+| A5 | Campo «Patch» come select quando la mesh esiste | `BCEditDialog.tsx` | vitest: nessun testo libero con mesh pronta |
+| A6 | `formatApiError` per stringa, lista e corpo vuoto | `api/client.ts`, `MeshPage.tsx`, `RunsPage.tsx` | vitest: 3 casi, incluso `[{loc,msg}]` |
+| A7 | Endpoint patch disponibili (fonte unica) | `cases.py` | pytest: 200 con `inlet,outlet,walls`; 404 caso assente |
+
+**Definition of Done:** progetto nuovo → Mesh → Simulazione senza aprire la pagina BC; un preset applicato
+salva senza 422; un 422 si legge in italiano.
+
+### Fase B — Flusso, robustezza e coerenza (3 giorni) → atteso 87%
+
+| # | Task | File | Test |
+|---|---|---|---|
+| B1 | `PATCH /api/cases/{id}` (`name`, `description`) + rinomina inline | `cases.py`, `models.py`, `ProjectLayout.tsx` | pytest 200/409/404; vitest sul breadcrumb |
+| B2 | Paginazione Dashboard + «N di M» | `Dashboard.tsx`, `api/projects.ts` | vitest: cambio pagina conservato nel reload |
+| B3 | Stato passi reale; `files` informativo | `ProjectLayout.tsx:82-90` | vitest: solver di default → `physics: todo` |
+| B4 | `ErrorBoundary` con «Ricarica» | `App.tsx` (nuovo componente) | vitest: figlio che lancia → messaggio, shell viva |
+| B5 | Validazione di `config.json` al salvataggio | `files.py` | pytest: config invalida → 422, file non scritto |
+| B6 | Token `--ok-strong` per testo su fondo chiaro | `globals.css`, `GeometryAnalysis.tsx`, `RunMonitoring.tsx` | controllo contrasto ≥ 4,5:1 |
+| B7 | Template progetto: config iniziale reale, o rimozione della scelta | `CreateProjectModal.tsx`, `cases.py` | pytest: template salvato e applicato |
+| B8 | Rimozione SSE morto | `jobs.py:540`, `docs/*/API.md` | grep: nessun riferimento |
+
+### Fase C — Output CFD utilizzabili (4 giorni) → atteso 90%
+
+| # | Task | File | Test |
+|---|---|---|---|
+| C1 | Pannello «Function objects»: forces (patch, CofR, rho) e probes | nuova `FunctionObjectsCard.tsx`, `configMapping.ts` | vitest: il dict contiene le patch scelte |
+| C2 | Endpoint forze + grafico Cd/Cl/Cm nel tempo | `results.py`, `case_series.py`, `ResultsPage.tsx` | pytest su `forces.dat` di esempio; vitest sul grafico |
+| C3 | k/omega derivati da U, I e L | `configMapping.ts`, `PhysicsPage.tsx`, `aeroEstimates.ts` | vitest: U 10→30 m/s cambia k e omega |
+| C4 | Log viewer: scelta file, ricerca, download | `LogConsole.tsx`, `jobs.py` (endpoint già presente) | vitest: selezione e filtro |
+
+### Fase D — Geometria e meshing (2 settimane) → atteso 94%
+
+| # | Task | File | Test |
+|---|---|---|---|
+| D1 | cfMesh nell'immagine (clone + `Allwmake`, `PATH`) e `FileNotFoundError` leggibile | `worker/Dockerfile`, `worker/tasks.py` | build Docker; job cfMesh su STL demo → `checkMesh` > 0 celle |
+| D2 | Patch per faccia (`inlet`, `outlet`, `walls`, `front`, `back`) | `foam_templates/dicts.py`, `models.py` | pytest: dict con 5 patch; caso 2D con `empty` completo |
+| D3 | Named selections dalla vista 3D → `regions{}` snappy | viewport, `dicts.py`, `models.py` | pytest sul dict; test UI di selezione |
+| D4 | Allineare UI e mesh: nascondere o abilitare `empty`/`wedge`/`symmetry` | `BCEditDialog.tsx` | vitest: opzioni coerenti con le patch |
+
+### Fase E — Prestazioni (2–3 giorni) → atteso 96%
+
+E1–E10 della §E, con misure prima/dopo: round trip Redis per `list_runs`, tempo di `list_files` su un caso
+con 5.000 file, RAM della cache risultati, dimensione dello zip.
+
+### Fase F — Verifica reale (1 settimana + hardware) → atteso 97–98%
+
+1. Job `openfoam-integration` verde su `main` con link al run.
+2. `docker compose build worker` verde e job cfMesh reale.
+3. Playwright in CI sui tre flussi (crea progetto, carica STL, avvia mesh).
+4. Benchmark GPU con numeri misurati, non la stima «500–800%».
+5. Aggiornamento di `docs/*/API.md` e di questa roadmap con i numeri.
+
+## G. Copertura dei test — dove manca davvero
+
+* **Frontend 25,6%**: `src/api/` 0%, `src/features/` 0%, `authStore.ts` 0%. Zero test su `BCPresets`,
+  `BCEditDialog`, `MeshPage`, `SettingsPage`, `ProjectLayout`. I tre P0 non sarebbero emersi dalla suite.
+* **Backend 89%**: nessun test asserisce il **contenuto** di `0/U` rispetto alle BC attese (si verifica che il
+  file si parsi, non che contenga `inlet`). `main.py` 76%.
+* **Nessuna soglia** di copertura in CI; **nessun** test end-to-end eseguito in CI.
+
+## H. Documentazione da allineare
+
+1. `docs/*/API.md`: aggiungere `/api/auth/{mode,login,logout,session}`, `PATCH /cases/{id}`; segnalare SSE
+   come compatibilità e la WebSocket come percorso supportato.
+2. `docs/*/README.md`: dire che i template del progetto oggi cambiano solo il solver (finché B7 non è chiuso).
+3. `README.md`: il limite cfMesh è descritto; aggiungere che senza il binario il job si ferma al passo
+   `cartesianMesh` con un errore non ancora tradotto in messaggio chiaro.
+
+## I. Cosa non ho potuto verificare
+
+* Resa in browser di login, selettore cfMesh, stime aero, contrasto e tastiera.
+* Build delle immagini Docker (Docker non disponibile) e job cfMesh reale.
+* Run OpenFOAM vera qui: nessun `blockMesh`/`simpleFoam` installato; i test di integrazione sono saltati.
+* Speed-up GPU: nessun host con GPU.
+
+## J. Traiettoria delle percentuali
+
+| Dopo | Complessivo | Prodotto (utente nuovo) |
+|---|---|---|
+| oggi | **79%** | ~66% |
+| A | **84%** | ~78% |
+| B | **87%** | ~83% |
+| C | **90%** | ~87% |
+| D | **94%** | ~91% |
+| E | **96%** | ~93% |
+| F | **97–98%** | ~95% |
+
+Le percentuali sono una stima pesata, non un conteggio. Il numero che conta è che i tre P0 sono
+riproducibili con uno script e che oggi **nessun test** li copre.

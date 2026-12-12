@@ -44,7 +44,7 @@ export function RunMonitoring({ projectId }: RunMonitoringProps) {
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         {events.connected ? (
-          <><Radio className="w-3.5 h-3.5 text-ok" /> Live (WebSocket){events.step ? ` · step: ${events.step}` : ''}</>
+          <><Radio className="w-3.5 h-3.5 text-ok-strong" /> Live (WebSocket){events.step ? ` · step: ${events.step}` : ''}</>
         ) : (
           <><WifiOff className="w-3.5 h-3.5" /> Aggiornamento periodico (WebSocket non connessa)</>
         )}

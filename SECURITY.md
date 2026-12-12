@@ -26,8 +26,13 @@ This is a **single-user** tool that runs real CFD jobs on your machine:
   can load the page can read it. For multi-user or Internet-facing deployments
   put a reverse proxy with real authentication in front and do not publish
   port 8000.
-* Without `API_KEY` every `/api` route is open to anyone who can reach the
-  host. The API logs a warning at startup; it is meant for local development.
+* `AUTH_PASSWORD` (or `AUTH_PASSWORD_HASH`) enables the login page: scrypt hash,
+  session in Redis (in-memory fallback), HttpOnly cookie, login rate limit. It is
+  still **one account**, with no user list, roles or per-user cases. Set
+  `SESSION_COOKIE_SECURE=true` only behind HTTPS.
+* Without `API_KEY` and without a password every `/api` route is open to anyone
+  who can reach the host. The API logs a warning at startup; it is meant for
+  local development.
 * Jobs execute OpenFOAM in the worker container. File names, solver names,
   boundary-condition names, dictionary values and terminal commands are all
   validated or whitelisted on both sides (API and worker), because a value

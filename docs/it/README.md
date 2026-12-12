@@ -31,13 +31,14 @@ comprimibili, isotermi e con galleggiamento).
 |---|---|
 | Workspace | Tre pannelli: albero dei passi con icone di stato, viewport 3D persistente, pannello proprietà ridimensionabile. Lo stato è salvato per progetto (`ui_state.json`) e ripristinato al reload. |
 | Geometria | Upload STL, anteprima, statistiche, **analisi** (tenuta stagna, area frontale, controllo unità), **riparazione**, numero di Reynolds, modello di turbolenza suggerito, altezza della prima cella per y⁺ = 1 e 30, dominio/celle suggeriti e **`locationInMesh` sicuro**. |
-| Mesh | `blockMesh` e `snappyHexMesh` con raffinamento di superficie/volume, per distanza, box di raffinamento, strati limite. Parsing di `checkMesh`; mesh degeneri segnalate come non valide. |
+| Mesh | `blockMesh`, `snappyHexMesh` (raffinamento di superficie/volume, per distanza, box di raffinamento, strati limite) e `cfMesh` (`cartesianMesh`, dominio interno o esterno, dimensione massima e minima di cella). Parsing di `checkMesh`; mesh degeneri segnalate come non valide. L'immagine del worker **non** compila ancora cfMesh, vedi [Limiti noti](#limiti-noti). |
 | Fisica | Stazionario/transitorio, incomprimibile/comprimibile, isotermo/scambio termico, laminare / k-ω SST / k-ε / Spalart–Allmaras, libreria materiali, gravità. |
 | Condizioni al contorno | Editor per patch, validato contro le patch realmente esistenti (HTTP 422 con elenco delle patch disponibili). |
 | Solver | Solver in whitelist, seriale o MPI (`decomposePar`/`reconstructPar`), annullamento cooperativo, timeout, lock Redis per caso. |
 | Monitoraggio | Log e grafico dei residui *iniziali* in tempo reale via WebSocket (fallback a polling). |
 | Risultati | Piano di taglio, clip, linee di flusso, isosuperfici lato server, colormap, slider del tempo, screenshot, export CSV, miniature automatiche in dashboard. |
-| File | Esplora file, editor di testo per qualunque dizionario, download ZIP del caso. |
+| File | Esplora file, editor di testo per qualunque dizionario, download ZIP del caso, export CSV di forze e residui. |
+| Accesso | Login con password opzionale: cookie di sessione HttpOnly, sessione in Redis (fallback in memoria), hash scrypt, limite di tentativi. In alternativa l'header condiviso `API_KEY`. |
 
 ## Requisiti
 
@@ -63,6 +64,7 @@ cd openfoam-webui
 cp .env.example .env
 # modifica .env: REDIS_PASSWORD (solo alfanumerica, es. `openssl rand -hex 16`)
 #                API_KEY        (es. `openssl rand -hex 32`)
+#                AUTH_PASSWORD  (opzionale: attiva la pagina di login)
 bash scripts/setup.sh
 ```
 
@@ -95,6 +97,12 @@ Tutte le impostazioni sono variabili d'ambiente lette da `.env`.
 |---|---|---|
 | `REDIS_PASSWORD` | — (obbligatoria) | Password di Redis. Solo alfanumerica (finisce in un URL). |
 | `API_KEY` | vuota | Se impostata, ogni chiamata `/api` richiede l'header `X-API-Key`; la WebSocket si autentica col primo messaggio. **Impostala prima di esporre il servizio.** |
+| `AUTH_MODE` | `auto` | `auto` attiva il login appena c'è una password, `password` lo impone, `off` lo disattiva. |
+| `AUTH_USERNAME` | `admin` | Nome utente del login. |
+| `AUTH_PASSWORD` | vuota | Password del login. Se resta vuota non compare nessuna pagina di login. |
+| `AUTH_PASSWORD_HASH` | vuota | Alternativa a `AUTH_PASSWORD`: hash scrypt creato con `python -c "from app.sessions import hash_password; print(hash_password('…'))"` dentro `backend/`. |
+| `SESSION_TTL_HOURS` | `12` | Durata della sessione. |
+| `SESSION_COOKIE_SECURE` | `false` | `true` solo con HTTPS, altrimenti il browser scarta il cookie. |
 | `CORS_ORIGINS` | `http://localhost:8000,http://localhost:5173` | Origini ammesse dal browser, separate da virgola. `*` solo in sviluppo. |
 | `ENABLE_TERMINAL` | `false` | Abilita la console di comandi in whitelist (`/api/terminal`). |
 | `MAX_UPLOAD_MB` | `2048` | Limite di upload. |
@@ -103,7 +111,7 @@ Tutte le impostazioni sono variabili d'ambiente lette da `.env`.
 | `DEFAULT_PROCESSORS` | `4` | Rank MPI di default. |
 
 Variabile di build del frontend: `VITE_API_KEY` — `docker compose` passa automaticamente la tua `API_KEY` al build dell'immagine (`--build-arg VITE_API_KEY=…` se costruisci l'immagine a mano).
-Attenzione: la chiave finisce nel bundle JavaScript, è un lucchetto sulla porta e non un'autenticazione per utente. Per uso multi-utente o esposto su Internet metti davanti un reverse proxy con autenticazione vera.
+Attenzione: la chiave finisce nel bundle JavaScript, è un lucchetto sulla porta e non un'autenticazione per utente. Per il login dal browser usa `AUTH_PASSWORD`: la UI mostra la pagina di login e ogni richiesta porta il cookie di sessione. Resta comunque un solo account, non una gestione utenti. Per uso multi-utente o esposto su Internet metti davanti un reverse proxy con autenticazione vera.
 
 ## Il workspace
 
@@ -139,7 +147,10 @@ Carica un STL (drag & drop). Poi usa **Analisi e suggerimenti**:
 * **snappyHexMesh** — castellated + snap (+ layers) attorno al tuo STL.
   Il **punto di seed (`locationInMesh`)** deve stare *nel fluido e fuori dal solido*. Il viewport lo
   mostra come pallino verde; il form diventa rosso se è fuori dal dominio.
-* **Genera mesh** esegue il job (`blockMesh` / `snappyHexMesh`, `checkMesh`, `foamToVTK`) e mostra il
+* **cfMesh** — `cartesianMesh` dallo STL. Scegli *interno* per mescolare il volume dentro la superficie chiusa,
+  *esterno* per mescolare il box attorno a essa (l'app costruisce la superficie di dominio con patch nominate).
+  Imposta la dimensione massima e minima di cella. Il worker deve avere il binario `cartesianMesh` nell'immagine.
+* **Genera mesh** esegue il job (`blockMesh` / `snappyHexMesh` / `cartesianMesh`, `checkMesh`, `foamToVTK`) e mostra il
   risultato. Se la mesh è vuota o ha celle invertite compare un riquadro rosso con il motivo, non un crash.
 
 ### 3. Fisica
@@ -257,6 +268,7 @@ solver/mesher vanno comunque verificate su una macchina con OpenFOAM prima di fi
 
 ## Sicurezza
 
+* Login con password opzionale: hash scrypt, sessione in Redis (o in memoria senza Redis), cookie HttpOnly, limite di tentativi. La pagina di login sostituisce l'intera app finché la sessione non esiste.
 * API key opzionale (`X-API-Key`), confronto a tempo costante; la WebSocket si autentica con un primo messaggio, mai nell'URL.
 * Tutti i percorsi passano da `safe_join` (niente traversal); gli id dei casi sono validati.
 * Solver e comandi del terminale sono in whitelist; nessuna shell.
@@ -276,10 +288,17 @@ docs/      en/ it/ images/
 
 ## Limiti noti
 
-* Niente cfMesh e niente selezioni con nome / raffinamento per regione dalla vista 3D.
+* cfMesh è supportato da generatore, worker e UI, ma `worker/Dockerfile` non lo compila ancora:
+  `cartesianMesh` manca dall'immagine, quindi il job di mesh si ferma a quel passo.
+  Per usarlo va compilato cfMesh nell'immagine del worker.
+* Niente selezioni con nome / raffinamento per regione dalla vista 3D.
   Vedi [`ROADMAP.md`](../../ROADMAP.md) per stato e motivazioni.
+* Il login è un solo account. Non c'è elenco utenti né proprietà dei casi per utente.
 * Un worker esegue un job alla volta (`--concurrency=1`) per non sovraccaricare la CPU con i job MPI.
 * L'elaborazione dei risultati tiene in memoria un solo volume alla volta, senza
   gli array di cella dopo la conversione a punti. Un volume grande occupa centinaia
   di MB: più voci in cache possono esaurire la memoria dell'API.
 * La UI è in italiano; la documentazione è bilingue.
+* I template di progetto (Flusso Interno, Aerodinamica Esterna, …) cambiano solo
+  il solver e la fisica iniziale: condizioni al contorno e mesh non sono
+  precompilate, quindi vanno riviste prima di generare.

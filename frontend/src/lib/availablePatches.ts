@@ -1,0 +1,57 @@
+import type { MeshSettings } from '@/types/mesh'
+import type { BoundaryCondition, BCType } from '@/types/boundaryConditions'
+
+function makeBc(type: BCType, overrides: Partial<BoundaryCondition> = {}): BoundaryCondition {
+  return {
+    id: `bc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    name: '',
+    patchName: '',
+    type,
+    parameters: {},
+    faceIds: [],
+    color: '#60a5fa',
+    valid: true,
+    errors: [],
+    ...overrides,
+  }
+}
+
+/** Patch che il meshatore genera per questa configurazione. Deve restare
+ *  sincronizzato con backend/app/models.py::_available_patches. */
+export function availablePatches(mesh: MeshSettings, stlFileName?: string | null): string[] {
+  const patches = new Set<string>(['inlet', 'outlet', 'walls'])
+
+  const stl = (stlFileName ?? '').trim()
+  const isExternalCfMesh = mesh.meshType === 'cfMesh' && mesh.cfmeshDomain === 'external'
+
+  if (!isExternalCfMesh && (mesh.meshType === 'snappyHexMesh' || mesh.meshType === 'cfMesh') && stl) {
+    const stem = stl.replace(/\.[^.]+$/, '')
+    if (stem) patches.add(stem)
+  }
+
+  return [...patches].sort()
+}
+
+/** BC predefinite per un progetto nuovo (P0-1). */
+export function defaultBoundaryConditions(mesh: MeshSettings, stlFileName?: string | null): BoundaryCondition[] {
+  const patches = availablePatches(mesh, stlFileName)
+  const conds: BoundaryCondition[] = []
+
+  if (patches.includes('inlet')) {
+    conds.push(makeBc('velocityInlet', { name: 'Inlet', patchName: 'inlet', parameters: { velocity: [10, 0, 0] } }))
+  }
+  if (patches.includes('outlet')) {
+    conds.push(makeBc('pressureOutlet', { name: 'Outlet', patchName: 'outlet', parameters: { pressure: 0 } }))
+  }
+  if (patches.includes('walls')) {
+    conds.push(makeBc('wall', { name: 'Pareti', patchName: 'walls' }))
+  }
+
+  for (const p of patches) {
+    if (p !== 'inlet' && p !== 'outlet' && p !== 'walls') {
+      conds.push(makeBc('wall', { name: p, patchName: p }))
+    }
+  }
+
+  return conds.map((c) => ({ ...c, valid: true, errors: [] }))
+}

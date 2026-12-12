@@ -7,6 +7,7 @@ import { RunMonitoring } from './RunMonitoring'
 import { RunSettingsCard } from './RunSettingsCard'
 import { runsApi } from '@/api/runs'
 import { projectsApi } from '@/api/projects'
+import { formatApiError } from '@/api/client'
 import { useProjectStore } from '@/stores/projectStore'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useToast } from '@/hooks/useToast'
@@ -61,7 +62,7 @@ export function RunsPage() {
     onError: (err: any) => {
       const message = err instanceof ConfigMappingError
         ? err.message
-        : err?.response?.data?.detail || err?.message || 'Errore sconosciuto'
+        : formatApiError(err)
       toast({ title: 'Impossibile avviare la simulazione', description: message, variant: 'destructive' })
     },
   })

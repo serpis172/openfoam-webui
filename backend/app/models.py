@@ -28,6 +28,7 @@ class CaseCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     solver: str = "simpleFoam"
     description: str = Field(default="", max_length=2000)
+    template: str = Field(default="", max_length=60)
 
     @field_validator("solver")
     @classmethod
@@ -37,6 +38,11 @@ class CaseCreate(BaseModel):
         if v in UNSUPPORTED_SOLVERS:
             raise ValueError(f"Solver {v} non ancora supportato: {UNSUPPORTED_SOLVERS[v]}")
         return v
+
+
+class CaseUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=2000)
 
 
 class CaseMeta(BaseModel):

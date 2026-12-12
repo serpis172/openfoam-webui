@@ -43,6 +43,14 @@ RUN if [ ! -e /opt/openfoam2406/etc/bashrc ] && [ -d /usr/lib/openfoam/openfoam2
     && bash -c 'source "$OPENFOAM_BASHRC" && blockMesh -help >/dev/null' \
     || (echo "ERRORE: OpenFOAM non utilizzabile via $OPENFOAM_BASHRC" >&2; exit 1)
 
+# cfMesh (terzo mesher, opzionale). La sorgente va scaricata dal sito del
+# progetto (https://sourceforge.net/projects/cfmesh/) e compilata con
+# OpenFOAM attivo: clone + Allwmake + copia dei binari in PATH. Fino a
+# quando non viene aggiunto all'immagine, un job cfMesh si ferma al passo
+# cartesianMesh con un errore chiaro (gestito in tasks.py::run_step).
+# RUN cd /tmp && wget -q https://.../cfMesh-*.tar.gz && tar -xzf ... && \
+#     cd cfMesh-* && source "$OPENFOAM_BASHRC" && ./Allwmake
+
 WORKDIR /app
 
 # Installa dipendenze Python

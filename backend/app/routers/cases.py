@@ -12,7 +12,7 @@ from app.config import settings
 from app.domain_auto import suggest_domain_from_file
 from app.foam_templates.dicts import FoamGenerationError, generate_case_files
 from app.fsutil import read_json_or_500, write_text_atomic
-from app.models import CaseConfig, CaseCreate
+from app.models import CaseConfig, CaseCreate, CaseUpdate
 from app.routers.jobs import case_write_lock, ensure_case_free
 from app.security import safe_join, validate_case_id
 from app.stl_geometry import analyse, analyse_stl, repair as repair_geometry, write_ascii_stl
@@ -72,6 +72,7 @@ def create_case(payload: CaseCreate):
         "name": payload.name,
         "solver": payload.solver,
         "description": payload.description,
+        "template": payload.template,
         "created_at": now,
         "updated_at": now,
         "last_job_id": None,
@@ -163,6 +164,23 @@ def list_cases(
     }
 
 
+@router.get("/{case_id}/patches")
+def get_case_patches(case_id: str):
+    """Patch disponibili per questo caso: fonte unica per UI (select BC,
+    preset filtrati). Calcolate dalla config salvata, o dal default se il
+    caso non ha ancora una config."""
+    case_dir = case_dir_or_404(case_id)
+    config_file = case_dir / "config.json"
+    config = CaseConfig()
+    if config_file.exists():
+        try:
+            raw = read_json_or_500(config_file, "config.json")
+            config = CaseConfig(**raw)
+        except Exception:
+            config = CaseConfig()
+    return {"case_id": case_id, "patches": config._available_patches()}
+
+
 @router.get("/{case_id}")
 def get_case(case_id: str):
     case_dir = case_dir_or_404(case_id)
@@ -178,6 +196,19 @@ def get_case(case_id: str):
         "meta": meta,
         "config": config,
     }
+
+
+@router.patch("/{case_id}")
+def update_case(case_id: str, payload: CaseUpdate):
+    case_dir = case_dir_or_404(case_id)
+    ensure_case_free(case_id)
+    meta = read_meta(case_dir)
+    if payload.name is not None:
+        meta["name"] = payload.name
+    if payload.description is not None:
+        meta["description"] = payload.description
+    write_meta(case_dir, meta)
+    return meta
 
 
 @router.delete("/{case_id}")

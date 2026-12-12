@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildCaseConfig } from '@/lib/configMapping'
 import { defaultMeshSettings, defaultPhysicsConfig, defaultRunSettings, useWizardStore } from '@/stores/wizardStore'
 
-const base = { mesh: { ...defaultMeshSettings, meshType: 'snappyHexMesh' as const }, physics: defaultPhysicsConfig, boundaries: [], stlFileName: 'auto.stl' }
+const base = { mesh: { ...defaultMeshSettings, meshType: 'snappyHexMesh' as const }, physics: defaultPhysicsConfig, boundaries: [{ id: 'b1', name: 'Inlet', patchName: 'inlet', type: 'velocityInlet' as any, parameters: { velocity: [10, 0, 0] }, faceIds: [], color: '#60a5fa', valid: true, errors: [] }], stlFileName: 'auto.stl' }
 
 describe('buildCaseConfig', () => {
   it('usa il seed scelto dall utente e non (0,0,0)', () => {

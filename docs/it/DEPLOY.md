@@ -113,5 +113,6 @@ I volumi restano. Controlla `GET /api/health`: la versione deve cambiare.
 - L'API tiene in memoria una sola mesh di risultati. Con casi molto grandi
   servono RAM e `mem_limit` adeguati (il compose usa 8 GB per l'API).
 - `API_KEY` finisce nel bundle JavaScript: è un lucchetto sulla porta, non
-  un'autenticazione per utente. Per più utenti serve l'autenticazione del
-  proxy.
+  un'autenticazione per utente. `AUTH_PASSWORD` aggiunge una vera pagina di
+  login e il cookie di sessione, ma resta un solo account. Per più utenti
+  serve l'autenticazione del proxy.

@@ -55,15 +55,15 @@ describe('Dashboard', () => {
 
     fireEvent.click(screen.getByLabelText('Mostra i filtri'))
     fireEvent.change(screen.getByLabelText('Stato'), { target: { value: 'ready' } })
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ q: '', solver: '', status: 'ready' }))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ q: '', solver: '', status: 'ready', page: 1, size: 24 }))
 
     fireEvent.change(screen.getByLabelText('Solver'), { target: { value: 'pimpleFoam' } })
     await waitFor(() =>
-      expect(list).toHaveBeenLastCalledWith({ q: '', solver: 'pimpleFoam', status: 'ready' }),
+      expect(list).toHaveBeenLastCalledWith({ q: '', solver: 'pimpleFoam', status: 'ready', page: 1, size: 24 }),
     )
 
     fireEvent.click(screen.getByText('Azzera filtri'))
-    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ q: '', solver: '', status: '' }))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ q: '', solver: '', status: '', page: 1, size: 24 }))
   })
 
   it('spiega quando i filtri non trovano nulla', async () => {

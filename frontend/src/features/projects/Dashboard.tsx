@@ -28,6 +28,8 @@ export function Dashboard() {
   const q = params.get('q') ?? ''
   const solver = params.get('solver') ?? ''
   const status = params.get('status') ?? ''
+  const page = Number(params.get('page') ?? '1') || 1
+  const SIZE = 24
   const [showFilters, setShowFilters] = useState(Boolean(solver || status))
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
   const [createModalOpen, setCreateModalOpen] = useState(false)
@@ -36,17 +38,20 @@ export function Dashboard() {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
     else next.delete(key)
+    if (key !== 'page') next.delete('page')
     setParams(next, { replace: true })
   }
 
   const activeFilters = [solver, status].filter(Boolean).length
 
   const { data, isLoading } = useQuery({
-    queryKey: ['projects', q, solver, status],
-    queryFn: () => projectsApi.list({ q, solver, status }),
+    queryKey: ['projects', q, solver, status, page],
+    queryFn: () => projectsApi.list({ q, solver, status, page, size: SIZE }),
   })
 
   const projects = data?.items || []
+  const total = data?.total ?? projects.length
+  const totalPages = Math.max(1, Math.ceil(total / SIZE))
 
   return (
     <div className="p-8">
@@ -189,6 +194,17 @@ export function Dashboard() {
           {projects.map((project) => (
             <ProjectCard key={project.id} project={project} viewMode={viewMode} />
           ))}
+        </div>
+      )}
+
+      {total > SIZE && (
+        <div className="flex items-center justify-between mt-6">
+          <span className="text-sm text-muted-foreground">{projects.length} di {total}</span>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setParam('page', String(page - 1))}>Precedente</Button>
+            <span className="text-sm self-center">{page} / {totalPages}</span>
+            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setParam('page', String(page + 1))}>Successiva</Button>
+          </div>
         </div>
       )}
 

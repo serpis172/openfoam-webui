@@ -31,13 +31,14 @@ incompressible and compressible, isothermal and buoyant).
 |---|---|
 | Workspace | Three panels: step tree with status icons, persistent 3D viewport, resizable properties panel. State is saved per project (`ui_state.json`) and restored on reload. |
 | Geometry | STL upload, preview, statistics, **analysis** (watertightness, frontal area, units check), **repair**, Reynolds number, turbulence-model suggestion, first-cell height for y⁺ = 1 and 30, suggested domain/cells and **safe `locationInMesh`**. |
-| Meshing | `blockMesh` and `snappyHexMesh` with surface/volume refinement, distance refinement, refinement boxes, boundary layers. `checkMesh` parsing; degenerate meshes reported as invalid. |
+| Meshing | `blockMesh`, `snappyHexMesh` (surface/volume refinement, distance refinement, refinement boxes, boundary layers) and `cfMesh` (`cartesianMesh`, internal or external domain, max/min cell size). `checkMesh` parsing; degenerate meshes reported as invalid. The worker image does **not** build cfMesh yet, see [Known limitations](#known-limitations). |
 | Physics | Steady/transient, incompressible/compressible, isothermal/heat transfer, laminar / k-ω SST / k-ε / Spalart–Allmaras, material library, gravity. |
 | Boundary conditions | Per-patch editor, validated against the patches that really exist (HTTP 422 with the list of available patches otherwise). |
 | Solver | Whitelisted solvers, serial or MPI (`decomposePar`/`reconstructPar`), cooperative cancel, timeout, per-case Redis lock. |
 | Monitoring | Live log + initial-residual chart over WebSocket (polling fallback). |
 | Results | Server-side slice, clip, streamlines, iso-surface, colormaps, time slider, screenshot, CSV export, automatic thumbnails on the dashboard. |
-| Files | File browser, plain-text editor for any dictionary (offline, no CDN), ZIP download of a case. |
+| Files | File browser, plain-text editor for any dictionary (offline, no CDN), ZIP download of a case, CSV export of forces and residuals. |
+| Access | Optional password login: HttpOnly session cookie, session stored in Redis (in-memory fallback), scrypt hash, rate-limited login, logout in the top bar. A shared `API_KEY` header is the alternative. |
 
 ## Requirements
 
@@ -63,6 +64,7 @@ cd openfoam-webui
 cp .env.example .env
 # edit .env: REDIS_PASSWORD (alphanumeric only, e.g. `openssl rand -hex 16`)
 #            API_KEY        (e.g. `openssl rand -hex 32`)
+#            AUTH_PASSWORD  (optional: enables the login page)
 bash scripts/setup.sh
 ```
 
@@ -97,6 +99,12 @@ All settings are environment variables read from `.env`.
 |---|---|---|
 | `REDIS_PASSWORD` | — (required) | Redis password. Alphanumeric only (it is embedded in a URL). |
 | `API_KEY` | empty | If set, every `/api` call needs the `X-API-Key` header; the WebSocket authenticates with its first message. **Set it before exposing the service.** |
+| `AUTH_MODE` | `auto` | `auto` turns the login on as soon as a password is set, `password` forces it, `off` disables it. |
+| `AUTH_USERNAME` | `admin` | Login user name. |
+| `AUTH_PASSWORD` | empty | Login password. Leave empty and no login page appears. |
+| `AUTH_PASSWORD_HASH` | empty | Alternative to `AUTH_PASSWORD`: a scrypt hash made with `python -c "from app.sessions import hash_password; print(hash_password('…'))"` inside `backend/`. |
+| `SESSION_TTL_HOURS` | `12` | Session lifetime. |
+| `SESSION_COOKIE_SECURE` | `false` | `true` only with HTTPS, otherwise the browser drops the cookie. |
 | `CORS_ORIGINS` | `http://localhost:8000,http://localhost:5173` | Allowed browser origins, comma separated. `*` only for development. |
 | `ENABLE_TERMINAL` | `false` | Enables the whitelisted command console (`/api/terminal`). |
 | `MAX_UPLOAD_MB` | `2048` | Upload size limit. |
@@ -105,7 +113,7 @@ All settings are environment variables read from `.env`.
 | `DEFAULT_PROCESSORS` | `4` | Default MPI ranks. |
 
 Frontend build-time variable: `VITE_API_KEY` — `docker compose` passes your `API_KEY` to the image build automatically (`--build-arg VITE_API_KEY=…` if you build the image by hand).
-Note that the key ends up in the JavaScript bundle: it is a padlock on the port, not per-user authentication. Put a reverse proxy with real authentication in front for multi-user or Internet exposure.
+Note that the key ends up in the JavaScript bundle: it is a padlock on the port, not per-user authentication. For a browser login use `AUTH_PASSWORD` instead: the UI then shows a login page and every request carries a session cookie. Both are one account, not user management. Put a reverse proxy with real authentication in front for multi-user or Internet exposure.
 
 ## The workspace
 
@@ -144,7 +152,11 @@ Upload an STL (drag & drop). Then use **Analysis and suggestions**:
   **Seed point (`locationInMesh`)** must be *inside the fluid and outside the
   solid*. The viewport shows it as a green dot; the form turns red if it is
   outside the domain.
-* **Generate mesh** runs the mesh job (`blockMesh` / `snappyHexMesh`, `checkMesh`,
+* **cfMesh** — `cartesianMesh` from the STL. Choose *internal* to mesh the volume
+  inside a closed surface, or *external* to mesh the box around it (the app builds
+  the domain surface with named patches). Set the max and min cell size.
+  The worker needs the `cartesianMesh` binary in the image.
+* **Generate mesh** runs the mesh job (`blockMesh` / `snappyHexMesh` / `cartesianMesh`, `checkMesh`,
   `foamToVTK`) and shows the result. If the mesh is empty or has inverted cells
   you get a red box with the reason instead of a crash.
 
@@ -266,6 +278,7 @@ them.
 
 ## Security
 
+* Optional password login: scrypt hash, session in Redis (or in memory without Redis), HttpOnly cookie, login rate limit. The login page replaces the whole app until the session exists.
 * Optional API key (`X-API-Key`), constant-time comparison; WebSocket authenticates with a first message, never in the URL.
 * All paths are resolved with `safe_join` (no traversal); case ids are validated.
 * Solvers and terminal commands are whitelisted; no shell is used.
@@ -285,11 +298,18 @@ docs/      en/ it/ images/
 
 ## Known limitations
 
-* No cfMesh and no named selections / per-region refinement from the 3D view.
+* cfMesh is supported by the generator, the worker and the UI, but `worker/Dockerfile`
+  does not compile it yet: `cartesianMesh` is missing from the image, so the mesh job stops
+  at that step. Build cfMesh into the worker image to use it.
+* No named selections / per-region refinement from the 3D view.
   See [`ROADMAP.md`](../../ROADMAP.md) for status and rationale.
+* The login is one account. There is no user list, no per-user case ownership.
 * One worker process runs one job at a time (`--concurrency=1`) so that MPI jobs do
   not oversubscribe the CPU.
 * Results processing holds **one** volume at a time in memory, without the cell
   arrays after the cell→point conversion. A large volume takes hundreds of MB, so
   more cache entries can run the API out of memory.
 * The UI language is Italian; the documentation is bilingual.
+* Project templates (Internal Flow, External Aerodynamics, …) change only the
+  solver and the initial physics: boundary conditions and mesh are not pre-filled,
+  so review them before generating.

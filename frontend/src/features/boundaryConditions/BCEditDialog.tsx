@@ -29,6 +29,7 @@ interface BCEditDialogProps {
   onOpenChange: (open: boolean) => void
   initial?: BoundaryCondition | null
   onSave: (bc: BoundaryCondition) => void
+  availablePatches?: string[]
 }
 
 function emptyBC(type: BCType = 'velocityInlet'): BoundaryCondition {
@@ -45,7 +46,7 @@ function emptyBC(type: BCType = 'velocityInlet'): BoundaryCondition {
   }
 }
 
-export function BCEditDialog({ open, onOpenChange, initial, onSave }: BCEditDialogProps) {
+export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePatches }: BCEditDialogProps) {
   const [bc, setBc] = useState<BoundaryCondition>(initial ?? emptyBC())
   const compressible = useWizardStore(
     state => state.physicsConfig.compressibility === 'compressible'
@@ -88,12 +89,25 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave }: BCEditDial
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Patch (nome OpenFOAM)</label>
-            <input
-              className="w-full px-3 py-2 rounded-lg border bg-background text-sm font-mono"
-              value={bc.patchName}
-              onChange={e => setBc({ ...bc, patchName: e.target.value })}
-              placeholder="es. inlet"
-            />
+            {availablePatches && availablePatches.length > 0 ? (
+              <select
+                className="w-full px-3 py-2 rounded-lg border bg-background text-sm font-mono"
+                value={bc.patchName}
+                onChange={e => setBc({ ...bc, patchName: e.target.value })}
+              >
+                <option value="">— scegli patch —</option>
+                {availablePatches.map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+            ) : (
+              <input
+                className="w-full px-3 py-2 rounded-lg border bg-background text-sm font-mono"
+                value={bc.patchName}
+                onChange={e => setBc({ ...bc, patchName: e.target.value })}
+                placeholder="es. inlet"
+              />
+            )}
           </div>
         </div>
 

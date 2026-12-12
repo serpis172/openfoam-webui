@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 import zipfile
@@ -11,6 +12,7 @@ from starlette.background import BackgroundTask
 
 from app.config import settings
 from app.fsutil import write_text_atomic
+from app.models import CaseConfig
 from app.routers.jobs import case_write_lock
 from app.security import safe_join, sanitize_filename, validate_case_id
 
@@ -38,20 +40,25 @@ def case_dir_or_404(case_id: str) -> Path:
 
 
 @router.get("/{case_id}/list")
-def list_files(case_id: str, prefix: str = ""):
+def list_files(case_id: str, prefix: str = "", exclude: str = ""):
     """Elenco file del caso. ``prefix`` (es. constant/triSurface) limita la
     ricerca a una sottocartella: senza, un caso con migliaia di file VTK
     veniva scandito per intero solo per trovare un STL."""
     case_dir = case_dir_or_404(case_id)
     root = safe_join(case_dir, prefix) if prefix else case_dir
+    excluded = [x.strip() for x in exclude.split(",") if x.strip()]
     files = []
 
     for p in sorted(root.rglob("*")) if root.is_dir() else []:
-        if p.is_file():
-            files.append({
-                "path": str(p.relative_to(case_dir)),
-                "size": p.stat().st_size,
-            })
+        if not p.is_file():
+            continue
+        rel = str(p.relative_to(case_dir))
+        if any(part in rel.split("/") or rel.startswith(part) for part in excluded):
+            continue
+        files.append({
+            "path": rel,
+            "size": p.stat().st_size,
+        })
 
     return {
         "case_id": case_id,
@@ -201,14 +208,18 @@ def save_text_file(case_id: str, rel_path: str, payload: TextFileSave):
     target = safe_join(case_dir, rel_path)
 
     if Path(rel_path).name == UI_STATE_FILE:
-        # l'editor della pagina File riscrive system/* e 0/*: senza lock si
-        # poteva cambiare fvSolution sotto un solver in corso. L'autosave
-        # dello stato UI resta invece permesso (OpenFOAM non lo legge mai).
         write_text_atomic(target, payload.content)
+    elif Path(rel_path).name == "config.json":
+        # valida prima di scrivere: un config.json invalido farebbe fallire
+        # il worker in modo criptico.
+        try:
+            CaseConfig(**json.loads(payload.content))
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail=f"config.json non valido: {exc}")
+        with case_write_lock(case_id):
+            write_text_atomic(target, payload.content)
     else:
         with case_write_lock(case_id):
-            # scrittura atomica: OpenFOAM legge questi dict mentre girano
-            # blockMesh/solver, un file troncato e' un errore di parsing
             write_text_atomic(target, payload.content)
 
     return {
@@ -224,10 +235,17 @@ def download_all(case_id: str):
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
     tmp.close()
 
+    SKIP_DIRS = {"VTK", "processor0", "processor1", "processor2", "processor3"}
     with zipfile.ZipFile(tmp.name, "w", zipfile.ZIP_DEFLATED) as zf:
         for p in case_dir.rglob("*"):
-            if p.is_file():
-                zf.write(p, p.relative_to(case_dir))
+            if not p.is_file():
+                continue
+            rel = p.relative_to(case_dir)
+            if any(part in SKIP_DIRS for part in rel.parts):
+                continue
+            if rel.parts and rel.parts[0] == "postProcessing" and rel.name.startswith("thumb_"):
+                continue
+            zf.write(p, rel)
 
     return FileResponse(
         tmp.name,

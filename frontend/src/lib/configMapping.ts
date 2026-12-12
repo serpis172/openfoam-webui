@@ -127,7 +127,24 @@ const BC_TYPE_MAP: Record<string, { U_type: string; p_type: string }> = {
   wedge: { U_type: 'wedge', p_type: 'wedge' },
 }
 
-export function mapBoundaryConditions(boundaries: BoundaryCondition[]) {
+export function mapBoundaryConditions(
+  boundaries: BoundaryCondition[],
+  opts?: { velocity?: number; length?: number; intensity?: number },
+) {
+  const U = opts?.velocity ?? 10
+  const L = opts?.length ?? 1
+  const I = opts?.intensity ?? 0.05
+  const CMU = 0.09
+  const k = 1.5 * Math.pow(I * U, 2)
+  const omega = Math.pow(k, 0.5) / (Math.pow(CMU, 0.25) * L)
+  const derivedK = Math.max(k, 1e-9)
+  const derivedOmega = Math.max(omega, 1e-9)
+
+  if (!boundaries || boundaries.length === 0) {
+    throw new ConfigMappingError(
+      'Aggiungi le condizioni al contorno: senza, 0/U non ha nessuna patch e il solver non parte.'
+    )
+  }
   const cyclicWithoutPair = boundaries.find(bc => bc.type === 'cyclic')
   if (cyclicWithoutPair) {
     // ponytail: OpenFOAM richiede che un patch "cyclic" dichiari il suo
@@ -172,9 +189,9 @@ export function mapBoundaryConditions(boundaries: BoundaryCondition[]) {
       T_type: temperatureType,
       T_value: temperatureValue,
       k_type: 'fixedValue',
-      k_value: 0.1,
+      k_value: derivedK,
       omega_type: 'fixedValue',
-      omega_value: 1,
+      omega_value: derivedOmega,
     }
   })
 }
@@ -196,14 +213,22 @@ export function buildCaseConfig(input: {
   // automatico per i solver termici, non serve un pannello dedicato
   // per una cosa che ha senso sempre in questo caso - se non ci sono
   // pareti non viene aggiunto nulla di inutile.
-  const functionObjects = (BUOYANT_SOLVERS.has(input.physics.solver) && wallPatchNames.length > 0)
-    ? [{ type: 'wallHeatFlux', name: 'wallHeatFlux', patches: wallPatchNames, fields: [], rho: 1.225, origin: [0, 0, 0], probe_locations: [] }]
-    : []
+  const functionObjects: any[] = []
+  if (wallPatchNames.length > 0) {
+    functionObjects.push({ type: 'forces', name: 'forces', patches: wallPatchNames, fields: [], rho: 1.225, origin: [0, 0, 0], probe_locations: [] })
+  }
+  if (BUOYANT_SOLVERS.has(input.physics.solver) && wallPatchNames.length > 0) {
+    functionObjects.push({ type: 'wallHeatFlux', name: 'wallHeatFlux', patches: wallPatchNames, fields: [], rho: 1.225, origin: [0, 0, 0], probe_locations: [] })
+  }
 
   return {
     physics: mapPhysicsConfig(input.physics, input.run),
     mesh: mapMeshSettings(input.mesh, input.stlFileName),
-    boundaries: mapBoundaryConditions(input.boundaries),
+    boundaries: mapBoundaryConditions(input.boundaries, {
+      velocity: input.run?.velocity ?? input.physics.referenceValues?.velocity ?? 10,
+      length: input.physics.referenceValues?.length ?? 1,
+      intensity: input.run?.turbulenceIntensity ?? 0.05,
+    }),
     function_objects: functionObjects,
     run: {
       clean_start: input.run?.cleanStart ?? true,

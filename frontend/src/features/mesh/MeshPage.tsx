@@ -9,6 +9,7 @@ import { useProjectStore } from '@/stores/projectStore'
 import { useToast } from '@/hooks/useToast'
 import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
+import { formatApiError } from '@/api/client'
 import { runsApi } from '@/api/runs'
 import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
 
@@ -72,7 +73,7 @@ export function MeshPage() {
     onError: (err: any) => {
       const message = err instanceof ConfigMappingError
         ? err.message
-        : err?.response?.data?.detail || err?.message || 'Errore sconosciuto'
+        : formatApiError(err)
       toast({ title: 'Impossibile avviare il meshing', description: message, variant: 'destructive' })
     },
   })

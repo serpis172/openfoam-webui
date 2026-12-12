@@ -4,6 +4,41 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 
 ## [Unreleased]
 
+### Added
+- **cfMesh as a third mesher**, next to `blockMesh` and `snappyHexMesh`: `system/meshDict` from
+  `generate_cfmesh_dict`, `cartesianMesh` as the mesh step, max/min cell size, and an *internal* /
+  *external* domain choice (the external case writes a `_domain.stl` with named patches and runs
+  `changeDictionary`). Selectable in the mesh form. **The worker image does not build cfMesh yet**, so
+  the mesh job stops at the `cartesianMesh` step until the binary is added (see `ROADMAP.md`).
+- **Password login with server-side sessions**: `GET /api/auth/mode`, `POST /api/auth/login`,
+  `POST /api/auth/logout`, `GET /api/auth/session`. HttpOnly cookie, session in Redis (in-memory
+  fallback), scrypt password hash, login rate limit. `require_auth` accepts the session cookie
+  (HTTP and WebSocket) or `X-API-Key`. New settings: `AUTH_MODE` (`auto`/`off`/`password`),
+  `AUTH_USERNAME`, `AUTH_PASSWORD`, `AUTH_PASSWORD_HASH`, `SESSION_TTL_HOURS`, `SESSION_COOKIE_SECURE`.
+  The frontend shows a login page, a reload keeps the session, a 401 sends the user back to it, and
+  the top bar has a logout action.
+- **Geometry API**: `GET /api/cases/{id}/geometry` (STL analysis), `POST /api/cases/{id}/geometry/repair`
+  (repair) and `POST /api/cases/{id}/domain-suggestion` (suggested domain from the geometry).
+- **CSV export** of forces and residuals: `GET /api/jobs/case/{id}/export/forces.csv` and
+  `.../export/residuals.csv`.
+- **Reynolds number and first-cell height** (`y⁺` = 1 and 30) shown in the Physics step, with the
+  suggested turbulence model.
+- CI runs on every branch and publishes the failing OpenFOAM output as a `::error` annotation.
+
+### Changed
+- The login page replaces the whole app when a password is set: no request is sent before the session
+  is known, so there is no flash of a 401 error.
+- The pressure value typed in a boundary condition is the value written into the dictionary
+  (`pressure` in `physics`, default 0).
+- `worker` accepts `cfMesh` in `check_mesh_inputs`, else it still rejects unknown mesh types.
+
+### Not ported from the source branch
+- Browser vtk.js viewer (`44354ec`, `2aaa1ff`): results stay server-side (PyVista) and are drawn with
+  three.js. A second viewer would have been dead code.
+- Apache license: this project is MIT; the two licenses cannot coexist.
+- Commits already present in equivalent form on `main` (Redis lock, degenerate meshes, export, UI
+  fixes) were not duplicated.
+
 ## [5.1.0] — 2026-12-10
 
 ### Added

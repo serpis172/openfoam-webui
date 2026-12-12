@@ -77,7 +77,7 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
               <div key={w} className="flex gap-2 rounded-md bg-bad/15 p-2 text-bad"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{w}</span></div>
             ))}
             {result.warnings.length === 0 && (
-              <div className="flex gap-2 text-ok"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> Nessun problema rilevato nella geometria.</div>
+              <div className="flex gap-2 text-ok-strong"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> Nessun problema rilevato nella geometria.</div>
             )}
 
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
@@ -92,7 +92,7 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
               <dt className="text-muted-foreground">Bloccaggio dominio</dt><dd className="text-right font-mono">{(result.suggested.blockage_ratio * 100).toFixed(1)} %</dd>
             </dl>
             <ul className="list-disc pl-4 text-xs text-muted-foreground space-y-0.5">{result.flow.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-            {result.repair.applied && <p className="text-xs text-ok">Riparata: {result.repair.actions.join(', ')}.</p>}
+            {result.repair.applied && <p className="text-xs text-ok-strong">Riparata: {result.repair.actions.join(', ')}.</p>}
 
             <Button onClick={apply} className="w-full">Applica suggerimenti a mesh e fisica</Button>
           </div>

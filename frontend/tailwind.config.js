@@ -41,6 +41,7 @@ module.exports = {
           foreground: "hsl(var(--accent-foreground))",
         },
         ok: "hsl(var(--ok))",
+        'ok-strong': "hsl(var(--ok-strong))",
         bad: "hsl(var(--bad))",
         viewport: "#071013",
         panel: "#22223B",
@@ -82,8 +83,8 @@ module.exports = {
         "accordion-up": "accordion-up 0.2s ease-out",
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+        sans: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
     },
   },

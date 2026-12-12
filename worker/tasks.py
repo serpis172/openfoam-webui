@@ -202,13 +202,22 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
         log.write("$ " + " ".join(shlex.quote(str(a)) for a in args) + "\n\n")
         log.flush()
 
-        proc = subprocess.Popen(
-            foam_command(args),
-            cwd=str(case_dir),
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
+        try:
+            proc = subprocess.Popen(
+                foam_command(args),
+                cwd=str(case_dir),
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        except FileNotFoundError as exc:
+            log.write(f"\n[errore] comando non trovato: {exc}\n")
+            log.flush()
+            raise RuntimeError(
+                f"{step_name}: comando non disponibile nell'immagine del worker "
+                f"({args[0] if args else step_name}). Per cfMesh serve il binario "
+                f"cartesianMesh nell'immagine (vedi worker/Dockerfile)."
+            ) from exc
 
         ACTIVE_PROCESSES[job_id] = proc
         tailer = _LogTailer(log_path)

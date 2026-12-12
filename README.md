@@ -23,17 +23,18 @@
 
 - **Three-panel workspace** — step tree · persistent 3D viewport · properties. Per-project state is saved on the server and survives reloads.
 - **Geometry intelligence** — STL analysis with watertight check and one-click repair, Reynolds number, turbulence-model suggestion, first-cell height for a target y⁺, a safe computational domain and a safe `locationInMesh` (the seed point whose wrong value used to cause empty meshes).
-- **Robust meshing** — `blockMesh` and `snappyHexMesh`; degenerate meshes (0 cells, inverted cells) are reported as `mesh_valid: false` with an actionable message, never a 500.
+- **Robust meshing** — `blockMesh`, `snappyHexMesh` and `cfMesh` (`cartesianMesh`, internal or external domain); degenerate meshes (0 cells, inverted cells) are reported as `mesh_valid: false` with an actionable message, never a 500.
 - **Live monitoring** — WebSocket stream of logs and *initial* residuals; automatic fallback to polling.
 - **Server-side post-processing** — slice, clip, streamlines and iso-surfaces computed with PyVista and drawn with three.js. No separate viewer container.
 - **Safe by construction** — every value written into an OpenFOAM dictionary is typed or whitelisted, every generated file is re-parsed with foamlib, per-case Redis lock prevents concurrent jobs on the same case.
+- **Access control** — optional password login with an HttpOnly session cookie (sessions in Redis, scrypt hash, rate-limited login) or a shared `API_KEY` header.
 - **Optional GPU linear solvers** via [OGL](https://github.com/hpsim/OGL) (experimental).
 
 ## Quick start
 
 ```bash
 git clone https://github.com/serpis172/openfoam-webui.git && cd openfoam-webui
-cp .env.example .env          # set REDIS_PASSWORD (alphanumeric) and API_KEY
+cp .env.example .env          # set REDIS_PASSWORD (alphanumeric), API_KEY and (optional) AUTH_PASSWORD
 bash scripts/setup.sh         # builds the Docker images (frontend included) and starts everything
 ```
 
@@ -54,7 +55,8 @@ Engineering logs (single language): [`ROADMAP.md`](ROADMAP.md) (IT, with impleme
 ## License and security
 
 MIT — see [LICENSE](LICENSE). How to report a vulnerability, and the honest threat model
-(`API_KEY` is a padlock on the port, not per-user authentication) are in [SECURITY.md](SECURITY.md).
+(`API_KEY` is a padlock on the port; the optional password login is a single account, not multi-user management)
+are in [SECURITY.md](SECURITY.md).
 
 ## Credits and third-party components
 
@@ -63,6 +65,7 @@ This project stands on the shoulders of:
 | Component | Used for |
 |---|---|
 | [OpenFOAM (ESI)](https://www.openfoam.com/) | CFD solvers, `blockMesh`, `snappyHexMesh`, `checkMesh`, `foamToVTK` |
+| [cfMesh](https://github.com/cfmesh/cfmesh) | `cartesianMesh` (third mesher); not in the worker image yet, see `ROADMAP.md` |
 | [foamlib](https://github.com/gerlero/foamlib) (Gabriel S. Gerlero) | Reading/writing/validating OpenFOAM files |
 | [FastAPI](https://fastapi.tiangolo.com/), [Starlette](https://www.starlette.io/), [Pydantic](https://docs.pydantic.dev/) | REST + WebSocket API, validation |
 | [Celery](https://docs.celeryq.dev/) + [Redis](https://redis.io/) | Job queue, Pub/Sub events, distributed lock |

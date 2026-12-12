@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiClient } from '@/api/client'
 import { useWizardStore, type PersistedState } from '@/stores/wizardStore'
+import { defaultBoundaryConditions } from '@/lib/availablePatches'
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 const FILE = 'ui_state.json'
@@ -85,7 +86,19 @@ export function useProjectPersistence(projectId: string | undefined) {
             params: { prefix: 'constant/triSurface' },
           })
           const stl = res.data.files?.find((f) => f.path.toLowerCase().endsWith('.stl'))
-          if (stl && !cancelled) setGeometryFileName(stl.path.split('/').pop()!)
+          if (stl && !cancelled) {
+            const name = stl.path.split('/').pop()!
+            setGeometryFileName(name)
+            // P0-1: se non c'erano BC salvate, applica i default ora che
+            // conosciamo il nome dell'STL (serve per aggiungere il patch
+            // della geometria come parete).
+            const s = useWizardStore.getState()
+            if (!s.boundaryConditions || s.boundaryConditions.length === 0) {
+              useWizardStore.getState().setBoundaryConditions(
+                defaultBoundaryConditions(s.meshSettings, name)
+              )
+            }
+          }
         } catch { /* nessuna geometria */ }
       }
       lastSaved.current = useWizardStore.getState().revision

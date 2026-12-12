@@ -6,10 +6,13 @@ import { BCEditDialog, emptyBC } from './BCEditDialog'
 import { Button } from '@/components/ui/Button'
 import { Plus } from 'lucide-react'
 import { useWizardStore } from '@/stores/wizardStore'
+import type { MeshSettings } from '@/types/mesh'
+import { availablePatches } from '@/lib/availablePatches'
 import type { BoundaryCondition, BCType } from '@/types/boundaryConditions'
 
 export function BoundaryConditionsPage() {
-  const { boundaryConditions, setBoundaryConditions } = useWizardStore()
+  const { boundaryConditions, setBoundaryConditions, meshSettings, geometryFileName } = useWizardStore()
+  const patches = availablePatches(meshSettings, geometryFileName)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingBc, setEditingBc] = useState<BoundaryCondition | null>(null)
 
@@ -48,6 +51,12 @@ export function BoundaryConditionsPage() {
         </Button>
       </div>
 
+      {boundaryConditions.length === 0 && (
+        <div role="alert" className="rounded-md bg-bad/15 text-bad p-3 text-sm">
+          Nessuna condizione al contorno: aggiungine almeno una (inlet, outlet, pareti) prima di generare la mesh, altrimenti 0/U resta senza patch e il solver non parte.
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
           <BoundaryConditionsTable
@@ -59,7 +68,7 @@ export function BoundaryConditionsPage() {
 
         <div className="space-y-6">
           <BCSelector onSelect={openCreate} />
-          <BCPresets onApply={setBoundaryConditions} />
+          <BCPresets onApply={setBoundaryConditions} meshSettings={meshSettings} geometryFileName={geometryFileName} />
         </div>
       </div>
 
@@ -68,6 +77,7 @@ export function BoundaryConditionsPage() {
         onOpenChange={setDialogOpen}
         initial={editingBc}
         onSave={saveBc}
+        availablePatches={patches}
       />
     </div>
   )

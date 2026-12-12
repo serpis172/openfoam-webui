@@ -11,6 +11,15 @@ Gli errori sono JSON `{"detail": "…"}`; gli errori di validazione (422) elenca
 |---|---|
 | `GET /health` | `{status, app, version, redis, auth_required}`; nessuna autenticazione richiesta. |
 
+## Autenticazione
+
+| | |
+|---|---|
+| `GET /auth/mode` | `{mode: "single"}` (il deploy usa un solo account). |
+| `POST /auth/login` | `{username, password}` → imposta il cookie `ofw_session` HttpOnly. Rate limit (10 tentativi / 5 min per IP). |
+| `POST /auth/logout` | Revoca la sessione. |
+| `GET /auth/session` | `{authenticated, username}` per il cookie corrente. |
+
 ## Casi
 
 | Method & path | Notes |
@@ -18,6 +27,8 @@ Gli errori sono JSON `{"detail": "…"}`; gli errori di validazione (422) elenca
 | `POST /cases/` | `{name, description?, solver}` → meta del caso (`id`). |
 | `GET /cases/` | Elenco con meta. Query: `q`, `solver`, `status` (`draft` = mai eseguito, `ready` = ha una run), `updated_after` (ISO 8601), `page`, `size`. `has_thumbnail` indica se esiste `postProcessing/thumb_p.png`. |
 | `GET /cases/{id}` | Meta + `config`. |
+| `PATCH /cases/{id}` | `{name?, description?}`. **409** se un job è in corso. |
+| `GET /cases/{id}/patches` | Patch della mesh disponibili per questo caso (usate dalla UI per la scelta delle BC). |
 | `POST /cases/{id}/config` | Body `CaseConfig`. Genera tutti i dizionari. **409** se un job è in corso, **422** se non valido. |
 | `POST /cases/{id}/clone?new_name=` | Copia senza storico run. |
 | `DELETE /cases/{id}` | 409 se un job è in corso. |
@@ -59,7 +70,6 @@ Risposta (abbreviata):
 | `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
 | `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Code dei log (legge solo la fine del file). |
 | `GET /jobs/case/{id}/mesh-report` · `/report` | Report JSON. `mesh_valid=false` + `quality_issues` per mesh inutilizzabili. |
-| `GET /jobs/case/{id}/stream` | Server-Sent Events (legacy; preferire la WebSocket). |
 
 ### WebSocket `/jobs/case/{id}/ws`
 

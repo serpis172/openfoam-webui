@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { defaultBoundaryConditions } from '@/lib/availablePatches'
 import type { PhysicsConfig } from '@/types/physics'
 import type { MeshSettings } from '@/types/mesh'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
@@ -8,6 +9,7 @@ import type { BoundaryCondition } from '@/types/boundaryConditions'
  * poteva cambiarle. */
 export interface RunSettings {
   velocity: number
+  turbulenceIntensity: number
   endTime: number
   writeInterval: number
   deltaT: number
@@ -79,6 +81,7 @@ export const defaultPhysicsConfig: PhysicsConfig = {
 
 export const defaultRunSettings: RunSettings = {
   velocity: 10,
+  turbulenceIntensity: 0.05,
   endTime: 1000,
   writeInterval: 100,
   deltaT: 1,
@@ -118,12 +121,23 @@ export const useWizardStore = create<WizardState>((set) => ({
   hydrate: (state) =>
     set((s) => {
       const base = initial()
+      const meshSettings = { ...base.meshSettings, ...(state?.meshSettings ?? {}) }
+      const geometryFileName = state?.geometryFileName ?? base.geometryFileName
+      // P0-1: un progetto nuovo (o con stato vuoto) riceve le BC predefinite,
+      // altrimenti 0/U resta con boundaryField vuoto e il solver non parte.
+      const incomingBc = state?.boundaryConditions
+      const boundaryConditions = (incomingBc && incomingBc.length > 0)
+        ? incomingBc
+        : (state === null || state === undefined
+            ? defaultBoundaryConditions(meshSettings, geometryFileName)
+            : (incomingBc ?? []))
       return {
         ...base,
         ...(state ?? {}),
-        meshSettings: { ...base.meshSettings, ...(state?.meshSettings ?? {}) },
+        meshSettings,
         physicsConfig: { ...base.physicsConfig, ...(state?.physicsConfig ?? {}) },
         runSettings: { ...base.runSettings, ...(state?.runSettings ?? {}) },
+        boundaryConditions,
         geometryFile: null,
         hydrated: true,
         revision: s.revision,
