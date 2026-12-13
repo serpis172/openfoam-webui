@@ -59,7 +59,9 @@ domain and the **green dot** is the seed point.
 > domain, which is outside the geometry's bounding box by construction.
 
 Adjust refinement if needed (more *surface refinement* = finer cells on the body;
-*boundary layers* adds prism layers). Press **Genera Mesh**. When finished the viewport
+*boundary layers* adds prism layers). For a two-dimensional case choose **blockMesh** and then
+**2D**: the mesh has one cell layer along z and `front`/`back` patches of type `empty`. 2D is not
+available with snappyHexMesh or cfMesh, which do not create those patches. Press **Genera Mesh**. When finished the viewport
 shows the mesh, and **Qualità Mesh** reports cells, non-orthogonality, skewness and
 aspect ratio. A red box means the mesh is unusable — read the reason before going on.
 
@@ -101,6 +103,10 @@ for streamlines and **Clip** to cut into the volume.
 
 ![Streamlines](images/09-risultati-streamlines.png)
 ![Clip](images/10-risultati-clip.png)
+
+The **Forze e coefficienti** panel at the top of the page shows Cd, Cl and Cm over time, the centre
+of pressure and the balance (residual moment about the centre of pressure). Wrong references mean
+wrong coefficients: check speed, area, density and chord before you read the numbers.
 
 Tips: switch the *field* to `U` for speed; use *Range manuale* to compare two runs with
 identical colour scales; **Screenshot PNG** saves the current view; **Residui (CSV)** exports

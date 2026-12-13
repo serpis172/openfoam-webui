@@ -9,6 +9,21 @@ describe('buildCaseConfig', () => {
     const cfg: any = buildCaseConfig({ ...base, mesh: { ...base.mesh, locationInMesh: [-3, 0.5, 1] } })
     expect(cfg.mesh.location_in_mesh).toEqual([-3, 0.5, 1])
   })
+  it('con blockMesh il 2D aggiunge i patch front e back vuoti', () => {
+    const cfg: any = buildCaseConfig({ ...base, mesh: { ...base.mesh, meshType: 'blockMesh', dimension: '2d' } })
+    const names = cfg.boundaries.map((b: any) => b.name)
+    expect(cfg.mesh.dimension).toBe('2d')
+    expect(names).toContain('front')
+    expect(names).toContain('back')
+    const front = cfg.boundaries.find((b: any) => b.name === 'front')
+    expect(front.patch_type).toBe('empty')
+    expect(front.U_type).toBe('empty')
+  })
+  it('rifiuta il 2D con una mesh che non crea front/back', () => {
+    expect(() => buildCaseConfig({ ...base, mesh: { ...base.mesh, dimension: '2d' } })).toThrow(
+      /solo con blockMesh/,
+    )
+  })
   it('propaga i parametri di esecuzione', () => {
     const cfg: any = buildCaseConfig({ ...base, run: { ...defaultRunSettings, velocity: 42, endTime: 250, gpuExecutor: 'cuda', cleanStart: false } })
     expect(cfg.physics.velocity).toEqual([42, 0, 0])

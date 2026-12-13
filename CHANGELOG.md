@@ -19,6 +19,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   the top bar has a logout action.
 - **Geometry API**: `GET /api/cases/{id}/geometry` (STL analysis), `POST /api/cases/{id}/geometry/repair`
   (repair) and `POST /api/cases/{id}/domain-suggestion` (suggested domain from the geometry).
+- **Forces panel** in Simulation and Results: `GET /api/jobs/case/{id}/forces` returns Cd, Cl, Cm over
+  time, the centre of pressure (`r = (F × M)/|F|²`) and the balance (residual moment about that point).
+  Reference speed, area, density and chord are editable in the panel.
+- **Log viewer**: pick a log file, tail 100/500/2000 lines, server-side search (`q`, returns `matches`
+  and `scanned`) and a download of the whole file.
+- **2D cases** with `blockMesh`: one cell layer along z, `front`/`back` patches of type `empty`, and the
+  matching boundary conditions added automatically. `empty` and `wedge` types reach every field
+  (U, p, T, k, omega, nut, alphat).
+- **Named selections** in the 3D viewport, with rename, delete and “use as probes”.
+- `scripts/real_machine_check.py` + `make check-real`: HTTP checks against a real stack, with a Markdown
+  report in `reports/`.
 - **CSV export** of forces and residuals: `GET /api/jobs/case/{id}/export/forces.csv` and
   `.../export/residuals.csv`.
 - **Reynolds number and first-cell height** (`y⁺` = 1 and 30) shown in the Physics step, with the
@@ -26,6 +37,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - CI runs on every branch and publishes the failing OpenFOAM output as a `::error` annotation.
 
 ### Changed
+- `mesh.dimension = "2d"` is accepted only with `mesh_type = "blockMesh"`. `snappyHexMesh` and
+  `cfMesh` do not create the `front`/`back` patches, so the configuration is now rejected (422) with a
+  clear message instead of letting the solver fail.
+- Run list and residuals are read with one Redis pipeline and from the log tail (2 MB backend, 4 MB
+  worker) instead of one round trip per run and the whole log file.
 - The login page replaces the whole app when a password is set: no request is sent before the session
   is known, so there is no flash of a 401 error.
 - The pressure value typed in a boundary condition is the value written into the dictionary

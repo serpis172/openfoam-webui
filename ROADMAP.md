@@ -674,17 +674,17 @@ riproducibili con uno script e che oggi **nessun test** li copre.
 
 | Voce | Cosa c'è ora | File |
 |---|---|---|
-| C1/C2 forze | Endpoint `GET /jobs/case/{id}/forces` con Cd/Cl/Cm nel tempo, centro di pressione `(F × M)/\|F\|²` e momento residuo (bilanciamento). Pannello «Forze e coefficienti» nella pagina Simulazione, con V, A, ρ e corda modificabili. | `backend/app/case_series.py`, `backend/app/routers/jobs.py`, `frontend/src/features/simulation/ForcesCard.tsx`, `frontend/src/components/charts/ForcesChart.tsx` |
+| C1/C2 forze | Endpoint `GET /jobs/case/{id}/forces` con Cd/Cl/Cm nel tempo, centro di pressione `(F × M)/\|F\|²` e momento residuo (bilanciamento). Pannello «Forze e coefficienti» nelle pagine Simulazione **e Risultati**, con V, A, ρ e corda modificabili. | `backend/app/case_series.py`, `backend/app/routers/jobs.py`, `frontend/src/features/simulation/ForcesCard.tsx`, `frontend/src/components/charts/ForcesChart.tsx` |
 | C4 log | Viewer dei log: scelta del file, ultime N righe, ricerca nel testo (fatta dal server sulla coda) e download del file intero. | `frontend/src/components/panels/LogViewer.tsx`, `backend/app/routers/jobs.py` |
 | D2/D4 patch | Caso 2D: `blockMeshDict` genera i patch `front`/`back` di tipo `empty`, le BC mancanti vengono aggiunte in automatico, i tipi `empty`/`wedge` ora arrivano a **tutti** i campi (U, p, T, k, omega, nut, alphat). | `backend/app/foam_templates/dicts.py`, `backend/app/foam_templates/fields.py`, `frontend/src/lib/configMapping.ts`, `frontend/src/lib/availablePatches.ts` |
 | D3 selezioni | Selezioni con nome nel viewport 3D: rinomina, eliminazione e invio diretto alle sonde. | `frontend/src/stores/viewportStore.ts`, `frontend/src/features/geometry/NamedSelectionsCard.tsx` |
 | E1/E2 velocità | `list_runs` legge gli stati Celery con una sola pipeline Redis (prima fino a 50 round trip); i residui si parsano dalla coda del log (limite 2 MB backend, 4 MB worker) e non più dal file intero. | `backend/app/routers/jobs.py`, `backend/app/logs.py`, `backend/app/residuals.py`, `worker/tasks.py` |
 | Soglie | Copertura sotto soglia = CI rossa: backend 80% (misurato 86%), worker 85% (misurato 90%), frontend statements 24 / branches 19 / functions 17 / lines 25 (misurati 25,1 / 20,3 / 17,8 / 26,5). | `.github/workflows/ci.yml`, `Makefile`, `frontend/vite.config.ts` |
+| 2D coerente | `dimension = "2d"` accettata solo con `blockMesh`: con snappyHexMesh e cfMesh la config viene rifiutata (422) con un messaggio chiaro, invece di far fallire il solver. Il wizard riporta la dimensione a 3D quando si cambia mesher. | `backend/app/models.py`, `frontend/src/lib/configMapping.ts`, `frontend/src/features/mesh/MeshSettingsForm.tsx` |
 | Verifica reale | `scripts/real_machine_check.py` + `make check-real`: 14 controlli via HTTP su stack vero (login, caso, config, upload STL, meshing, checkMesh, solver, residui, Cd/Cl/Cm, log con ricerca, download archivio) e rapporto in `reports/` con i log dei container quando qualcosa fallisce. | `scripts/real_machine_check.py` |
 
 ### Resta aperto
 
-* Grafico Cd/Cl/Cm dentro la pagina Risultati (oggi vive in Simulazione).
 * Mesh a cuneo vera per il tipo `wedge`: il tipo arriva ai dict, ma la mesh assialsimmetrica non è generata.
 * Benchmark GPU con numeri misurati; resa in browser di login, selettore mesher, forze e selezioni mai vista.
 * Copertura frontend ancora al 25%: `src/api/` e `src/features/` restano a 0.
@@ -694,6 +694,7 @@ riproducibili con uno script e che oggi **nessun test** li copre.
 | Dopo | Complessivo | Prodotto (utente nuovo) |
 |---|---|---|
 | questo ciclo | **94%** | ~90% |
+| 3° ciclo, rifiniture (2D solo blockMesh, forze in Risultati) | **95%** | ~91% |
 
 Il 6% che manca non è codice di prodotto: è la verifica su macchina vera (Docker, OpenFOAM, GPU) e la
 resa della UI, che solo l'utente può fare. `make check-real` esiste per rendere quel giro ripetibile.

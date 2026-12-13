@@ -74,6 +74,8 @@ Response (abridged):
 | `GET /jobs/case/{id}/forces?velocity=&area=&rho=&chord=&drag_axis=&lift_axis=&moment_axis=` | `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Coefficients use `0.5·ρ·V²·A`; `center_of_pressure = (F × M)/|F|²`; `balance` is the residual moment about that point (roll about the force axis). References default to the case `physics`/`forces` settings. **422** invalid axis or non-positive area/chord. |
 | `GET /jobs/case/{id}/mesh-report` · `/report` | JSON reports. `mesh_valid=false` + `quality_issues` for unusable meshes. |
 
+**2D mesh:** `mesh.dimension = "2d"` is accepted only with `mesh.mesh_type = "blockMesh"`, which creates the `front` and `back` patches of type `empty`. With `snappyHexMesh` or `cfMesh` the configuration is rejected (**422**) with a message that says why: those meshers do not create those patches and the solver would fail at once.
+
 ### WebSocket `/jobs/case/{id}/ws`
 
 1. Connect. If `API_KEY` is set, send **first** `{"type":"auth","api_key":"…"}` (closes with 4401 otherwise).

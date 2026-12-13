@@ -52,7 +52,9 @@ Passa a **Mesh**, scegli **snappyHexMesh**. Controlla il viewport: il box wirefr
 > Il suggerimento è sempre in un angolo del dominio, che per costruzione è fuori dalla bounding box della geometria.
 
 Regola il raffinamento se serve (più *raffinamento di superficie* = celle più fini sul corpo; *strati limite* aggiunge layer
-prismatici). Premi **Genera Mesh**. A fine job il viewport mostra la mesh e **Qualità Mesh** riporta celle,
+prismatici). Per un caso bidimensionale scegli **blockMesh** e poi **2D**: la mesh ha un solo strato di celle lungo z e i
+patch `front`/`back` di tipo `empty`. Il 2D non è disponibile con snappyHexMesh e cfMesh, che non creano quei patch.
+Premi **Genera Mesh**. A fine job il viewport mostra la mesh e **Qualità Mesh** riporta celle,
 non-ortogonalità, skewness e aspect ratio. Un riquadro rosso significa mesh inutilizzabile: leggi il motivo prima di proseguire.
 
 ![Mesh](images/04-mesh.png)
@@ -91,6 +93,10 @@ tagliare il volume.
 
 ![Linee di flusso](images/09-risultati-streamlines.png)
 ![Clip](images/10-risultati-clip.png)
+
+Il pannello **Forze e coefficienti**, in cima alla pagina, mostra Cd, Cl e Cm nel tempo, il centro di pressione e il
+bilanciamento (momento residuo attorno al centro di pressione). Se i riferimenti sono sbagliati i coefficienti sono
+sbagliati: controlla velocità, area, densità e corda prima di leggere i numeri.
 
 Suggerimenti: cambia il *campo* in `U` per la velocità; usa *Range manuale* per confrontare due run con la stessa scala
 colori; **Screenshot PNG** salva la vista corrente; **Residui (CSV)** esporta la storia di convergenza.

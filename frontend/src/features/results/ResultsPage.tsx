@@ -1,3 +1,4 @@
+import { ForcesCard } from '@/features/simulation/ForcesCard'
 import { ResultsControls } from './ResultsControls'
 import { ResultsExport } from './ResultsExport'
 import { useParams } from 'react-router-dom'
@@ -12,6 +13,7 @@ export function ResultsPage() {
         <h2 className="text-xl font-bold">Risultati</h2>
         <p className="text-sm text-muted-foreground">Campi, piani di taglio, linee di flusso e isosuperfici calcolati sul server.</p>
       </div>
+      <ForcesCard projectId={id} />
       <ResultsControls caseId={id} />
       <ResultsExport projectId={id} />
     </div>

@@ -82,9 +82,19 @@ export function mapPhysicsConfig(physics: PhysicsConfig, run?: RunSettings) {
 }
 
 export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string) {
+  const dimension = mesh.dimension ?? '3d'
+  // Solo blockMesh crea i patch front/back del caso 2D: con snappyHexMesh o
+  // cfMesh il solver fallirebbe subito. Il backend rifiuta la stessa
+  // combinazione; qui il messaggio arriva prima, in italiano, durante la
+  // validazione.
+  if (dimension === '2d' && mesh.meshType !== 'blockMesh') {
+    throw new ConfigMappingError(
+      `Il caso 2D e' disponibile solo con blockMesh: ${mesh.meshType} non crea i patch front/back. Scegli blockMesh oppure torna a 3D.`
+    )
+  }
   return {
     mesh_type: mesh.meshType,
-    dimension: mesh.dimension ?? '3d',
+    dimension,
     // Solo cfMesh li usa: dimensione massima di cella = global size della
     // UI, minima un ottavo (cfMesh rifiuta min > boundary cell size).
     max_cell_size: mesh.globalSize,

@@ -13,6 +13,7 @@ os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 
 from pathlib import Path
 
+import pytest
 from app.case_series import forces_csv, parse_forces, parse_residuals, residuals_csv
 from app.config import settings
 from app.main import app
@@ -101,6 +102,61 @@ def test_export_endpoint_serves_a_downloadable_csv():
     assert response.headers["content-type"].startswith("text/csv")
     assert "attachment" in response.headers["content-disposition"]
     assert response.text.startswith("time,fx,fy,fz,mx,my,mz")
+
+
+def test_forces_endpoint_returns_cd_cl_cm_and_center_of_pressure():
+    case_id = client.post(
+        "/api/cases/", json={"name": "Forze", "solver": "simpleFoam"}
+    ).json()["id"]
+
+    case_dir = settings.cases_root / case_id
+    (case_dir / "postProcessing/forces/0").mkdir(parents=True, exist_ok=True)
+    (case_dir / "postProcessing/forces/0/forces.dat").write_text(FORCES)
+
+    body = client.get(
+        f"/api/jobs/case/{case_id}/forces",
+        params={
+            "velocity": 10,
+            "area": 2,
+            "rho": 1.225,
+            "chord": 0.5,
+            "moment_axis": "z",
+        },
+    ).json()
+
+    # Ultimo campione: F = (2.5, 0, 0), M = (0, 0, 2): il momento e' su z.
+    assert body["samples"] == 2
+    assert body["series"][-1]["cd"] == pytest.approx(2.5 / (0.5 * 1.225 * 100 * 2))
+    assert body["series"][-1]["cl"] == 0
+    assert body["series"][-1]["cm"] == pytest.approx(2.0 / (0.5 * 1.225 * 100 * 2 * 0.5))
+    # Centro di pressione: r = (F x M) / |F|^2, con origine in (0, 0, 0).
+    assert body["center_of_pressure"] == pytest.approx([0.0, -0.8, 0.0])
+    # Il momento residuo attorno a quel punto e' nullo: forze e momenti coerenti.
+    assert body["balance"]["moment"] == pytest.approx([0.0, 0.0, 0.0])
+
+
+def test_forces_endpoint_rejects_invalid_axes_and_reference():
+    case_id = client.post(
+        "/api/cases/", json={"name": "Forze errate", "solver": "simpleFoam"}
+    ).json()["id"]
+
+    assert client.get(f"/api/jobs/case/{case_id}/forces", params={"drag_axis": "w"}).status_code == 422
+    assert client.get(f"/api/jobs/case/{case_id}/forces", params={"area": 0}).status_code == 422
+
+
+def test_log_search_filters_lines_and_reports_matches():
+    case_id = client.post(
+        "/api/cases/", json={"name": "Log search", "solver": "simpleFoam"}
+    ).json()["id"]
+
+    case_dir = settings.cases_root / case_id
+    (case_dir / "log.simpleFoam").write_text("start\nFatal error: bad mesh\ndone\n")
+
+    body = client.get(f"/api/jobs/case/{case_id}/log/log.simpleFoam", params={"q": "error"}).json()
+
+    assert body["tail"] == ["Fatal error: bad mesh"]
+    assert body["matches"] == 1
+    assert body["scanned"] == 3
 
 
 def test_export_endpoint_rejects_an_unknown_kind():

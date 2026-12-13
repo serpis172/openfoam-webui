@@ -46,6 +46,20 @@ def test_location_ignored_for_blockmesh():
     MeshSettings(mesh_type="blockMesh", location_in_mesh=[99, 99, 99])
 
 
+def test_2d_accepted_with_blockmesh():
+    settings = MeshSettings(mesh_type="blockMesh", dimension="2d")
+
+    assert settings.dimension == "2d"
+
+
+@pytest.mark.parametrize("mesh_type", ["snappyHexMesh", "cfMesh"])
+def test_2d_rejected_with_meshers_that_do_not_create_front_back(mesh_type):
+    """snappyHexMesh e cfMesh non generano i patch front/back: prima la
+    config passava e il solver falliva dopo, senza dire perche'."""
+    with pytest.raises(ValidationError, match="supportata solo con mesh_type 'blockMesh'"):
+        MeshSettings(mesh_type=mesh_type, dimension="2d", stl_file="a.stl")
+
+
 def test_default_location_is_safe_not_the_origin():
     """Il default (0, 0, 0) cadeva dentro una geometria centrata
     nell'origine: snappyHexMesh produceva 0 celle anche per i casi creati

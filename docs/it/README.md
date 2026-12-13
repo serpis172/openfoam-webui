@@ -31,12 +31,12 @@ comprimibili, isotermi e con galleggiamento).
 |---|---|
 | Workspace | Tre pannelli: albero dei passi con icone di stato, viewport 3D persistente, pannello proprietà ridimensionabile. Lo stato è salvato per progetto (`ui_state.json`) e ripristinato al reload. |
 | Geometria | Upload STL, anteprima, statistiche, **analisi** (tenuta stagna, area frontale, controllo unità), **riparazione**, numero di Reynolds, modello di turbolenza suggerito, altezza della prima cella per y⁺ = 1 e 30, dominio/celle suggeriti e **`locationInMesh` sicuro**. |
-| Mesh | `blockMesh`, `snappyHexMesh` (raffinamento di superficie/volume, per distanza, box di raffinamento, strati limite) e `cfMesh` (`cartesianMesh`, dominio interno o esterno, dimensione massima e minima di cella). Parsing di `checkMesh`; mesh degeneri segnalate come non valide. L'immagine del worker **non** compila ancora cfMesh, vedi [Limiti noti](#limiti-noti). |
+| Mesh | `blockMesh`, `snappyHexMesh` (raffinamento di superficie/volume, per distanza, box di raffinamento, strati limite) e `cfMesh` (`cartesianMesh`, dominio interno o esterno, dimensione massima e minima di cella). Opzione **2D** con `blockMesh`: un solo strato di celle lungo z e patch `front`/`back` di tipo `empty`; `snappyHexMesh` e `cfMesh` non creano quei patch, quindi con loro il 2D viene rifiutato. Parsing di `checkMesh`; mesh degeneri segnalate come non valide. L'immagine del worker **non** compila ancora cfMesh, vedi [Limiti noti](#limiti-noti). |
 | Fisica | Stazionario/transitorio, incomprimibile/comprimibile, isotermo/scambio termico, laminare / k-ω SST / k-ε / Spalart–Allmaras, libreria materiali, gravità. |
 | Condizioni al contorno | Editor per patch, validato contro le patch realmente esistenti (HTTP 422 con elenco delle patch disponibili). |
 | Solver | Solver in whitelist, seriale o MPI (`decomposePar`/`reconstructPar`), annullamento cooperativo, timeout, lock Redis per caso. |
 | Monitoraggio | Log e grafico dei residui *iniziali* in tempo reale via WebSocket (fallback a polling). |
-| Risultati | Piano di taglio, clip, linee di flusso, isosuperfici lato server, colormap, slider del tempo, screenshot, export CSV, miniature automatiche in dashboard. |
+| Risultati | Piano di taglio, clip, linee di flusso, isosuperfici lato server, colormap, slider del tempo, screenshot, export CSV, miniature automatiche in dashboard. Pannello **forze** con Cd/Cl/Cm nel tempo, centro di pressione e bilanciamento. |
 | File | Esplora file, editor di testo per qualunque dizionario, download ZIP del caso, export CSV di forze e residui. |
 | Accesso | Login con password opzionale: cookie di sessione HttpOnly, sessione in Redis (fallback in memoria), hash scrypt, limite di tentativi. In alternativa l'header condiviso `API_KEY`. |
 
@@ -177,7 +177,10 @@ ferma pulitamente l'intero process group del solver.
 
 ### 6. Risultati
 
-Vedi la sezione successiva.
+In cima alla pagina c'è **Forze e coefficienti**: Cd, Cl e Cm nel tempo, il **centro di pressione**
+(`r = (F × M)/|F|²`) e il controllo di **bilanciamento**, cioè il momento residuo attorno a quel punto.
+Velocità, area, densità e corda di riferimento si possono cambiare: un coefficiente vale solo rispetto a
+un riferimento. Il resto della pagina è il viewer descritto nella sezione successiva.
 
 ### 7. File
 

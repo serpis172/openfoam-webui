@@ -74,6 +74,8 @@ Risposta (abbreviata):
 | `GET /jobs/case/{id}/forces?velocity=&area=&rho=&chord=&drag_axis=&lift_axis=&moment_axis=` | `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Coefficienti con `0,5·ρ·V²·A`; `center_of_pressure = (F × M)/|F|²`; `balance` è il momento residuo rispetto a quel punto (rollio attorno all'asse della forza). I riferimenti vengono da `physics`/`forces` del caso. **422** asse non valido o area/corda non positive. |
 | `GET /jobs/case/{id}/mesh-report` · `/report` | Report JSON. `mesh_valid=false` + `quality_issues` per mesh inutilizzabili. |
 
+**Mesh 2D:** `mesh.dimension = "2d"` è accettato solo con `mesh.mesh_type = "blockMesh"`, che genera i patch `front` e `back` di tipo `empty`. Con `snappyHexMesh` o `cfMesh` la configurazione viene rifiutata (**422**) con un messaggio che dice perché: quei mesher non creano quei patch e il solver fallirebbe subito.
+
 ### WebSocket `/jobs/case/{id}/ws`
 
 1. Connettiti. Se `API_KEY` è impostata, invia **per primo** `{"type":"auth","api_key":"…"}` (altrimenti chiusura con 4401).

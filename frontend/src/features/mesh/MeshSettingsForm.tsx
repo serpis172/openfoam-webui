@@ -97,7 +97,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               <p className="text-xs text-muted-foreground">Mesh strutturata uniforme, per domini semplici</p>
             </button>
             <button
-              onClick={() => onChange({ meshType: 'snappyHexMesh' })}
+              onClick={() => onChange({ meshType: 'snappyHexMesh', dimension: '3d' })}
               className={`p-4 rounded-lg border-2 text-left transition-all ${
                 settings.meshType === 'snappyHexMesh' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
               }`}
@@ -106,7 +106,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               <p className="text-xs text-muted-foreground">Mesh automatica da STL, con raffinamento locale</p>
             </button>
             <button
-              onClick={() => onChange({ meshType: 'cfMesh' })}
+              onClick={() => onChange({ meshType: 'cfMesh', dimension: '3d' })}
               className={`p-4 rounded-lg border-2 text-left transition-all ${
                 settings.meshType === 'cfMesh' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
               }`}
@@ -146,6 +146,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               <p className="text-[11px] text-muted-foreground">
                 Con 2D la mesh ha i patch `front` e `back` di tipo empty: le boundary condition su
                 quelle facce vengono create in automatico. Lo spessore del caso è l'estensione z del dominio.
+                Il 2D è disponibile solo con blockMesh: snappyHexMesh e cfMesh non generano quei patch.
               </p>
             </div>
           )}

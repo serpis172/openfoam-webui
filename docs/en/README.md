@@ -31,12 +31,12 @@ incompressible and compressible, isothermal and buoyant).
 |---|---|
 | Workspace | Three panels: step tree with status icons, persistent 3D viewport, resizable properties panel. State is saved per project (`ui_state.json`) and restored on reload. |
 | Geometry | STL upload, preview, statistics, **analysis** (watertightness, frontal area, units check), **repair**, Reynolds number, turbulence-model suggestion, first-cell height for y⁺ = 1 and 30, suggested domain/cells and **safe `locationInMesh`**. |
-| Meshing | `blockMesh`, `snappyHexMesh` (surface/volume refinement, distance refinement, refinement boxes, boundary layers) and `cfMesh` (`cartesianMesh`, internal or external domain, max/min cell size). `checkMesh` parsing; degenerate meshes reported as invalid. cfMesh is built into the worker image (see [Known limitations](#known-limitations)). |
+| Meshing | `blockMesh`, `snappyHexMesh` (surface/volume refinement, distance refinement, refinement boxes, boundary layers) and `cfMesh` (`cartesianMesh`, internal or external domain, max/min cell size). **2D** option with `blockMesh`: one cell layer along z and `front`/`back` patches of type `empty`; `snappyHexMesh` and `cfMesh` do not create those patches, so 2D is rejected with them. `checkMesh` parsing; degenerate meshes reported as invalid. cfMesh is built into the worker image (see [Known limitations](#known-limitations)). |
 | Physics | Steady/transient, incompressible/compressible, isothermal/heat transfer, laminar / k-ω SST / k-ε / Spalart–Allmaras, material library, gravity. |
 | Boundary conditions | Per-patch editor, validated against the patches that really exist (HTTP 422 with the list of available patches otherwise). |
 | Solver | Whitelisted solvers, serial or MPI (`decomposePar`/`reconstructPar`), cooperative cancel, timeout, per-case Redis lock. |
 | Monitoring | Live log + initial-residual chart over WebSocket (polling fallback). |
-| Results | Server-side slice, clip, streamlines, iso-surface, colormaps, time slider, screenshot, CSV export, automatic thumbnails on the dashboard. |
+| Results | Server-side slice, clip, streamlines, iso-surface, colormaps, time slider, screenshot, CSV export, automatic thumbnails on the dashboard. **Forces** panel with Cd/Cl/Cm over time, centre of pressure and balance. |
 | Files | File browser, plain-text editor for any dictionary (offline, no CDN), ZIP download of a case, CSV export of forces and residuals. |
 | Access | Optional password login: HttpOnly session cookie, session stored in Redis (in-memory fallback), scrypt hash, rate-limited login, logout in the top bar. A shared `API_KEY` header is the alternative. |
 
@@ -185,7 +185,10 @@ live. **Cancel** stops the solver process group cleanly.
 
 ### 6. Results
 
-See the next section.
+The top of the page holds **Forze e coefficienti**: Cd, Cl and Cm over time, the **centre of pressure**
+(`r = (F × M)/|F|²`) and the **balance** check, that is the residual moment about that point. Speed, area,
+density and chord of reference can be changed: a coefficient only means something against a reference.
+The rest of the page is the viewer described in the next section.
 
 ## Results viewer
 
