@@ -20,12 +20,29 @@ from app.foam_templates.solver_info import is_buoyant, uses_p_rgh
 from app.models import BoundaryCondition, CaseConfig
 
 
+def _patch_level_type(bc: BoundaryCondition) -> str | None:
+    """Patch geometrici che valgono per OGNI campo: empty (2D) e wedge
+    (assialsimmetrico). Prima finivano nel ramo "else" sicuro
+    (zeroGradient) di ogni campo, quindi un caso 2D con front/back
+    dichiarati empty produceva 0/U con zeroGradient su quelle facce e
+    OpenFOAM si fermava con "Cannot find patchField entry". Il tipo
+    `symmetry` resta gestito dal valore esplicito U_type/p_type, come
+    prima: li' il generatore non deve decidere al posto dell'utente."""
+    if bc.patch_type in ("empty", "wedge"):
+        return bc.patch_type
+    return None
+
+
 def _boundary_condition_U(bc: BoundaryCondition) -> dict:
     """Traduce una BoundaryCondition nella entry boundaryField che
     foamlib scrive per il campo U - stessi 5 rami di
     templates_generator.py::boundary_field_U, stesso comportamento di
     default (else -> zeroGradient) per non cambiare silenziosamente il
     comportamento di configurazioni esistenti."""
+    geometric = _patch_level_type(bc)
+    if geometric:
+        return {"type": geometric}
+
     if bc.U_type == "fixedValue":
         return {"type": "fixedValue", "value": list(bc.U_value)}
     if bc.U_type == "noSlip":
@@ -48,6 +65,10 @@ def _boundary_condition_p(bc: BoundaryCondition, calculated: bool = False) -> di
     calculated=True e' il caso 0/p per i solver buoyant: p viene
     ricalcolato dal solver a ogni iterazione (p = p_rgh + rho*g*h), tranne
     dove serve un valore esplicito (patch a pressione fissa)."""
+    geometric = _patch_level_type(bc)
+    if geometric:
+        return {"type": geometric}
+
     if calculated:
         if bc.p_type == "fixedValue":
             return {"type": "calculated", "value": bc.p_value}
@@ -131,6 +152,10 @@ def _boundary_condition_T(bc: BoundaryCondition) -> dict:
     ingresso a temperatura nota). zeroGradient = adiabatica/nessuno
     scambio. inletOutlet = si comporta come un ingresso quando il flusso
     entra, zeroGradient quando esce."""
+    geometric = _patch_level_type(bc)
+    if geometric:
+        return {"type": geometric}
+
     if bc.T_type == "fixedValue":
         return {"type": "fixedValue", "value": bc.T_value}
     if bc.T_type == "inletOutlet":
@@ -160,7 +185,10 @@ def write_alphat(case_dir: Path, config: CaseConfig) -> None:
     originale (non e' una semplificazione mia)."""
     boundary = {}
     for bc in config.boundaries:
-        if bc.patch_type == "wall":
+        geometric = _patch_level_type(bc)
+        if geometric:
+            boundary[bc.name] = {"type": geometric}
+        elif bc.patch_type == "wall":
             boundary[bc.name] = {
                 "type": "alphatJayatillekeWallFunction",
                 "Prt": 0.85,
@@ -183,6 +211,10 @@ def _boundary_condition_turbulence(bc: BoundaryCondition, field: str) -> dict:
     bc.k_type/bc.omega_type (validati in models.py con una whitelist di
     caratteri, non di valori - qualunque nome di boundary condition
     OpenFOAM valido passa)."""
+    geometric = _patch_level_type(bc)
+    if geometric:
+        return {"type": geometric}
+
     if bc.patch_type == "wall":
         if field == "k":
             return {"type": "kqRWallFunction", "value": bc.k_value}
@@ -260,7 +292,10 @@ def write_nut(case_dir: Path, config: CaseConfig) -> None:
     con turbolenza attiva si fermano all'avvio cercando 0/nut."""
     boundary = {}
     for bc in config.boundaries:
-        if bc.patch_type == "wall":
+        geometric = _patch_level_type(bc)
+        if geometric:
+            boundary[bc.name] = {"type": geometric}
+        elif bc.patch_type == "wall":
             boundary[bc.name] = {"type": "nutkWallFunction", "value": 0}
         else:
             boundary[bc.name] = {"type": "calculated", "value": 0}

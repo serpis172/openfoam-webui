@@ -1,10 +1,67 @@
-import { get, post, del } from './client'
+import { get, post, del, downloadBlob } from './client'
 import type { Run, Residuals } from '@/types/run'
 
 export interface JobStatus {
   job_id: string
   state: 'PENDING' | 'STARTED' | 'SUCCESS' | 'FAILURE' | 'REVOKED' | string
   info: Record<string, any>
+}
+
+export interface LogFile {
+  name: string
+  size: number
+  tail: string[]
+}
+
+export interface LogContent {
+  log: string
+  size: number
+  tail: string[]
+  query: string | null
+  matches?: number
+  scanned?: number
+}
+
+export interface ForceSeriesPoint {
+  time: number
+  fx: number
+  fy: number
+  fz: number
+  mx: number
+  my: number
+  mz: number
+  cd: number | null
+  cl: number | null
+  cm: number | null
+}
+
+export interface ForceReference {
+  velocity: number
+  area: number
+  rho: number
+  chord: number
+  origin: number[]
+  drag_axis: string
+  lift_axis: string
+  moment_axis: string
+}
+
+export interface ForceCoefficients {
+  reference: ForceReference
+  samples: number
+  series: ForceSeriesPoint[]
+  center_of_pressure: number[] | null
+  balance: { moment: number[]; coefficient: number | null } | null
+}
+
+export interface ForceQuery {
+  velocity?: number
+  area?: number
+  rho?: number
+  chord?: number
+  drag_axis?: string
+  lift_axis?: string
+  moment_axis?: string
 }
 
 export const runsApi = {
@@ -46,8 +103,22 @@ export const runsApi = {
   residuals: (caseId: string) =>
     get<{ case_id: string; residuals: Residuals }>(`/jobs/case/${caseId}/residuals`),
 
-  logs: (caseId: string) =>
-    get<{ case_id: string; logs: any[] }>(`/jobs/case/${caseId}/logs`),
+  logs: (caseId: string, tail = 100) =>
+    get<{ case_id: string; logs: LogFile[] }>(`/jobs/case/${caseId}/logs`, { tail }),
+
+  /** Coda di un singolo log. Con `q` filtra le righe che contengono la
+   *  stringa (case-insensitive) e riporta quante ne ha trovate. */
+  logContent: (caseId: string, logName: string, params: { tail?: number; q?: string } = {}) =>
+    get<LogContent>(`/jobs/case/${caseId}/log/${encodeURIComponent(logName)}`, params),
+
+  /** Scarica il log intero via axios: un <a href> non manderebbe l'header
+   *  X-API-Key quando l'auth a chiave è attiva. */
+  downloadLog: (caseId: string, logName: string) =>
+    downloadBlob(`/jobs/case/${caseId}/log/${encodeURIComponent(logName)}/download`, logName),
+
+  /** Cd, Cl, Cm nel tempo + centro di pressione e bilanciamento. */
+  forces: (caseId: string, params: ForceQuery = {}) =>
+    get<{ case_id: string } & ForceCoefficients>(`/jobs/case/${caseId}/forces`, params),
 
   report: (caseId: string) =>
     get<{ case_id: string; report: any }>(`/jobs/case/${caseId}/report`),

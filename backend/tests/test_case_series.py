@@ -13,11 +13,10 @@ os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-
 from app.case_series import forces_csv, parse_forces, parse_residuals, residuals_csv
 from app.config import settings
 from app.main import app
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

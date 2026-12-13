@@ -1,11 +1,10 @@
 """Autenticazione a sessioni: login, cookie, logout, rate limit."""
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import sessions
 from app.config import settings
 from app.main import app
+from fastapi.testclient import TestClient
 
 PASSWORD = "correct horse battery staple"
 

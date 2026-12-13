@@ -6,6 +6,7 @@ import { RunsTable } from '@/components/tables/RunsTable'
 import { RunMonitoring } from './RunMonitoring'
 import { RunSettingsCard } from './RunSettingsCard'
 import { FunctionObjectsCard } from './FunctionObjectsCard'
+import { ForcesCard } from './ForcesCard'
 import { runsApi } from '@/api/runs'
 import { projectsApi } from '@/api/projects'
 import { formatApiError } from '@/api/client'
@@ -87,6 +88,7 @@ export function RunsPage() {
 
       <RunSettingsCard />
       <FunctionObjectsCard />
+      <ForcesCard projectId={currentProject?.id || ''} />
       <RunsTable
         runs={runs || []}
         onCancelled={() => queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })}

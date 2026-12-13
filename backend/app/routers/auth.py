@@ -3,8 +3,8 @@ import time
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app.config import settings
 from app import sessions
+from app.config import settings
 
 router = APIRouter(tags=["auth"])
 

@@ -14,6 +14,9 @@ export interface RefinementBox {
 
 export interface MeshSettings {
   meshType: MeshType
+  /** "2d" = un solo strato di celle lungo z con i patch `front`/`back` di
+   * tipo empty (solo blockMesh); "3d" = caso tridimensionale normale. */
+  dimension?: '2d' | '3d'
   /** Solo cfMesh: "internal" mescola il volume racchiuso dallo STL,
    * "external" il fluido attorno all'oggetto (il backend costruisce il
    * dominio box + oggetto in cavita'). */

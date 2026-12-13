@@ -20,14 +20,15 @@ vi.mock('@/hooks/useCaseEvents', () => ({ useCaseEvents: () => hook.current }))
 // grafici e console reali trascinano echarts/three: qui serve solo il
 // comportamento del contenitore (quale sorgente dati viene usata)
 vi.mock('@/components/charts/ResidualsChart', () => ({ ResidualsChart: () => null }))
-vi.mock('@/components/panels/LogConsole', () => ({ LogConsole: () => null }))
+// il viewer dei log fa le sue query (elenco file + coda + ricerca): qui il
+// test riguarda quale sorgente dati usa RunMonitoring, non il viewer
+vi.mock('@/components/panels/LogViewer', () => ({ LogViewer: () => null }))
 vi.mock('@/api/runs', () => ({ runsApi: { residuals: vi.fn(), logs: vi.fn() } }))
 
 import { runsApi } from '@/api/runs'
 import { RunMonitoring } from '@/features/simulation/RunMonitoring'
 
 const residuals = vi.mocked(runsApi.residuals)
-const logs = vi.mocked(runsApi.logs)
 
 const events = () => ({
   connected: false,
@@ -52,7 +53,6 @@ describe('RunMonitoring', () => {
     vi.clearAllMocks()
     hook.current = events()
     residuals.mockResolvedValue({ residuals: {} } as never)
-    logs.mockResolvedValue({ logs: [] } as never)
   })
 
   afterEach(cleanup)
@@ -62,7 +62,6 @@ describe('RunMonitoring', () => {
     expect(container.textContent).toContain('Aggiornamento periodico')
 
     await waitFor(() => expect(residuals).toHaveBeenCalledWith('p1'))
-    await waitFor(() => expect(logs).toHaveBeenCalledWith('p1'))
   })
 
   it('con la WebSocket connessa non interroga il REST', async () => {
@@ -72,7 +71,6 @@ describe('RunMonitoring', () => {
 
     await new Promise((r) => setTimeout(r, 100))
     expect(residuals).not.toHaveBeenCalled()
-    expect(logs).not.toHaveBeenCalled()
   })
 
   it('mostra il motivo quando la socket non viene piu\' ritentata', () => {

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Radio, WifiOff } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { ResidualsChart } from '@/components/charts/ResidualsChart'
-import { LogConsole } from '@/components/panels/LogConsole'
+import { LogViewer } from '@/components/panels/LogViewer'
 import { runsApi } from '@/api/runs'
 import { useCaseEvents } from '@/hooks/useCaseEvents'
 
@@ -23,22 +23,12 @@ export function RunMonitoring({ projectId }: RunMonitoringProps) {
     enabled: !!projectId && !events.connected,
     refetchInterval: 3000,
   })
-  const { data: logs } = useQuery({
-    queryKey: ['logs', projectId],
-    queryFn: () => runsApi.logs(projectId),
-    enabled: !!projectId && !events.connected,
-    refetchInterval: 4000,
-  })
-
   // a fine job la tabella delle run si aggiorna subito, senza attendere il suo polling
   useEffect(() => {
     if (events.lastEvent) queryClient.invalidateQueries({ queryKey: ['runs', projectId] })
   }, [events.lastEvent, projectId, queryClient])
 
   const liveResiduals = events.connected ? events.residuals : residuals?.residuals ?? {}
-  const logFiles = events.connected
-    ? [{ name: events.step ? `log.${events.step}` : 'log', size: 0, tail: events.lines }]
-    : logs?.logs ?? []
 
   return (
     <div className="space-y-3">
@@ -60,7 +50,13 @@ export function RunMonitoring({ projectId }: RunMonitoringProps) {
       </Card>
       <Card>
         <CardHeader><CardTitle>Log</CardTitle></CardHeader>
-        <CardContent><LogConsole logs={logFiles} /></CardContent>
+        <CardContent>
+          <LogViewer
+            projectId={projectId}
+            liveLines={events.lines}
+            connected={events.connected}
+          />
+        </CardContent>
       </Card>
     </div>
   )

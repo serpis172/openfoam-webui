@@ -109,6 +109,142 @@ def parse_residuals(case_dir: Path) -> dict[str, list[float]]:
     }
 
 
+AXIS_INDEX = {"x": 0, "y": 1, "z": 2}
+
+
+def _cross(a, b):
+    return (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+
+
+def center_of_pressure(force, moment, origin=(0.0, 0.0, 0.0)):
+    """Punto di applicazione della risultante, rispetto all'origine del
+    momento (`CofR` nei function objects).
+
+    Il momento di una forza applicata in ``r`` vale ``M = r x F``. Il punto
+    ``r = (F x M) / |F|^2`` e' la soluzione piu' vicina all'origine: e' il
+    centro di pressione. Con forza nulla non esiste un punto unico e la
+    funzione ritorna ``None`` (non un punto inventato).
+    """
+    fx, fy, fz = force
+    denominator = fx * fx + fy * fy + fz * fz
+    if denominator <= 0:
+        return None
+    cx, cy, cz = _cross(force, moment)
+    return (
+        origin[0] + cx / denominator,
+        origin[1] + cy / denominator,
+        origin[2] + cz / denominator,
+    )
+
+
+def moment_about(point, force, moment, origin=(0.0, 0.0, 0.0)):
+    """Momento della stessa forza calcolato rispetto a ``point``.
+
+    ``M_p = M_o - (r_p - r_o) x F``. Al centro di pressione la parte
+    perpendicolare alla forza si annulla: quello che resta e' il momento
+    di rollio attorno all'asse della forza. Serve come controllo di
+    bilanciamento: se e' grande, forze e momenti non sono coerenti
+    (origine sbagliata o function object incompleto).
+    """
+    lever = (
+        point[0] - origin[0],
+        point[1] - origin[1],
+        point[2] - origin[2],
+    )
+    torque = _cross(lever, force)
+    return tuple(moment[i] - torque[i] for i in range(3))
+
+
+def force_coefficients(
+    case_dir: Path,
+    velocity: float,
+    area: float = 1.0,
+    rho: float = 1.225,
+    chord: float = 1.0,
+    origin=(0.0, 0.0, 0.0),
+    drag_axis: str = "x",
+    lift_axis: str = "z",
+    moment_axis: str = "y",
+) -> dict:
+    """Serie di Cd, Cl, Cm piu' centro di pressione e bilanciamento.
+
+    Coefficienti adimensionali con la convenzione classica
+    ``C = F / (0.5 * rho * V^2 * A)``; il momento usa ``A * chord`` come
+    lunghezza di riferimento. Il centro di pressione e il momento residuo
+    si calcolano sull'ultimo campione (lo stato attuale del caso).
+    """
+    i_drag = AXIS_INDEX[drag_axis]
+    i_lift = AXIS_INDEX[lift_axis]
+    i_moment = AXIS_INDEX[moment_axis]
+
+    rows = parse_forces(case_dir)
+    dynamic_pressure = 0.5 * rho * velocity * velocity
+    # Con V o area nulle i coefficienti non esistono: meglio nessun numero
+    # che un infinito mostrato in un grafico.
+    valid = dynamic_pressure > 0 and area > 0
+
+    series = []
+    for row in rows:
+        force = (row["fx"], row["fy"], row["fz"])
+        moment = (row["mx"], row["my"], row["mz"])
+        series.append({
+            "time": row["time"],
+            "fx": row["fx"],
+            "fy": row["fy"],
+            "fz": row["fz"],
+            "mx": row["mx"],
+            "my": row["my"],
+            "mz": row["mz"],
+            "cd": force[i_drag] / (dynamic_pressure * area) if valid else None,
+            "cl": force[i_lift] / (dynamic_pressure * area) if valid else None,
+            "cm": (
+                moment[i_moment] / (dynamic_pressure * area * chord)
+                if valid and chord > 0
+                else None
+            ),
+        })
+
+    center = None
+    balance = None
+    if rows:
+        last = rows[-1]
+        force = (last["fx"], last["fy"], last["fz"])
+        moment = (last["mx"], last["my"], last["mz"])
+        center = center_of_pressure(force, moment, origin)
+        if center is not None:
+            residual = moment_about(center, force, moment, origin)
+            balance = {
+                "moment": list(residual),
+                "coefficient": (
+                    max(abs(value) for value in residual)
+                    / (dynamic_pressure * area * chord)
+                    if valid and chord > 0
+                    else None
+                ),
+            }
+
+    return {
+        "reference": {
+            "velocity": velocity,
+            "area": area,
+            "rho": rho,
+            "chord": chord,
+            "origin": list(origin),
+            "drag_axis": drag_axis,
+            "lift_axis": lift_axis,
+            "moment_axis": moment_axis,
+        },
+        "samples": len(series),
+        "series": series,
+        "center_of_pressure": list(center) if center else None,
+        "balance": balance,
+    }
+
+
 def forces_csv(case_dir: Path) -> str:
     rows = parse_forces(case_dir)
     header = "time,fx,fy,fz,mx,my,mz"

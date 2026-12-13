@@ -15,12 +15,11 @@ os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
+from app.cfmesh_domain import read_stl
 from app.config import settings
 from app.main import app
 from app.stl_geometry import analyse, analyse_stl, repair, write_ascii_stl
-from app.cfmesh_domain import read_stl
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

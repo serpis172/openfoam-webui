@@ -68,7 +68,10 @@ Response (abridged):
 | `DELETE /jobs/case/{id}/runs/{run_id}` | Removes a finished run from the history (not the case files). **404** unknown run · **409** while the run is queued or running. |
 | `GET /jobs/case/{id}/runs` | Run history with mapped status: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. A cancelled run ends in Celery `FAILURE`, the `cancelled` status comes from the worker's marker. |
 | `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
-| `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Log tails (reads only the end of the file). |
+| `GET /jobs/case/{id}/logs?tail=` | `{logs: [{name, size, tail}]}`, last lines of every `log.*` file. |
+| `GET /jobs/case/{id}/log/{name}?tail=&q=` | Tail of one log. With `q` only the matching lines (case-insensitive) inside the scanned tail, plus `matches` and `scanned`. |
+| `GET /jobs/case/{id}/log/{name}/download` | Whole log file (the viewer shows only the tail). |
+| `GET /jobs/case/{id}/forces?velocity=&area=&rho=&chord=&drag_axis=&lift_axis=&moment_axis=` | `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Coefficients use `0.5·ρ·V²·A`; `center_of_pressure = (F × M)/|F|²`; `balance` is the residual moment about that point (roll about the force axis). References default to the case `physics`/`forces` settings. **422** invalid axis or non-positive area/chord. |
 | `GET /jobs/case/{id}/mesh-report` · `/report` | JSON reports. `mesh_valid=false` + `quality_issues` for unusable meshes. |
 
 ### WebSocket `/jobs/case/{id}/ws`

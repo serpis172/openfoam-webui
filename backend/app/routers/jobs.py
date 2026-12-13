@@ -5,22 +5,23 @@ import logging
 import time
 import uuid
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 import redis
 import redis.asyncio as aioredis
-from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import PlainTextResponse
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel, Field, ValidationError
 
-from app.case_series import forces_csv, residuals_csv
+from app import sessions
+from app.case_series import AXIS_INDEX, force_coefficients, forces_csv, residuals_csv
 from app.celery_app import celery_app
 from app.config import settings
 from app.fsutil import read_json_or_500, write_text_atomic
 from app.logs import tail_lines
 from app.models import CaseConfig
 from app.residuals import parse_latest_residuals
-from app import sessions
 from app.security import safe_join, validate_case_id
 
 router = APIRouter(tags=["jobs"])
@@ -140,6 +141,74 @@ def case_write_lock(case_id: str, ttl: int = API_LOCK_TTL_SECONDS):
         yield lock
     finally:
         lock.release()
+
+
+def bulk_task_meta(job_ids: list[str]) -> dict[str, dict]:
+    """Stato Celery di piu' job con UNA pipeline Redis.
+
+    Celery salva ogni stato in ``celery-task-meta-<job_id>`` (JSON con
+    ``status`` e ``result``). Leggerli tutti in una pipeline evita un round
+    trip per run; se Redis non risponde (o la chiave manca) il chiamante
+    ricade su ``AsyncResult``.
+    """
+    if not job_ids:
+        return {}
+    try:
+        backend = celery_app.backend
+        prefix = backend.task_keyprefix
+        if isinstance(prefix, bytes):
+            prefix = prefix.decode()
+        client = redis_client()
+        pipe = client.pipeline()
+        for job_id in job_ids:
+            pipe.get(f"{prefix}{job_id}")
+        raw_values = pipe.execute()
+    except (redis.RedisError, AttributeError, OSError):
+        return {}
+
+    metas: dict[str, dict] = {}
+    for job_id, raw in zip(job_ids, raw_values):
+        if not raw:
+            continue
+        try:
+            meta = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(meta, dict):
+            metas[job_id] = meta
+    return metas
+
+
+def _iso_date_done(value) -> str | None:
+    """Celery scrive date_done come "2026-12-13 10:00:00.123456" (UTC):
+    qui torna nel formato ISO usato dal resto delle API."""
+    if not value:
+        return None
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value)
+        except ValueError:
+            return value
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+    except AttributeError:
+        return str(value)
+
+
+def _task_state(job_id: str, meta: dict | None) -> tuple[str, dict, str | None]:
+    """``(state, info, finished_at)`` da una entry di meta o, se manca, da
+    AsyncResult (comportamento precedente)."""
+    if meta is None:
+        result = celery_app.AsyncResult(job_id)
+        info = result.info if isinstance(result.info, dict) else {}
+        return result.state, info, _iso_date_done(result.date_done)
+
+    state = meta.get("status") or "PENDING"
+    raw = meta.get("result")
+    return state, raw if isinstance(raw, dict) else {}, _iso_date_done(meta.get("date_done"))
 
 
 def cancelled_jobs(job_ids: list[str]) -> set[str]:
@@ -321,27 +390,34 @@ def list_runs(case_id: str):
         return {"case_id": case_id, "runs": []}
 
     meta = read_json_or_500(meta_file, "case.json")
-    runs = []
-    cancelled = cancelled_jobs([e["job_id"] for e in meta.get("runs", [])])
+    entries = meta.get("runs", [])
+    job_ids = [e["job_id"] for e in entries]
+    cancelled = cancelled_jobs(job_ids)
+    # Una sola pipeline Redis per tutti gli stati: prima ogni run faceva una
+    # GET separata (fino a 50 round trip per un singolo refresh della
+    # dashboard). Le voci senza meta (o con Redis giu') ricadono su
+    # AsyncResult, che resta il percorso di riferimento.
+    metas = bulk_task_meta(job_ids)
 
-    for entry in reversed(meta.get("runs", [])):
-        result = celery_app.AsyncResult(entry["job_id"])
-        info = result.info if isinstance(result.info, dict) else {}
+    runs = []
+    for entry in reversed(entries):
+        job_id = entry["job_id"]
+        kind = entry.get("kind", "run")
+        state, info, date_done = _task_state(job_id, metas.get(job_id))
         step = info.get("step") if isinstance(info, dict) else None
 
         runs.append({
-            "id": entry["job_id"],
+            "id": job_id,
             "case_id": case_id,
-            "kind": entry.get("kind", "run"),
+            "kind": kind,
             "status": _map_run_status(
-                result.state, entry.get("kind", "run"), step,
-                cancelled=entry["job_id"] in cancelled,
+                state, kind, step, cancelled=job_id in cancelled,
             ),
             "current_step": step,
             "processors": entry.get("processors"),
             "started_at": entry.get("dispatched_at"),
-            "finished_at": result.date_done.strftime("%Y-%m-%dT%H:%M:%SZ") if result.date_done else None,
-            "error": str(result.info) if result.state == "FAILURE" else None,
+            "finished_at": date_done,
+            "error": str(info) if state == "FAILURE" else None,
         })
 
     return {"case_id": case_id, "runs": runs}
@@ -445,8 +521,9 @@ def case_export(case_id: str, kind: str):
 
 
 @router.get("/case/{case_id}/logs")
-def case_logs(case_id: str):
+def case_logs(case_id: str, tail: int = 100):
     case_dir = case_dir_or_404(case_id)
+    limit = max(1, min(tail, 2000))
     logs = []
 
     # ponytail: prima ritornava solo {name, size}, nessun contenuto.
@@ -458,7 +535,7 @@ def case_logs(case_id: str):
         logs.append({
             "name": log.name,
             "size": log.stat().st_size,
-            "tail": tail_lines(log, 100),
+            "tail": tail_lines(log, limit),
         })
 
     return {
@@ -468,17 +545,137 @@ def case_logs(case_id: str):
 
 
 @router.get("/case/{case_id}/log/{log_name}")
-def case_log_content(case_id: str, log_name: str, tail: int = 200):
+def case_log_content(
+    case_id: str,
+    log_name: str,
+    tail: int = 200,
+    q: str | None = None,
+    matching: int = 5000,
+):
+    """Coda del log. Con ``q`` restituisce solo le righe che contengono la
+    stringa (case-insensitive), cercando nella coda del file e non
+    rileggendo GB di output: i log del solver possono essere enormi."""
     case_dir = case_dir_or_404(case_id)
     log_path = safe_join(case_dir, log_name)
 
     if not log_path.exists() or not log_path.is_file():
         raise HTTPException(status_code=404, detail="Log non trovato")
 
+    limit = max(1, min(tail, 5000))
+
+    if not q:
+        return {
+            "log": log_name,
+            "size": log_path.stat().st_size,
+            "tail": tail_lines(log_path, limit),
+            "query": None,
+            "matches": None,
+        }
+
+    needle = q.lower()
+    scan = max(1, min(matching, 50_000))
+    lines = tail_lines(log_path, scan)
+    found = [line for line in lines if needle in line.lower()]
+
     return {
         "log": log_name,
-        "tail": tail_lines(log_path, max(1, min(tail, 5000))),
+        "size": log_path.stat().st_size,
+        "tail": found[-limit:],
+        "query": q,
+        "matches": len(found),
+        "scanned": len(lines),
     }
+
+
+@router.get("/case/{case_id}/log/{log_name}/download")
+def case_log_download(case_id: str, log_name: str):
+    """Scarica il log intero: il viewer mostra solo la coda, ma un errore
+    va spesso cercato in mezzo al file."""
+    case_dir = case_dir_or_404(case_id)
+    log_path = safe_join(case_dir, log_name)
+
+    if not log_path.exists() or not log_path.is_file():
+        raise HTTPException(status_code=404, detail="Log non trovato")
+
+    return FileResponse(
+        log_path,
+        media_type="text/plain; charset=utf-8",
+        filename=log_name,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/case/{case_id}/forces")
+def case_forces(
+    case_id: str,
+    velocity: float | None = None,
+    area: float = 1.0,
+    rho: float | None = None,
+    chord: float = 1.0,
+    drag_axis: str = "x",
+    lift_axis: str = "z",
+    moment_axis: str = "y",
+):
+    """Cd/Cl/Cm nel tempo, centro di pressione e controllo di bilanciamento.
+
+    I valori di riferimento (velocita', densita', origine del momento)
+    arrivano dalla funzione `forces` del caso; la UI puo' sovrascriverli.
+    Con forza nulla il centro di pressione non esiste e il campo e' null.
+    """
+    case_dir = case_dir_or_404(case_id)
+
+    for axis in (drag_axis, lift_axis, moment_axis):
+        if axis not in AXIS_INDEX:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Asse non valido: {axis!r} (ammessi: x, y, z)",
+            )
+
+    if area <= 0 or chord <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail="area e chord devono essere maggiori di zero",
+        )
+
+    physics: dict = {}
+    function_objects: list = []
+    config_file = case_dir / "config.json"
+    if config_file.is_file():
+        try:
+            config = json.loads(config_file.read_text())
+            physics = config.get("physics") or {}
+            function_objects = config.get("function_objects") or []
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    forces = next(
+        (fo for fo in function_objects if isinstance(fo, dict) and fo.get("type") == "forces"),
+        {},
+    )
+    origin = forces.get("origin") or [0.0, 0.0, 0.0]
+
+    if velocity is None:
+        # velocita' di riferimento = modulo della velocita' del caso: e' la
+        # stessa grandezza che l'utente vede nei parametri fisici.
+        vector = physics.get("velocity") or [0.0, 0.0, 0.0]
+        velocity = sum(component * component for component in vector[:3]) ** 0.5 or 1.0
+
+    if rho is None:
+        rho = float(forces.get("rho") or physics.get("rho") or 1.225)
+
+    result = force_coefficients(
+        case_dir,
+        velocity=float(velocity),
+        area=float(area),
+        rho=float(rho),
+        chord=float(chord),
+        origin=(float(origin[0]), float(origin[1]), float(origin[2])),
+        drag_axis=drag_axis,
+        lift_axis=lift_axis,
+        moment_axis=moment_axis,
+    )
+
+    return {"case_id": case_id, **result}
 
 
 @router.get("/case/{case_id}/report")

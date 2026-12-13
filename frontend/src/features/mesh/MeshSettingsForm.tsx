@@ -116,6 +116,40 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             </button>
           </div>
 
+          {settings.meshType === 'blockMesh' && (
+            <div className="mt-3 space-y-2">
+              <label className="block text-sm font-medium">Dimensioni del caso</label>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => onChange({ dimension: '3d' })}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    (settings.dimension ?? '3d') === '3d'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <h3 className="font-medium text-sm mb-1">3D</h3>
+                  <p className="text-xs text-muted-foreground">Volume completo</p>
+                </button>
+                <button
+                  onClick={() => onChange({ dimension: '2d' })}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    settings.dimension === '2d'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <h3 className="font-medium text-sm mb-1">2D</h3>
+                  <p className="text-xs text-muted-foreground">Un solo strato di celle lungo z</p>
+                </button>
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Con 2D la mesh ha i patch `front` e `back` di tipo empty: le boundary condition su
+                quelle facce vengono create in automatico. Lo spessore del caso è l'estensione z del dominio.
+              </p>
+            </div>
+          )}
+
           {settings.meshType === 'cfMesh' && (
             <div className="mt-3 space-y-2">
               <label className="block text-sm font-medium">Dominio cfMesh</label>

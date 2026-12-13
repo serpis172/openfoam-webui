@@ -368,12 +368,37 @@ def clean_case(case_dir: Path):
         thumb.unlink(missing_ok=True)
 
 
+def read_log_tail(path: Path, max_bytes: int = 4 * 1024 * 1024) -> str:
+    """Ultimi ``max_bytes`` byte di un log, come testo.
+
+    Perche': parse_residuals leggeva ogni log del caso per INTERO a fine
+    run. Con un solver che gira per ore e log da centinaia di MB questo
+    costava secondi e RAM inutile: i residui utili stanno in coda. La prima
+    riga tagliata a meta' viene scartata per non parsare un numero parziale.
+    """
+    try:
+        with path.open("rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            start = max(0, size - max_bytes)
+            fh.seek(start)
+            data = fh.read()
+    except OSError:
+        return ""
+
+    text = data.decode("utf-8", errors="ignore")
+    if start > 0:
+        newline = text.find("\n")
+        text = text[newline + 1 :] if newline != -1 else ""
+    return text
+
+
 def parse_residuals(case_dir: Path):
     """Residui iniziali per campo, uniti da tutti i log del caso."""
     residuals: dict[str, list[float]] = {}
 
     for log in sorted(case_dir.glob("log.*")):
-        for field, values in extract_residuals(log.read_text(errors="ignore")).items():
+        for field, values in extract_residuals(read_log_tail(log)).items():
             residuals.setdefault(field, []).extend(values)
 
     return residuals

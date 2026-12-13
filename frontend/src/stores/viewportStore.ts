@@ -1,8 +1,23 @@
 import { create } from 'zustand'
 import type { GeometryStats, GeometryValidation } from '@/types/geometry'
 
+/** Punto o regione scelta dall'utente nel viewport 3D, con un nome suo.
+ * Serve alle sonde, ai box di raffinamento e alle note: un click senza nome
+ * era un'informazione persa. */
+export interface NamedSelection {
+  id: string
+  name: string
+  point: [number, number, number]
+  createdAt: number
+}
+
 /** Stato condiviso fra il viewport centrale e i pannelli laterali. */
 interface ViewportState {
+  selections: NamedSelection[]
+  addSelection: (point: [number, number, number], name?: string) => void
+  renameSelection: (id: string, name: string) => void
+  removeSelection: (id: string) => void
+  clearSelections: () => void
   wireframe: boolean
   showDomain: boolean
   pickMode: boolean
@@ -21,6 +36,27 @@ interface ViewportState {
 }
 
 export const useViewportStore = create<ViewportState>((set) => ({
+  selections: [],
+  addSelection: (point, name) =>
+    set((s) => ({
+      selections: [
+        ...s.selections,
+        {
+          id: `sel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          name: name ?? `selection_${s.selections.length + 1}`,
+          point,
+          createdAt: Date.now(),
+        },
+      ],
+    })),
+  renameSelection: (id, name) =>
+    set((s) => ({
+      selections: s.selections.map((sel) => (sel.id === id ? { ...sel, name } : sel)),
+    })),
+  removeSelection: (id) =>
+    set((s) => ({ selections: s.selections.filter((sel) => sel.id !== id) })),
+  clearSelections: () => set({ selections: [] }),
+
   wireframe: false,
   showDomain: true,
   pickMode: false,

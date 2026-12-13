@@ -2,6 +2,8 @@ import json
 import re
 from pathlib import Path
 
+from app.logs import read_tail_text
+
 PATTERN = re.compile(
     r"Solving for (?P<field>[A-Za-z0-9_]+), "
     r"Initial residual = (?P<initial>[0-9.eE+-]+), "
@@ -16,9 +18,10 @@ def parse_openfoam_log(log_path: Path):
 
     residuals = {}
 
-    try:
-        text = log_path.read_text(errors="ignore")
-    except Exception:
+    # Solo la coda del file: un log da GB non va letto per intero a ogni
+    # richiesta del grafico residui (prima succedeva esattamente questo).
+    text = read_tail_text(log_path)
+    if not text:
         return {}
 
     for match in PATTERN.finditer(text):

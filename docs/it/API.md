@@ -68,7 +68,10 @@ Risposta (abbreviata):
 | `DELETE /jobs/case/{id}/runs/{run_id}` | Rimuove una run conclusa dallo storico (non i file del caso). **404** run sconosciuta · **409** se la run è in coda o in corso. |
 | `GET /jobs/case/{id}/runs` | Storico run con stato mappato: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. Una run annullata chiude in Celery `FAILURE`: lo stato `cancelled` viene dal marcatore del worker. |
 | `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
-| `GET /jobs/case/{id}/logs` · `/log/{name}?tail=` | Code dei log (legge solo la fine del file). |
+| `GET /jobs/case/{id}/logs?tail=` | `{logs: [{name, size, tail}]}`, ultime righe di ogni file `log.*`. |
+| `GET /jobs/case/{id}/log/{name}?tail=&q=` | Coda di un log. Con `q` solo le righe che contengono la stringa (maiuscole/minuscole ignorate) nella coda esaminata, più `matches` e `scanned`. |
+| `GET /jobs/case/{id}/log/{name}/download` | File di log intero (il viewer mostra solo la coda). |
+| `GET /jobs/case/{id}/forces?velocity=&area=&rho=&chord=&drag_axis=&lift_axis=&moment_axis=` | `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Coefficienti con `0,5·ρ·V²·A`; `center_of_pressure = (F × M)/|F|²`; `balance` è il momento residuo rispetto a quel punto (rollio attorno all'asse della forza). I riferimenti vengono da `physics`/`forces` del caso. **422** asse non valido o area/corda non positive. |
 | `GET /jobs/case/{id}/mesh-report` · `/report` | Report JSON. `mesh_valid=false` + `quality_issues` per mesh inutilizzabili. |
 
 ### WebSocket `/jobs/case/{id}/ws`

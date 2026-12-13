@@ -20,10 +20,9 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 from pathlib import Path
 
 import pytest
-
 from app.cfmesh_domain import build_external_domain, read_stl
-from app.models import BoundaryCondition, CaseConfig, MeshSettings
 from app.foam_templates.dicts import generate_case_files
+from app.models import BoundaryCondition, CaseConfig, MeshSettings
 
 CUBE = (-0.5, -0.5, -0.5, 0.5, 0.5, 0.5)
 DOMAIN_MIN = [-2.0, -1.5, -1.5]

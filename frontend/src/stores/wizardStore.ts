@@ -53,6 +53,7 @@ interface WizardState extends PersistedState {
 
 export const defaultMeshSettings: MeshSettings = {
   meshType: 'blockMesh',
+  dimension: '3d',
   globalSize: 0.1,
   surfaceRefinement: 3,
   volumeRefinement: 2,

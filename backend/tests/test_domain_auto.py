@@ -15,11 +15,10 @@ os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.config import settings
 from app.domain_auto import suggest_domain, suggest_domain_from_file
 from app.main import app
+from fastapi.testclient import TestClient
 
 client = TestClient(app)
 

@@ -122,6 +122,18 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
               <option key={t.id} value={t.id}>{t.name}</option>
             ))}
           </select>
+          {bc.type === 'empty' && !['front', 'back'].includes(bc.patchName) && (
+            <p className="text-[10px] text-bad mt-1">
+              Empty serve solo sulle facce di un caso 2D (patch front/back). Su un altro patch
+              OpenFOAM si ferma all'avvio.
+            </p>
+          )}
+          {bc.type === 'wedge' && (
+            <p className="text-[10px] text-muted-foreground mt-1">
+              Wedge vuole una mesh assialsimmetrica a cuneo: questa UI non la genera ancora, quindi
+              il tipo resta disponibile solo per casi preparati a mano.
+            </p>
+          )}
         </div>
 
         {typeInfo?.needsVelocity && (

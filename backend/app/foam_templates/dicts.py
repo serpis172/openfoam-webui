@@ -16,6 +16,7 @@ from pathlib import Path
 
 from foamlib import FoamFile
 
+from app.cfmesh_domain import build_external_domain, domain_path
 from app.foam_templates.fields import (
     write_alpha,
     write_alphat,
@@ -26,7 +27,6 @@ from app.foam_templates.fields import (
     write_turbulence_fields,
     write_U,
 )
-from app.cfmesh_domain import build_external_domain, domain_path
 from app.foam_templates.solver_info import (
     STEADY_STATE_SOLVERS,
     is_buoyant,
@@ -574,6 +574,36 @@ def generate_block_mesh_dict(case_dir: Path, config: CaseConfig):
         f"    ({x} {y} {z})" for x, y, z in vertices
     )
 
+    # Caso 2D: le due facce lungo z (una cella di spessore) diventano i
+    # patch `front`/`back` di tipo empty, e NON fanno parte di `walls`.
+    # Senza questo, un caso pensato 2D veniva risolto come 3D con una sola
+    # cella di spessore, e le boundary condition di tipo `empty` non
+    # trovavano nessun patch su cui applicarsi.
+    if config.mesh.dimension == "2d":
+        side_walls = "(0 1 5 4)\n            (2 3 7 6)"
+        face_patches = """
+
+    front
+    {
+        type empty;
+        faces
+        (
+            (0 3 2 1)
+        );
+    }
+
+    back
+    {
+        type empty;
+        faces
+        (
+            (4 5 6 7)
+        );
+    }"""
+    else:
+        side_walls = "(0 1 5 4)\n            (2 3 7 6)\n            (0 3 2 1)\n            (4 5 6 7)"
+        face_patches = ""
+
     content = f"""convertToMeters 1;
 
 vertices
@@ -615,12 +645,9 @@ boundary
         type wall;
         faces
         (
-            (0 1 5 4)
-            (2 3 7 6)
-            (0 3 2 1)
-            (4 5 6 7)
+            {side_walls}
         );
-    }}
+    }}{face_patches}
 );
 
 mergePatchPairs

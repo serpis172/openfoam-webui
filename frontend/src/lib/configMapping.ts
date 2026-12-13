@@ -84,6 +84,7 @@ export function mapPhysicsConfig(physics: PhysicsConfig, run?: RunSettings) {
 export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string) {
   return {
     mesh_type: mesh.meshType,
+    dimension: mesh.dimension ?? '3d',
     // Solo cfMesh li usa: dimensione massima di cella = global size della
     // UI, minima un ottavo (cfMesh rifiuta min > boundary cell size).
     max_cell_size: mesh.globalSize,
@@ -239,14 +240,40 @@ export function buildCaseConfig(input: {
     }
   }
 
+  const boundaries = mapBoundaryConditions(input.boundaries, {
+    velocity: input.run?.velocity ?? input.physics.referenceValues?.velocity ?? 10,
+    length: input.physics.referenceValues?.length ?? 1,
+    intensity: input.run?.turbulenceIntensity ?? 0.05,
+  })
+
+  // Caso 2D: OpenFOAM vuole una entry per OGNI patch della mesh. Se l'utente
+  // ha scelto 2D dopo aver definito le BC, front/back mancano e il solver si
+  // fermerebbe con "Cannot find patchField entry". Le si aggiunge qui, con il
+  // tipo empty che e' l'unico corretto per le facce di un caso 2D.
+  if ((input.mesh.dimension ?? '3d') === '2d') {
+    for (const face of ['front', 'back'] as const) {
+      if (boundaries.some(b => b.name === face)) continue
+      boundaries.push({
+        name: face,
+        patch_type: 'empty',
+        U_type: 'empty',
+        U_value: [0, 0, 0],
+        p_type: 'empty',
+        p_value: 0,
+        T_type: 'zeroGradient',
+        T_value: input.physics.temperature ?? 300,
+        k_type: 'empty',
+        k_value: 0,
+        omega_type: 'empty',
+        omega_value: 0,
+      })
+    }
+  }
+
   return {
     physics: mapPhysicsConfig(input.physics, input.run),
     mesh: mapMeshSettings(input.mesh, input.stlFileName),
-    boundaries: mapBoundaryConditions(input.boundaries, {
-      velocity: input.run?.velocity ?? input.physics.referenceValues?.velocity ?? 10,
-      length: input.physics.referenceValues?.length ?? 1,
-      intensity: input.run?.turbulenceIntensity ?? 0.05,
-    }),
+    boundaries,
     function_objects: functionObjects,
     run: {
       clean_start: input.run?.cleanStart ?? true,

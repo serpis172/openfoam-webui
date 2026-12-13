@@ -15,7 +15,8 @@ from app.fsutil import read_json_or_500, write_text_atomic
 from app.models import CaseConfig, CaseCreate, CaseUpdate
 from app.routers.jobs import case_write_lock, ensure_case_free
 from app.security import safe_join, validate_case_id
-from app.stl_geometry import analyse, analyse_stl, repair as repair_geometry, write_ascii_stl
+from app.stl_geometry import analyse, analyse_stl, write_ascii_stl
+from app.stl_geometry import repair as repair_geometry
 
 router = APIRouter(tags=["cases"])
 

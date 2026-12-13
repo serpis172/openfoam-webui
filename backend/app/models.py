@@ -195,6 +195,10 @@ class RefinementBox(BaseModel):
 
 class MeshSettings(BaseModel):
     mesh_type: str = "blockMesh"
+    # "2d" = un solo strato di celle lungo z, con i patch `front` e `back`
+    # di tipo `empty` (OpenFOAM risolve il caso come bidimensionale).
+    # "3d" = comportamento storico: nessun patch aggiuntivo.
+    dimension: str = "3d"
     # Solo cfMesh: "internal" mescola il volume racchiuso dallo STL (l'interno
     # di un condotto), "external" il fluido attorno all'oggetto (aerodinamica
     # esterna). cfMesh mescola sempre il volume delimitato dalla superficie:
@@ -237,6 +241,16 @@ class MeshSettings(BaseModel):
         if v not in allowed:
             raise ValueError(
                 f"mesh_type non supportato: {v!r} (ammessi: {', '.join(sorted(allowed))})"
+            )
+        return v
+
+    @field_validator("dimension")
+    @classmethod
+    def known_dimension(cls, v: str) -> str:
+        allowed = {"2d", "3d"}
+        if v not in allowed:
+            raise ValueError(
+                f"dimension non supportata: {v!r} (ammesse: {', '.join(sorted(allowed))})"
             )
         return v
 
@@ -410,6 +424,12 @@ class CaseConfig(BaseModel):
         correttamente anche filename con più punti, es.
         "geometry.v2.final.stl" -> "geometry.v2.final")."""
         patches = {"inlet", "outlet", "walls"}
+
+        # Caso 2D: generate_block_mesh_dict aggiunge i due patch di faccia,
+        # che devono essere di tipo `empty` (altrimenti il solver tratta il
+        # caso come 3D con una sola cella di spessore).
+        if self.mesh.dimension == "2d":
+            patches.update({"front", "back"})
 
         if self.mesh.mesh_type == "cfMesh" and self.mesh.cfmesh_domain == "external":
             # Dominio esterno: le patch sono il box (inlet/outlet) e l'oggetto,

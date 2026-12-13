@@ -21,6 +21,14 @@ function makeBc(type: BCType, overrides: Partial<BoundaryCondition> = {}): Bound
 export function availablePatches(mesh: MeshSettings, stlFileName?: string | null): string[] {
   const patches = new Set<string>(['inlet', 'outlet', 'walls'])
 
+  // Caso 2D: blockMesh aggiunge le due facce lungo z, che vanno dichiarate
+  // `empty` (altrimenti il solver tratta il caso come 3D con una sola cella
+  // di spessore). Sincronizzato con backend/app/models.py.
+  if (mesh.dimension === '2d') {
+    patches.add('front')
+    patches.add('back')
+  }
+
   const stl = (stlFileName ?? '').trim()
   const isExternalCfMesh = mesh.meshType === 'cfMesh' && mesh.cfmeshDomain === 'external'
 
@@ -48,9 +56,13 @@ export function defaultBoundaryConditions(mesh: MeshSettings, stlFileName?: stri
   }
 
   for (const p of patches) {
-    if (p !== 'inlet' && p !== 'outlet' && p !== 'walls') {
-      conds.push(makeBc('wall', { name: p, patchName: p }))
+    if (p === 'inlet' || p === 'outlet' || p === 'walls') continue
+    if (p === 'front' || p === 'back') {
+      // 2D: facce di tipo empty, mai pareti
+      conds.push(makeBc('empty', { name: p, patchName: p }))
+      continue
     }
+    conds.push(makeBc('wall', { name: p, patchName: p }))
   }
 
   return conds.map((c) => ({ ...c, valid: true, errors: [] }))

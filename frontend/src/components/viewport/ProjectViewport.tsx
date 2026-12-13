@@ -25,7 +25,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
   const isMesh = section === 'mesh'
 
   const { geometryFile, geometryFileName, meshSettings, setMeshSettings } = useWizardStore()
-  const { wireframe, showDomain, pickMode, toggleWireframe, toggleDomain, togglePickMode, resetView, capture, setGeometryInfo } = useViewportStore()
+  const { wireframe, showDomain, pickMode, toggleWireframe, toggleDomain, togglePickMode, resetView, capture, setGeometryInfo, addSelection } = useViewportStore()
 
   const meshReport = useQuery({
     queryKey: ['meshReport', projectId],
@@ -94,6 +94,10 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
                 onStats={(st) => setGeometryInfo(st, useViewportStore.getState().geometryValidation)}
                 onValidation={(va) => setGeometryInfo(useViewportStore.getState().geometryStats, va)}
                 onPick={pickMode ? (point) => {
+                  // Il click resta anche come nome proprio (named selection):
+                  // prima finiva solo in un box di raffinamento senza nome
+                  // dell'utente, e si perdeva al cambio di passo.
+                  addSelection([point[0], point[1], point[2]])
                   const n = meshSettings.refinementBoxes.length + 1
                   const s = 0.5
                   setMeshSettings({
