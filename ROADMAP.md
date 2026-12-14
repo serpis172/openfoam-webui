@@ -679,7 +679,8 @@ riproducibili con uno script e che oggi **nessun test** li copre.
 | D2/D4 patch | Caso 2D: `blockMeshDict` genera i patch `front`/`back` di tipo `empty`, le BC mancanti vengono aggiunte in automatico, i tipi `empty`/`wedge` ora arrivano a **tutti** i campi (U, p, T, k, omega, nut, alphat). | `backend/app/foam_templates/dicts.py`, `backend/app/foam_templates/fields.py`, `frontend/src/lib/configMapping.ts`, `frontend/src/lib/availablePatches.ts` |
 | D3 selezioni | Selezioni con nome nel viewport 3D: rinomina, eliminazione e invio diretto alle sonde. | `frontend/src/stores/viewportStore.ts`, `frontend/src/features/geometry/NamedSelectionsCard.tsx` |
 | E1/E2 velocità | `list_runs` legge gli stati Celery con una sola pipeline Redis (prima fino a 50 round trip); i residui si parsano dalla coda del log (limite 2 MB backend, 4 MB worker) e non più dal file intero. | `backend/app/routers/jobs.py`, `backend/app/logs.py`, `backend/app/residuals.py`, `worker/tasks.py` |
-| Soglie | Copertura sotto soglia = CI rossa: backend 80% (misurato 86%), worker 85% (misurato 90%), frontend statements 24 / branches 19 / functions 17 / lines 25 (misurati 25,1 / 20,3 / 17,8 / 26,5). | `.github/workflows/ci.yml`, `Makefile`, `frontend/vite.config.ts` |
+| Soglie | Copertura sotto soglia = CI rossa: backend 80% (misurato 86%), worker 85% (misurato 90%), frontend statements 89 / branches 80 / functions 88 / lines 91 (misurati 91,3 / 82,3 / 89,7 / 92,8). | `.github/workflows/ci.yml`, `Makefile`, `frontend/vite.config.ts` |
+| Test frontend | `src/api/` dal 0% al 99%; tutti i file che erano a 0% ora hanno test (mesh, fisica, BC, geometria, file, login, simulazione, risultati, creazione progetto, layout, viewport 3D, router `App` e bootstrap `main`). Copertura totale dal 26,5% al 91,3% di istruzioni (40 file, 279 test). `src/types/` è fuori dal report: solo tipi, nessun codice da eseguire. | `frontend/src/__tests__/` |
 | 2D coerente | `dimension = "2d"` accettata solo con `blockMesh`: con snappyHexMesh e cfMesh la config viene rifiutata (422) con un messaggio chiaro, invece di far fallire il solver. Il wizard riporta la dimensione a 3D quando si cambia mesher. | `backend/app/models.py`, `frontend/src/lib/configMapping.ts`, `frontend/src/features/mesh/MeshSettingsForm.tsx` |
 | Verifica reale | `scripts/real_machine_check.py` + `make check-real`: 14 controlli via HTTP su stack vero (login, caso, config, upload STL, meshing, checkMesh, solver, residui, Cd/Cl/Cm, log con ricerca, download archivio) e rapporto in `reports/` con i log dei container quando qualcosa fallisce. | `scripts/real_machine_check.py` |
 
@@ -687,7 +688,7 @@ riproducibili con uno script e che oggi **nessun test** li copre.
 
 * Mesh a cuneo vera per il tipo `wedge`: il tipo arriva ai dict, ma la mesh assialsimmetrica non è generata.
 * Benchmark GPU con numeri misurati; resa in browser di login, selettore mesher, forze e selezioni mai vista.
-* Copertura frontend ancora al 25%: `src/api/` e `src/features/` restano a 0.
+* Copertura frontend al 41,7%: `src/api/` e' all'99%, ma quasi tutte le pagine di `src/features/` (mesh, fisica, BC, file, login) sono ancora a 0.
 
 ### Percentuali aggiornate (stima)
 

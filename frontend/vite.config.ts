@@ -55,15 +55,18 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text', 'lcov'],
       include: ['src/**/*.{ts,tsx}'],
-      // Soglie: valori misurati il 2026-12-13 meno circa un punto
-      // (statements 25,1 / branches 20,3 / functions 17,8 / lines 26,5).
+      // src/types/ contiene solo type e interface: non c'è codice da eseguire,
+      // quindi confrontarlo in percentuale non ha senso.
+      exclude: ['src/types/**'],
+      // Soglie: valori misurati il 2026-12-14 meno circa un punto e mezzo
+      // (statements 91,3 / branches 82,3 / functions 89,7 / lines 92,8).
       // Servono a impedire che la copertura scenda senza che nessuno lo
       // veda: prima non c'era nessun limite e il numero calava in silenzio.
       thresholds: {
-        statements: 24,
-        branches: 19,
-        functions: 17,
-        lines: 25,
+        statements: 89,
+        branches: 80,
+        functions: 88,
+        lines: 91,
       },
     },
   },

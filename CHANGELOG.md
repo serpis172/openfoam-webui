@@ -37,6 +37,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - CI runs on every branch and publishes the failing OpenFOAM output as a `::error` annotation.
 
 ### Changed
+- **Frontend tests**: `src/api/` is at 99% (was 0%), and every file that was at 0% now has tests:
+  mesh, physics, boundary conditions, geometry, files, login, simulation, results viewer, project
+  creation, layout (shell, sidebar, top bar, command palette, project workspace), the 3D viewport,
+  the `App` router and the `main` bootstrap. Total coverage goes from 26.5% to 91.3% of statements
+  (branches 82.3, functions 89.7, lines 92.8) in 40 files and 279 tests, and the Vitest thresholds
+  rise to 89 / 80 / 88 / 91 (`statements` / `branches` / `functions` / `lines`). `src/types/` is out
+  of the report: it holds only types, so there is no code to run.
 - `mesh.dimension = "2d"` is accepted only with `mesh_type = "blockMesh"`. `snappyHexMesh` and
   `cfMesh` do not create the `front`/`back` patches, so the configuration is now rejected (422) with a
   clear message instead of letting the solver fail.

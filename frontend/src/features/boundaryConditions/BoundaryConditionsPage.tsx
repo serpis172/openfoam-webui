@@ -6,7 +6,6 @@ import { BCEditDialog, emptyBC } from './BCEditDialog'
 import { Button } from '@/components/ui/Button'
 import { Plus } from 'lucide-react'
 import { useWizardStore } from '@/stores/wizardStore'
-import type { MeshSettings } from '@/types/mesh'
 import { availablePatches } from '@/lib/availablePatches'
 import type { BoundaryCondition, BCType } from '@/types/boundaryConditions'
 
