@@ -8,8 +8,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - **cfMesh as a third mesher**, next to `blockMesh` and `snappyHexMesh`: `system/meshDict` from
   `generate_cfmesh_dict`, `cartesianMesh` as the mesh step, max/min cell size, and an *internal* /
   *external* domain choice (the external case writes a `_domain.stl` with named patches and runs
-  `changeDictionary`). Selectable in the mesh form. **The worker image does not build cfMesh yet**, so
-  the mesh job stops at the `cartesianMesh` step until the binary is added (see `ROADMAP.md`).
+  `changeDictionary`). Selectable in the mesh form. The worker image now clones and builds cfMesh
+  (`Allwmake`, with `cartesianMesh -help` as a build-time check); the Docker build and a real cfMesh
+  job have not been run here (see `ROADMAP.md`).
 - **Password login with server-side sessions**: `GET /api/auth/mode`, `POST /api/auth/login`,
   `POST /api/auth/logout`, `GET /api/auth/session`. HttpOnly cookie, session in Redis (in-memory
   fallback), scrypt password hash, login rate limit. `require_auth` accepts the session cookie
@@ -40,9 +41,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - **Frontend tests**: `src/api/` is at 99% (was 0%), and every file that was at 0% now has tests:
   mesh, physics, boundary conditions, geometry, files, login, simulation, results viewer, project
   creation, layout (shell, sidebar, top bar, command palette, project workspace), the 3D viewport,
-  the `App` router and the `main` bootstrap. Total coverage goes from 26.5% to 91.3% of statements
-  (branches 82.3, functions 89.7, lines 92.8) in 40 files and 279 tests, and the Vitest thresholds
-  rise to 89 / 80 / 88 / 91 (`statements` / `branches` / `functions` / `lines`). `src/types/` is out
+  the `App` router and the `main` bootstrap, plus `ProjectCard` (34%→100%), `useCaseEvents`,
+  `useToast` and `configMapping`. Total coverage goes from 26.5% to 94.8% of statements
+  (branches 85.8, functions 93.4, lines 95.5) in 42 files and 320 tests, and the Vitest thresholds
+  rise to 93 / 84 / 92 / 94 (`statements` / `branches` / `functions` / `lines`). `src/types/` is out
   of the report: it holds only types, so there is no code to run.
 - `mesh.dimension = "2d"` is accepted only with `mesh_type = "blockMesh"`. `snappyHexMesh` and
   `cfMesh` do not create the `front`/`back` patches, so the configuration is now rejected (422) with a

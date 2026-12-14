@@ -31,7 +31,9 @@ export function LogViewer({ projectId, liveLines, connected }: LogViewerProps) {
     refetchInterval: connected ? false : 5000,
   })
 
-  const files = logsQ.data?.logs ?? []
+  // useMemo: senza, l'array vuoto di fallback è un oggetto nuovo a ogni
+  // render e l'effetto qui sotto ripartirebbe sempre (exhaustive-deps).
+  const files = useMemo(() => logsQ.data?.logs ?? [], [logsQ.data])
 
   // il primo file diventa la selezione di default, e una selezione sparita
   // (clean_case cancella log.* a ogni run) torna sul primo disponibile

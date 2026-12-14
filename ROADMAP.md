@@ -164,7 +164,7 @@ Legenda: ✅ fatto e coperto da test · 🟡 fatto ma non verificabile senza Ope
 | 2.1 Layout a 3 pannelli | ✅ | `ProjectLayout` + viewport persistente. Screenshot in `docs/images/`. |
 | 2.2 WebSocket | ✅ | Pub/Sub Redis → WS, snapshot iniziale, fallback a polling. SSE mantenuto per compatibilità. |
 | 3.1 Aero Intelligence Engine | ✅ | `geometry_analysis.py`: Reynolds, turbolenza, y⁺, dominio, `locationInMesh` sicuro, riparazione. Le formule sono stime da lastra piana: indicative, non sostituiscono il giudizio dell'utente. |
-| 3.2 cfMesh | 🟡 | Codice portato il 2026-12-12: `system/meshDict` (`generate_cfmesh_dict`), `cartesianMesh` nel worker, selettore in UI, dominio interno/esterno con superficie `_domain.stl` e patch nominate, max/min cell size. Coperto da test sui dizionari e sul worker. **Manca il binario:** `worker/Dockerfile` non compila cfMesh, quindi un job cfMesh si ferma al passo `cartesianMesh` finché non lo si aggiunge all'immagine. Mai eseguito su OpenFOAM reale. |
+| 3.2 cfMesh | 🟡 | Codice portato il 2026-12-12: `system/meshDict` (`generate_cfmesh_dict`), `cartesianMesh` nel worker, selettore in UI, dominio interno/esterno con superficie `_domain.stl` e patch nominate, max/min cell size. Coperto da test sui dizionari e sul worker. **Aggiornamento 2026-12-14:** `worker/Dockerfile` ora clona e compila cfMesh (`Allwmake`, poi `cartesianMesh -help` in fase di build), quindi il binario dovrebbe esserci; la build Docker non è stata eseguita qui. Mai eseguito su OpenFOAM reale. |
 | 3.2 interFoam | ✅ | Flussi incomprimibili a superficie libera: `alpha.water`, `transportProperties` bifase, `setFieldsDict`, `g`, `p_rgh`, `nut`; il worker lancia `setFields` prima del solver. Verificato su OpenFOAM 2412 (damBreak-like). I solver multifase comprimibili restano fuori. |
 | 3.2 Named selections | ❌ | Richiede il parsing dei solid/regioni dell'STL, picking 3D e mappatura su `regions{}` di snappy + BC. Non implementato. (Il raffinamento per box nominato è già disponibile via `refinement_boxes`.) |
 | 4.1 Rimozione trame | ✅ | Container `viz/` eliminato. |
@@ -688,7 +688,7 @@ riproducibili con uno script e che oggi **nessun test** li copre.
 
 * Mesh a cuneo vera per il tipo `wedge`: il tipo arriva ai dict, ma la mesh assialsimmetrica non è generata.
 * Benchmark GPU con numeri misurati; resa in browser di login, selettore mesher, forze e selezioni mai vista.
-* Copertura frontend al 41,7%: `src/api/` e' all'99%, ma quasi tutte le pagine di `src/features/` (mesh, fisica, BC, file, login) sono ancora a 0.
+* ~~Copertura frontend al 41,7%~~ **Chiuso il 2026-12-14:** 94,8% di istruzioni, 42 file, 320 test (vedi «4° ciclo» in fondo).
 
 ### Percentuali aggiornate (stima)
 
@@ -699,3 +699,211 @@ riproducibili con uno script e che oggi **nessun test** li copre.
 
 Il 6% che manca non è codice di prodotto: è la verifica su macchina vera (Docker, OpenFOAM, GPU) e la
 resa della UI, che solo l'utente può fare. `make check-real` esiste per rendere quel giro ripetibile.
+
+---
+
+# Audit completo — 2026-12-14 (4° ciclo, su `main` @ `7c23afb`)
+
+Quarto audit: codice, architettura, UI e UX. Questo è lo stato reale oggi; le sezioni sopra restano
+come registro delle decisioni. Le percentuali scendono da 95% a 90% non perché sia stato rotto
+qualcosa, ma perché questo ciclo conta come «fatto» solo ciò che è verificato, non ciò che è scritto.
+
+## A. Misure eseguite oggi (non stime)
+
+| Controllo | Comando | Esito |
+|---|---|---|
+| Typecheck frontend | `npx tsc --noEmit` | ✅ 0 errori |
+| Lint frontend | `npx eslint . --ext ts,tsx` | ✅ **0 errori, 0 warning** (il warning `exhaustive-deps` di `LogViewer.tsx:34` è chiuso) |
+| Test frontend | `npx vitest run` | ✅ **42 file, 320 test** |
+| Copertura frontend | `npx vitest run --coverage` | ✅ **94,75 / 85,81 / 93,36 / 95,52** (statements/branches/functions/lines), soglie 93/84/92/94 |
+| Build frontend | `npx vite build` | ✅ 2,39 s; chunk `index` 414,77 kB (gzip 135), `charts` 541,94 (183), `react-three` 946,29 (252), `three` 49,18 (15) |
+| Test backend | `pytest backend` | ⚠️ **non eseguito**: in questa VM non c'è `python` |
+| Test worker | `pytest worker` | ⚠️ **non eseguito**: mancano `python` e `xvfb-run` |
+| UI in browser | browser sulla porta 3003 | ✅ viste Dashboard e Impostazioni, tema chiaro e scuro; backend assente (`/api/auth/session` e `/api/cases/` → 502) |
+
+File frontend portati a copertura piena in questo ciclo:
+
+| File | Prima | Dopo |
+|---|---|---|
+| `ProjectCard.tsx` | 34,3% stmt / 18,8% fn | **100 / 100** |
+| `useToast.tsx` | 61,9% stmt | **100 / 100 / 100 / 100** |
+| `useCaseEvents.ts` | 67,3% stmt / 33,3% branch | **98,2 / 84,8 / 91,7 / 100** |
+| `configMapping.ts` | 75,4% stmt / 69,2% fn | **100 / 92,8 / 100 / 100** |
+
+## B. Percentuale di completamento (pesata sul valore per l'utente)
+
+| Area | Peso | 2026-12-12 | **Oggi** | Perché |
+|---|---|---|---|---|
+| Motore dizionari + validazione | 15% | 95% | **96%** | Tipizzato, riletto con foamlib, finali di campo completi (2D `empty`), `config.json` validato anche dall'editor. Manca solo la migrazione totale a foamlib (§1.1), bloccata dalla libreria. |
+| Pipeline meshing | 15% | 78% | **90%** | cfMesh ora è compilato nel `worker/Dockerfile` (prima no); 2D con `front`/`back`; raffinamento per box. Mancano: raffinamento per regione da selezione 3D, mesh `wedge` vera, e **nessuna build Docker/run reale eseguita qui**. |
+| Esecuzione solver | 10% | 87% | **88%** | Lock Redis, cancel cooperativo, timeout per passo, MPI. Un solo job per worker (`--concurrency=1`); GPU generata ma mai misurata. |
+| Risultati / post-processing | 10% | 82% | **90%** | Forze Cd/Cl/Cm con centro di pressione, sonde, log con ricerca, export CSV, selezioni nominate. Mancano confronto tra run e report esportabile. |
+| API e sicurezza | 10% | 92% | **93%** | `PATCH /cases/{id}`, `/cases/{id}/patches`, validazione di `config.json`, lock per caso. Un solo account; `API_KEY` finisce nel bundle build-time. |
+| UI (componenti, coerenza) | 10% | 68% | **85%** | Tutte le pagine hanno test; error boundary, impostazioni, contrasto migliorato. Restano difetti reali elencati in §D (stato di errore assente, nomi accessibili mancanti, `window.confirm`). |
+| UX / flusso utente | 15% | 58% | **86%** | P0 chiusi (BC predefinite, preset filtrati, errori 422 leggibili). Restano: template decorativi, nessun confronto run, errori di rete ambigui. |
+| Design system / palette §0 | 5% | 72% | **90%** | Palette applicata, font ora `ui-sans-serif`/`ui-monospace` (nessun font mai caricato). Contrasto non rimisurato con axe in questo ciclo. |
+| Test e CI | 5% | 80% | **94%** | Frontend 94,8% con soglie in CI; backend/worker con soglie. Playwright esiste ma **non è in CI**. |
+| Documentazione | 3% | 81% | **88%** | `docs/*/API.md` cita auth, PATCH, `/patches`, WebSocket e forze; README descrive cfMesh. Le sezioni 1–5 di questo file erano rimaste indietro (corrette oggi in due punti). |
+| Operazioni / deploy | 2% | 82% | **86%** | Compose, healthcheck, limiti di memoria, guardia sulla coda Celery. Mancano: pulizia automatica dei casi e più di un job in parallelo. |
+
+**Stato complessivo: 90%** (media pesata 8996/100).
+
+Tre letture, tutte vere:
+
+* **Motore** (dizionari, meshing, solver, API): **~95%**.
+* **Piattaforma usabile da un utente esperto**: **~94%**.
+* **Prodotto pronto per un utente nuovo**: **~85%**, perché il primo errore di rete non viene spiegato
+  e le scelte «template» non fanno quello che promettono.
+
+Il calo da 95% a 90% è di metodo: prima contavano come fatti anche le voci «codice scritto, mai
+eseguito». Oggi cfMesh nel Dockerfile, forze, log e patch 2D sono davvero nel codice, ma Docker,
+OpenFOAM e GPU restano non verificati in questa VM.
+
+## C. Cosa manca (funzioni non presenti)
+
+1. **I template del progetto sono decorativi.** `CreateProjectModal.tsx` manda `template`, il backend lo
+   salva in `case.json` (`cases.py:63`), ma `backend/app/foam_templates/` non lo legge mai: cambiare da
+   «Scambio Termico» a «Aerodinamica Esterna» cambia **solo il solver**. Un utente che sceglie «Scambio
+   Termico» non riceve né BC né mesh coerenti.
+2. **Nessun confronto tra run.** Lo storico c'è, ma non si sovrappongono residui o forze di due run.
+3. **Nessun report esportabile.** Esistono CSV di forze/residui e lo ZIP del caso; manca un PDF/immagine
+   con mesh, BC e risultati.
+4. **Nessuna pulizia automatica dei casi.** `MAX_CASES` blocca la creazione (`cases.py:57`), ma nessun job
+   cancella i casi vecchi: a 100 casi l'utente non crea più nulla.
+5. **Multiutente e ruoli.** Un solo account (`AUTH_USERNAME`/`AUTH_PASSWORD`); nessun caso per utente,
+   nessuna condivisione. `API_KEY` resta build-time nel bundle JS.
+6. **Interfaccia solo in italiano.** La documentazione è bilingue, la UI no.
+7. **Raffinamento per regione dalla vista 3D.** Le selezioni nominate rinominano, eliminano e alimentano
+   le sonde, ma non generano `refinementRegions`/`refinement_boxes` da sole.
+8. **Modelli LES/DES** bloccati con un messaggio onesto; **mesh `wedge`** non generata (il tipo arriva ai
+   campi, la mesh assialsimmetrica no).
+9. **GPU non misurata.** `GKOCG` è generato, ma nessuno speed-up è stato misurato.
+10. **Verifica su macchina vera.** Build Docker, job cfMesh reale, run OpenFOAM e GPU: tutto ancora da fare.
+
+## D. Cosa è incompleto (difetti verificati leggendo il codice o guardando la UI)
+
+### P1 — l'utente riceve un'informazione sbagliata
+
+* **D1 · La Dashboard dice «Nessun progetto» quando il server è spento.** Con `/api/cases/` a 502 la
+  schermata mostra l'EmptyState «Crea il tuo primo progetto»: sembra che i progetti siano spariti.
+  `Dashboard.tsx` usa solo `isLoading` e `projects.length === 0`, non `isError`. Verificato in browser.
+  Fix: ramo `isError` con messaggio e pulsante «Riprova» (`refetch`).
+* **D2 · La rinomina del progetto può fallire in silenzio.** `ProjectLayout.tsx:113` fa
+  `catch { /* ignore */ }`: se `PATCH /cases/{id}` risponde 409 (job in corso) o 500, il nome torna
+  vecchio al reload senza spiegazione. Fix: toast d'errore con `formatApiError`.
+* **D3 · La pagina File scarica l'elenco intero e filtra nel browser.** `FilesPage.tsx:31` chiama
+  `filesApi.list(projectId)` senza `exclude`/`prefix`, mentre `files.py:44` li supporta. Su un caso con
+  migliaia di file VTK il browser riceve tutto e scarta dopo.
+* **D4 · Impostazioni con errori lenti e senza «Riprova».** Il ramo d'errore esiste, ma arriva dopo i
+  retry di default; in browser si vede «Lettura dello stato…» a lungo. Fix: `retry: 1` e pulsante.
+
+### P2 — accessibilità e coerenza
+
+* **D5 · Pulsanti con sola icona senza nome accessibile.** In Dashboard i due bottoni griglia/lista
+  (`Dashboard.tsx:110-125`) e il collapse della sidebar (`Sidebar.tsx`) non hanno `aria-label`/`title`:
+  lo snapshot di accessibilità li legge come «button» senza nome. Verificato in browser.
+* **D6 · I toast non vengono annunciati.** `useToast.tsx` disegna il contenitore senza `role="status"`
+  né `aria-live="polite"`: chi usa uno screen reader non sente «Progetto duplicato».
+* **D7 · `window.confirm` nativo** in `ProjectCard.tsx` (elimina) e `FilesPage.tsx` (modifiche non
+  salvate): non è stilizzato, non è coerente con i Dialog del progetto e non è controllabile.
+* **D8 · Layout non reattivo al resize.** `ProjectLayout.tsx` legge `window.innerWidth` nel render per la
+  larghezza del pannello proprietà, senza listener: dopo un resize la larghezza resta quella di prima.
+
+### P3 — copertura e verifiche
+
+* **D9 · File ancora sotto il 90%** (misurati): `BoundaryConditionsPage.tsx` 70,6% stmt / 42,9% fn,
+  `PhysicsWizard.tsx` 77,8%, `MeshSettingsForm.tsx` 85,3%, `Dashboard.tsx` 81,4%,
+  `availablePatches.ts` 86,2%, `GLTFModel.tsx` (58,3% branch), `RunsPage.tsx` 88%,
+  `BCEditDialog.tsx` 92,1%.
+* **D10 · Playwright non è in CI.** `frontend/e2e/smoke.spec.ts` esiste e non gira su nessun job.
+* **D11 · Contrasto non rimisurato.** Il token `text-ok` chiaro su fondo chiaro era un problema noto;
+  oggi i punti visti (LogViewer su `bg-viewport`, sidebar scura) sono a posto, ma manca una verifica axe.
+
+## E. Cosa è inefficiente (misurato o evidente)
+
+| # | Dove | Problema | Rimedio |
+|---|---|---|---|
+| E1 | build frontend | `react-three` **946 kB** (gzip 252) e `charts` **542 kB** (gzip 183) restano sopra i 500 kB | valutare `three-stdlib`/import mirati di drei, oppure alzare `chunkSizeWarningLimit` con una nota; misure prima/dopo |
+| E2 | `FilesPage.tsx:31` | elenco file intero trasferito e filtrato nel browser (§D3) | passare `exclude=VTK,processor0,...` e `prefix` alle chiamate reali |
+| E3 | `files.py:239` | `download-all` costruisce lo ZIP completo in `/tmp` e poi lo serve | `StreamingResponse` con `zipfile` in streaming; oggi almeno le cartelle pesanti sono escluse |
+| E4 | `docker-compose.yml` worker | `--concurrency=1`: due casi indipendenti si accodano con CPU libere | alzare a 2 con il lock per caso già presente e un tetto CPU per job |
+| E5 | `ProjectLayout.tsx:60` | polling delle run ogni 3 s fisso, anche a scheda nascosta | fermare il polling con `document.hidden` o portarlo a 10 s quando nessuna run è attiva |
+| E6 | `SettingsPage.tsx:23` | `/api/health` ogni 30 s per sempre, anche su una pagina che l'utente guarda una volta | `refetchInterval` solo se la scheda è visibile |
+| E7 | `backend/app/routers/cases.py:100` | `list_cases` legge ogni `case.json` a ogni pagina (nessun indice) | accettabile fino a `MAX_CASES=100`; se il limite sale, serve un indice |
+
+## F. Piano di lavoro, in ordine di esecuzione
+
+Ogni voce è chiusa solo con il test indicato. Le fasi 1–2 sono brevi e chiudono i difetti visti in
+browser; la 3 misura le prestazioni; la 4 aggiunge le funzioni mancanti; la 5 richiede hardware.
+
+### Fase 1 — Errori veri in UI (0,5 giorni) → atteso 91%
+
+| # | Task | File | Test di accettazione |
+|---|---|---|---|
+| 1.1 | Ramo `isError` con «Riprova» su Dashboard | `Dashboard.tsx` | vitest: query in errore → messaggio, non «Nessun progetto» |
+| 1.2 | Rinomina con toast d'errore | `ProjectLayout.tsx` | vitest: `update` che rifiuta → toast visibile, nome invariato |
+| 1.3 | Impostazioni: `retry: 1` + «Riprova» | `SettingsPage.tsx` | vitest: errore → messaggio e pulsante che richiama `refetch` |
+| 1.4 | Errore esplicito anche su Progetti/Risultati/File | `RunsPage.tsx`, `ResultsPage.tsx`, `FilesPage.tsx` | vitest: 500 → messaggio d'errore |
+
+### Fase 2 — Accessibilità e coerenza (1 giorno) → atteso 92%
+
+| # | Task | File | Test |
+|---|---|---|---|
+| 2.1 | `aria-label` sui bottoni icona (griglia/lista, collapse) | `Dashboard.tsx`, `Sidebar.tsx` | snapshot di accessibilità: ogni button ha un nome |
+| 2.2 | Toast annunciati: `role="status"`, `aria-live="polite"` | `useToast.tsx` | vitest: il contenitore ha il ruolo |
+| 2.3 | Sostituire `window.confirm` con il `Dialog` del progetto per elimina/scarta modifiche | `ProjectCard.tsx`, `FilesPage.tsx` | vitest: conferma e annulla dal Dialog |
+| 2.4 | Larghezza pannello reattiva al resize | `ProjectLayout.tsx` | vitest: `resize` aggiorna il valore |
+| 2.5 | Controllo contrasto con axe sulle pagine principali | — | nessun errore `color-contrast` |
+
+### Fase 3 — Prestazioni misurate (1–2 giorni) → atteso 93%
+
+| # | Task | File | Test |
+|---|---|---|---|
+| 3.1 | `exclude`/`prefix` reali nella pagina File e paginazione dell'elenco | `FilesPage.tsx`, `api/files.ts` | pytest: `exclude=VTK` non restituisce VTK; vitest: la richiesta contiene il parametro |
+| 3.2 | `download-all` in streaming | `files.py` | pytest: lo ZIP è valido e nessun file temporaneo resta |
+| 3.3 | Bundle sotto 500 kB per chunk (o soglia motivata) | `vite.config.ts`, import di `three`/`drei` | misura prima/dopo nel CHANGELOG |
+| 3.4 | Polling che si ferma a scheda nascosta | `ProjectLayout.tsx`, `SettingsPage.tsx` | vitest con `document.hidden` |
+| 3.5 | Worker a 2 job con lock per caso | `docker-compose.yml` | nessun test automatico: prova su macchina vera |
+
+### Fase 4 — Funzioni mancanti (1–2 settimane) → atteso 96%
+
+| # | Task | File | Test |
+|---|---|---|---|
+| 4.1 | Template reali: config iniziale per template (BC, mesh, run) o rimozione della scelta | `CreateProjectModal.tsx`, `cases.py`, `foam_templates/` | pytest: caso creato con `heat_transfer` ha solver e BC termiche |
+| 4.2 | Confronto tra due run (residui e forze sovrapposti) | `resultsStore.ts`, `ResultsPage.tsx`, `jobs.py` | vitest sul grafico; pytest sul payload |
+| 4.3 | Report esportabile (immagine/PDF con mesh, BC, Cd/Cl) | `ResultsExport.tsx`, backend | test sul file prodotto |
+| 4.4 | Pulizia automatica dei casi vecchi (job programmato o all'avvio) | `cases.py`, worker | pytest: caso oltre TTL rimosso, caso in uso no |
+| 4.5 | Raffinamento per regione da selezione 3D | viewport, `dicts.py`, `models.py` | pytest sul dict; test UI di selezione |
+| 4.6 | i18n della UI (IT/EN) | `src/i18n/`, tutte le pagine | test che nessuna stringa resti fuori |
+
+### Fase 5 — Verifica reale (1 settimana + hardware) → atteso 98–99%
+
+1. `docker compose build` verde su `main` e **job cfMesh reale** su STL demo con `checkMesh` > 0 celle.
+2. `make check-real` eseguito su una macchina con OpenFOAM: 14 controlli verdi, report in `reports/`.
+3. Benchmark GPU con numeri misurati (non la stima «500–800%»).
+4. Playwright in CI sui tre flussi: crea progetto, carica STL, avvia mesh.
+5. Aggiornare `docs/*/API.md` e questo file con i numeri ottenuti.
+
+## G. Cosa non ho potuto verificare in questo ciclo
+
+* Test backend e worker: in questa VM non c'è `python` (né `xvfb-run`), quindi i numeri restano quelli
+  dell'ultimo ciclo verde (`backend 249 passati, 5 saltati`; `worker 102 passati, 1 saltato`).
+* Build Docker, cfMesh compilato, run OpenFOAM e speed-up GPU: nessun Docker né GPU qui.
+* Pagine dentro un progetto (geometria, mesh, fisica, BC, run, risultati): servono dati del backend, che
+  qui non è avviato (`/api/auth/session` e `/api/cases/` rispondono 502).
+* Contrasto e navigazione da tastiera: non rimisurati con axe.
+
+## H. Traiettoria delle percentuali
+
+| Dopo | Complessivo | Prodotto (utente nuovo) |
+|---|---|---|
+| oggi | **90%** | ~85% |
+| Fase 1 | **91%** | ~87% |
+| Fase 2 | **92%** | ~89% |
+| Fase 3 | **93%** | ~90% |
+| Fase 4 | **96%** | ~94% |
+| Fase 5 | **98–99%** | ~96% |
+
+Le percentuali sono una stima pesata, non un conteggio. Il numero che conta oggi è: **0 errori di
+lint, 320 test frontend verdi, copertura 94,8%**, e tre difetti visti in browser che l'utente nota al
+primo minuto (D1, D4, D5).

@@ -59,14 +59,14 @@ export default defineConfig({
       // quindi confrontarlo in percentuale non ha senso.
       exclude: ['src/types/**'],
       // Soglie: valori misurati il 2026-12-14 meno circa un punto e mezzo
-      // (statements 91,3 / branches 82,3 / functions 89,7 / lines 92,8).
+      // (statements 94,8 / branches 85,8 / functions 93,4 / lines 95,5).
       // Servono a impedire che la copertura scenda senza che nessuno lo
       // veda: prima non c'era nessun limite e il numero calava in silenzio.
       thresholds: {
-        statements: 89,
-        branches: 80,
-        functions: 88,
-        lines: 91,
+        statements: 93,
+        branches: 84,
+        functions: 92,
+        lines: 94,
       },
     },
   },

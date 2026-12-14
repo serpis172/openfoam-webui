@@ -37,6 +37,16 @@ class FakeWebSocket {
   serverClose(code: number) {
     act(() => this.onclose?.({ code }))
   }
+
+  /** messaggio JSON dal server */
+  message(payload: unknown) {
+    act(() => this.onmessage?.({ data: JSON.stringify(payload) }))
+  }
+
+  /** messaggio non JSON: il client deve ignorarlo, non crashare */
+  rawMessage(data: string) {
+    act(() => this.onmessage?.({ data }))
+  }
 }
 
 const socket = (i: number) => FakeWebSocket.instances[i]
@@ -106,6 +116,89 @@ describe('useCaseEvents', () => {
 
     // l'errore resta esposto alla UI
     expect(result.current.error).toContain(reason)
+  })
+
+  it('senza caseId non apre nessuna socket', () => {
+    const { result } = renderHook(() => useCaseEvents(undefined))
+    expect(FakeWebSocket.instances).toHaveLength(0)
+    expect(result.current.connected).toBe(false)
+  })
+
+  it('applica lo snapshot iniziale (residui e coda dei log)', () => {
+    const { result } = renderHook(() => useCaseEvents('case-1'))
+    socket(0).open()
+
+    socket(0).message({
+      type: 'snapshot',
+      residuals: { Ux: [1, 2] },
+      logs: [{ tail: ['riga a', 'riga b'] }, { tail: ['riga c'] }],
+    })
+
+    expect(result.current.residuals).toEqual({ Ux: [1, 2] })
+    expect(result.current.lines).toEqual(['riga a', 'riga b', 'riga c'])
+  })
+
+  it('accoda i nuovi log e i nuovi residui', () => {
+    const { result } = renderHook(() => useCaseEvents('case-1'))
+    socket(0).open()
+
+    socket(0).message({ type: 'log', lines: ['prima'] })
+    socket(0).message({ type: 'log', lines: ['seconda'] })
+    expect(result.current.lines).toEqual(['prima', 'seconda'])
+
+    socket(0).message({ type: 'residuals', values: { Ux: [0.1, 0.05] } })
+    socket(0).message({ type: 'residuals', values: { Ux: [0.01], p: [1] } })
+    expect(result.current.residuals).toEqual({ Ux: [0.1, 0.05, 0.01], p: [1] })
+  })
+
+  it('aggiorna lo step solo quando parte', () => {
+    const { result } = renderHook(() => useCaseEvents('case-1'))
+    socket(0).open()
+
+    socket(0).message({ type: 'step', state: 'started', step: 'blockMesh' })
+    expect(result.current.step).toBe('blockMesh')
+
+    socket(0).message({ type: 'step', state: 'finished', step: 'snappyHexMesh' })
+    expect(result.current.step).toBe('blockMesh')
+  })
+
+  it.each(['done', 'mesh'])('registra l evento %s per aggiornare le query', (type) => {
+    const { result } = renderHook(() => useCaseEvents('case-1'))
+    socket(0).open()
+
+    expect(result.current.lastEvent).toBeNull()
+    socket(0).message({ type })
+    expect(result.current.lastEvent?.type).toBe(type)
+    expect(result.current.lastEvent?.at).toBeTypeOf('number')
+  })
+
+  it('ignora messaggi sconosciuti e non JSON', () => {
+    const { result } = renderHook(() => useCaseEvents('case-1'))
+    socket(0).open()
+    socket(0).message({ type: 'log', lines: ['ok'] })
+
+    socket(0).message({ type: 'sconosciuto', payload: 1 })
+    socket(0).rawMessage('non-json')
+
+    expect(result.current.lines).toEqual(['ok'])
+    expect(result.current.connected).toBe(true)
+  })
+
+  it('manda la API key come primo messaggio quando e configurata', async () => {
+    vi.stubEnv('VITE_API_KEY', 'chiave-di-prova')
+    vi.resetModules()
+    const fresh = await import('@/hooks/useCaseEvents')
+
+    renderHook(() => fresh.useCaseEvents('case-7'))
+    // la socket e' la prima creata dopo il reset del modulo
+    const last = FakeWebSocket.instances[FakeWebSocket.instances.length - 1]
+    expect(last.url).toContain('/api/jobs/case/case-7/ws')
+
+    last.open()
+    expect(last.sent).toEqual([JSON.stringify({ type: 'auth', api_key: 'chiave-di-prova' })])
+
+    vi.unstubAllEnvs()
+    vi.resetModules()
   })
 
   it('chiude la socket e annulla il retry allo smontaggio', () => {
