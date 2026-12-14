@@ -12,7 +12,7 @@ foamlib==1.10.7
 
 # Analisi CAD (geometry_analysis.py) e risultati VTK (results_service.py)
 numpy>=2,<2.3
-trimesh==4.4.9
+trimesh==5.2.4
 shapely==2.2.0
 networkx==3.7
 scipy>=1.18.1,<1.19
