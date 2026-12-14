@@ -5,4 +5,4 @@ numpy>=2.5.5,<2.6
 pyvista==0.49.3
 # pyvista e vtk vanno aggiornati insieme: 0.49.x richiede vtk 9.7.x
 vtk==9.7.2
-trimesh==5.2.2
+trimesh==5.2.4
