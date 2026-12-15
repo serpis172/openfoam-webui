@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Box, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useAuthStore } from '@/stores/authStore'
+import { useI18n } from '@/i18n'
 
 /**
  * Pagina di accesso: unica schermata raggiungibile senza sessione quando il
@@ -11,6 +12,7 @@ import { useAuthStore } from '@/stores/authStore'
  */
 export function LoginPage() {
   const { login, busy, error, sessionStore } = useAuthStore()
+  const { t } = useI18n()
   const [username, setUsername] = useState('admin')
   const [password, setPassword] = useState('')
 
@@ -27,10 +29,9 @@ export function LoginPage() {
           <span className="font-semibold text-lg">OpenFOAM Web UI</span>
         </div>
 
-        <h1 className="text-xl font-semibold mb-1">Accedi</h1>
+        <h1 className="text-xl font-semibold mb-1">{t('Accedi')}</h1>
         <p className="text-sm text-muted-foreground mb-6">
-          La sessione resta valida anche dopo un reload della pagina, finché non scade
-          o non esci.
+          {t('La sessione resta valida anche dopo un reload della pagina, finché non scade o non esci.')}
         </p>
 
         <form
@@ -41,7 +42,7 @@ export function LoginPage() {
           }}
         >
           <label className="block">
-            <span className="block text-sm font-medium mb-1">Utente</span>
+            <span className="block text-sm font-medium mb-1">{t('Utente')}</span>
             <input
               type="text"
               autoComplete="username"
@@ -71,13 +72,13 @@ export function LoginPage() {
           )}
 
           <Button type="submit" className="w-full" disabled={busy || !password}>
-            {busy ? 'Accesso…' : 'Accedi'}
+            {busy ? t('Accesso…') : t('Accedi')}
           </Button>
         </form>
 
         <p className="text-[11px] text-muted-foreground mt-6">
-          Utente e password si configurano nel backend con AUTH_USERNAME e AUTH_PASSWORD
-          (oppure AUTH_PASSWORD_HASH). {sessionStore && `Sessione: ${sessionStore}.`}
+          {t('Utente e password si configurano nel backend con AUTH_USERNAME e AUTH_PASSWORD (oppure AUTH_PASSWORD_HASH).')}{' '}
+          {sessionStore && `Sessione: ${sessionStore}.`}
         </p>
       </div>
     </div>

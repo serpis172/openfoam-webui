@@ -1,7 +1,8 @@
 import json
+import logging
 import shutil
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
@@ -11,6 +12,7 @@ from app.cfmesh_domain import read_stl
 from app.config import settings
 from app.domain_auto import suggest_domain_from_file
 from app.foam_templates.dicts import FoamGenerationError, generate_case_files
+from app.foam_templates.templates import apply_template
 from app.fsutil import read_json_or_500, write_text_atomic
 from app.models import CaseConfig, CaseCreate, CaseUpdate
 from app.routers.jobs import case_write_lock, ensure_case_free
@@ -80,7 +82,14 @@ def create_case(payload: CaseCreate):
     }
 
     config = CaseConfig()
-    config.physics.solver = payload.solver
+    try:
+        apply_template(config, payload.template)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    # il solver esplicito nella richiesta vince sul template (il vecchio
+    # client manda sempre quello del template, i test mandano simpleFoam)
+    if payload.template not in ("", "heat_transfer", "transient"):
+        config.physics.solver = payload.solver
     config.mesh.processors = settings.default_processors
 
     for d in ["0", "constant", "system", "constant/triSurface", "postProcessing"]:
@@ -210,6 +219,57 @@ def update_case(case_id: str, payload: CaseUpdate):
         meta["description"] = payload.description
     write_meta(case_dir, meta)
     return meta
+
+
+def cleanup_old_cases(now: datetime | None = None, ttl_days: int | None = None) -> list[str]:
+    """Cancella i casi non aggiornati da piu' di ``case_ttl_days`` giorni.
+
+    TTL <= 0 disattiva la pulizia. I casi con lock Redis attivo (job in
+    corso o scrittura dell'API) e la cartella ``reports`` non vengono mai
+    toccati. In caso di dubbio (data illeggibile) si conserva il caso.
+    """
+    ttl = settings.case_ttl_days if ttl_days is None else ttl_days
+    if ttl <= 0 or not settings.cases_root.exists():
+        return []
+
+    from app.routers.jobs import case_is_busy
+
+    reference = now or datetime.now(timezone.utc)
+    cutoff = reference - timedelta(days=ttl)
+    removed: list[str] = []
+
+    for path in settings.cases_root.iterdir():
+        if not path.is_dir():
+            continue
+        meta_file = path / "case.json"
+        try:
+            meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
+            raw = meta.get("updated_at") or meta.get("created_at") or ""
+            stamp = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
+        except (OSError, ValueError, json.JSONDecodeError):
+            stamp = None
+        if stamp is None:
+            continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        if stamp >= cutoff:
+            continue
+        if case_is_busy(path.name):
+            continue
+        try:
+            shutil.rmtree(path)
+            removed.append(path.name)
+        except OSError as exc:
+            logging.warning("Pulizia caso %s fallita: %s", path.name, exc)
+
+    return removed
+
+
+@router.post("/cleanup")
+def cleanup_cases(ttl_days: int | None = Query(None, ge=1, description="Eta' minima in giorni (default: CASE_TTL_DAYS)")):
+    """Pulizia manuale dei casi vecchi: stessa logica di quella all'avvio."""
+    removed = cleanup_old_cases(ttl_days=ttl_days)
+    return {"status": "cleaned", "removed": removed, "count": len(removed)}
 
 
 @router.delete("/{case_id}")

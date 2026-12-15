@@ -15,10 +15,12 @@ import { useWizardStore } from '@/stores/wizardStore'
 import { useToast } from '@/hooks/useToast'
 import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
 import { pollWhileVisible } from '@/lib/polling'
+import { useI18n } from '@/i18n'
 
 export function RunsPage() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const { t } = useI18n()
   const { currentProject } = useProjectStore()
   const { meshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings, functionObjects } = useWizardStore()
 
@@ -38,7 +40,7 @@ export function RunsPage() {
 
   const startRunMutation = useMutation({
     mutationFn: async () => {
-      if (!currentProject) throw new Error('Nessun progetto selezionato')
+      if (!currentProject) throw new Error(t('Nessun progetto selezionato'))
 
       // stesso motivo del meshing: la config accumulata nel wizard va
       // salvata prima di lanciare, altrimenti il worker potrebbe
@@ -59,7 +61,7 @@ export function RunsPage() {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })
       toast({
-        title: 'Simulazione avviata',
+        title: t('Simulazione avviata'),
         description: `Job ID: ${data.job_id}`,
       })
     },
@@ -67,7 +69,7 @@ export function RunsPage() {
       const message = err instanceof ConfigMappingError
         ? err.message
         : formatApiError(err)
-      toast({ title: 'Impossibile avviare la simulazione', description: message, variant: 'destructive' })
+      toast({ title: t('Impossibile avviare la simulazione'), description: message, variant: 'destructive' })
     },
   })
 
@@ -75,14 +77,14 @@ export function RunsPage() {
     <div className="p-4 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">Simulazione</h2>
-          <p className="text-sm text-muted-foreground">Imposta i parametri di esecuzione e monitora il solver.</p>
+          <h2 className="text-xl font-bold">{t('Simulazione')}</h2>
+          <p className="text-sm text-muted-foreground">{t('Imposta i parametri di esecuzione e monitora il solver.')}</p>
         </div>
         <div className="flex gap-2 shrink-0">
-          <Button variant="outline" size="icon" onClick={() => refetch()} title="Aggiorna"><RefreshCw className="w-4 h-4" /></Button>
+          <Button variant="outline" size="icon" onClick={() => refetch()} title={t('Aggiorna')}><RefreshCw className="w-4 h-4" /></Button>
           <Button onClick={() => startRunMutation.mutate()} disabled={startRunMutation.isPending || !currentProject} className="gap-2">
             {startRunMutation.isPending ? <Loader className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-            Avvia
+            {t('Avvia')}
           </Button>
         </div>
       </div>

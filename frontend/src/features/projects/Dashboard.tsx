@@ -9,6 +9,7 @@ import { ProjectCard } from './ProjectCard'
 import { CreateProjectModal } from './CreateProjectModal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader'
+import { useI18n } from '@/i18n'
 
 // Deve restare allineato a ALLOWED_SOLVERS in backend/app/models.py.
 const SOLVERS = [
@@ -23,6 +24,7 @@ const SOLVERS = [
 ]
 
 export function Dashboard() {
+  const { t } = useI18n()
   // I filtri stanno nella query string: un reload o un link condiviso li
   // conserva, senza stato duplicato tra URL e componente.
   const [params, setParams] = useSearchParams()
@@ -59,15 +61,15 @@ export function Dashboard() {
       {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
-          <h1 className="text-3xl font-bold">Dashboard</h1>
+          <h1 className="text-3xl font-bold">{t('Dashboard')}</h1>
           <p className="text-muted-foreground mt-1">
-            Gestisci i tuoi progetti di simulazione CFD
+            {t('Gestisci i tuoi progetti di simulazione CFD')}
           </p>
         </div>
 
         <Button onClick={() => setCreateModalOpen(true)} className="gap-2">
           <Plus className="w-4 h-4" />
-          Nuovo Progetto
+          {t('Nuovo Progetto')}
         </Button>
       </div>
 
@@ -77,7 +79,7 @@ export function Dashboard() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Cerca progetti..."
+            placeholder={t('Cerca progetti...')}
             value={q}
             onChange={(e) => setParam('q', e.target.value)}
             className="w-full pl-10 pr-4 py-2 rounded-lg border bg-background focus:outline-none focus:ring-2 focus:ring-primary"
@@ -88,8 +90,8 @@ export function Dashboard() {
           variant={showFilters || activeFilters > 0 ? 'default' : 'outline'}
           size="icon"
           onClick={() => setShowFilters((v) => !v)}
-          title="Filtri"
-          aria-label="Mostra i filtri"
+          title={t('Filtri')}
+          aria-label={t('Mostra i filtri')}
           aria-expanded={showFilters}
         >
           <span className="relative">
@@ -107,9 +109,9 @@ export function Dashboard() {
             variant={viewMode === 'grid' ? 'default' : 'ghost'}
             size="icon"
             onClick={() => setViewMode('grid')}
-            aria-label="Vista a griglia"
+            aria-label={t('Vista a griglia')}
             aria-pressed={viewMode === 'grid'}
-            title="Vista a griglia"
+            title={t('Vista a griglia')}
           >
             <Grid className="w-4 h-4" />
           </Button>
@@ -117,9 +119,9 @@ export function Dashboard() {
             variant={viewMode === 'list' ? 'default' : 'ghost'}
             size="icon"
             onClick={() => setViewMode('list')}
-            aria-label="Vista a elenco"
+            aria-label={t('Vista a elenco')}
             aria-pressed={viewMode === 'list'}
-            title="Vista a elenco"
+            title={t('Vista a elenco')}
           >
             <List className="w-4 h-4" />
           </Button>
@@ -128,27 +130,27 @@ export function Dashboard() {
 
       {showFilters && (
         <div className="flex flex-wrap items-center gap-3 mb-6 rounded-lg border bg-card p-3">
-          <label className="text-sm text-muted-foreground" htmlFor="filter-solver">Solver</label>
+          <label className="text-sm text-muted-foreground" htmlFor="filter-solver">{t('Solver')}</label>
           <select
             id="filter-solver"
             value={solver}
             onChange={(e) => setParam('solver', e.target.value)}
             className="rounded-md border bg-background px-2 py-1.5 text-sm"
           >
-            <option value="">Tutti</option>
+            <option value="">{t('Tutti')}</option>
             {SOLVERS.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
 
-          <label className="text-sm text-muted-foreground" htmlFor="filter-status">Stato</label>
+          <label className="text-sm text-muted-foreground" htmlFor="filter-status">{t('Stato')}</label>
           <select
             id="filter-status"
             value={status}
             onChange={(e) => setParam('status', e.target.value)}
             className="rounded-md border bg-background px-2 py-1.5 text-sm"
           >
-            <option value="">Tutti</option>
-            <option value="draft">Mai eseguito</option>
-            <option value="ready">Ha una run</option>
+            <option value="">{t('Tutti')}</option>
+            <option value="draft">{t('Mai eseguito')}</option>
+            <option value="ready">{t('Ha una run')}</option>
           </select>
 
           {(solver || status) && (
@@ -162,7 +164,7 @@ export function Dashboard() {
                 setParams(next, { replace: true })
               }}
             >
-              Azzera filtri
+              {t('Azzera filtri')}
             </Button>
           )}
         </div>
@@ -177,27 +179,27 @@ export function Dashboard() {
         </div>
       ) : isError ? (
         <EmptyState
-          title="Impossibile caricare i progetti"
+          title={t('Impossibile caricare i progetti')}
           description={formatApiError(error)}
           action={
             <Button onClick={() => refetch()} className="gap-2">
               <RefreshCw className="w-4 h-4" />
-              Riprova
+              {t('Riprova')}
             </Button>
           }
         />
       ) : projects.length === 0 ? (
         <EmptyState
-          title="Nessun progetto"
+          title={t('Nessun progetto')}
           description={
             solver || status || q
-              ? 'Nessun progetto corrisponde ai filtri. Prova ad azzerarli.'
-              : 'Crea il tuo primo progetto di simulazione CFD per iniziare.'
+              ? t('Nessun progetto corrisponde ai filtri. Prova ad azzerarli.')
+              : t('Crea il tuo primo progetto di simulazione CFD per iniziare.')
           }
           action={
             <Button onClick={() => setCreateModalOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
-              Crea Progetto
+              {t('Crea Progetto')}
             </Button>
           }
         />
@@ -217,11 +219,11 @@ export function Dashboard() {
 
       {total > SIZE && (
         <div className="flex items-center justify-between mt-6">
-          <span className="text-sm text-muted-foreground">{projects.length} di {total}</span>
+          <span className="text-sm text-muted-foreground">{t('{shown} di {total}', { shown: projects.length, total })}</span>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setParam('page', String(page - 1))}>Precedente</Button>
+            <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setParam('page', String(page - 1))}>{t('Precedente')}</Button>
             <span className="text-sm self-center">{page} / {totalPages}</span>
-            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setParam('page', String(page + 1))}>Successiva</Button>
+            <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setParam('page', String(page + 1))}>{t('Successiva')}</Button>
           </div>
         </div>
       )}

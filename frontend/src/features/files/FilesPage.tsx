@@ -7,6 +7,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { filesApi } from '@/api/files'
 import { downloadBlob, formatApiError } from '@/api/client'
 import { useToast } from '@/hooks/useToast'
+import { useI18n } from '@/i18n'
 
 const BINARY = /\.(vtu|vtk|vtp|vtm|glb|gltf|png|jpg|zip|stl|obj|gz|bin)$/i
 const EDIT_LIMIT = 1_000_000
@@ -17,6 +18,7 @@ const PAGE_SIZE = 50
 export function FilesPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
   const { toast } = useToast()
+  const { t } = useI18n()
   const [filter, setFilter] = useState('')
   const [shown, setShown] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<string | null>(null)
@@ -54,15 +56,15 @@ export function FilesPage() {
 
   const save = useMutation({
     mutationFn: () => filesApi.saveText(projectId, selected!, draft),
-    onSuccess: () => { setOriginal(draft); toast({ title: 'File salvato', description: selected ?? '' }) },
-    onError: (e: Error) => toast({ title: 'Salvataggio non riuscito', description: e.message, variant: 'destructive' }),
+    onSuccess: () => { setOriginal(draft); toast({ title: t('File salvato'), description: selected ?? '' }) },
+    onError: (e: Error) => toast({ title: t('Salvataggio non riuscito'), description: e.message, variant: 'destructive' }),
   })
 
   const dirty = draft !== original
   const show = (path: string, size: number) => {
     setSelected(BINARY.test(path) || size > EDIT_LIMIT ? null : path)
     if (BINARY.test(path) || size > EDIT_LIMIT) {
-      toast({ title: 'File non modificabile qui', description: 'File binario o troppo grande: scaricalo.' })
+      toast({ title: t('File non modificabile qui'), description: t('File binario o troppo grande: scaricalo.') })
     }
   }
   const open = (path: string, size: number) => {
@@ -77,32 +79,32 @@ export function FilesPage() {
     <div className="p-4 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">File del caso</h2>
-          <p className="text-sm text-muted-foreground">Ispeziona e modifica i dizionari OpenFOAM. Le modifiche manuali vengono sovrascritte se salvi di nuovo la configurazione da Mesh/Fisica.</p>
+          <h2 className="text-xl font-bold">{t('File del caso')}</h2>
+          <p className="text-sm text-muted-foreground">{t('Ispeziona e modifica i dizionari OpenFOAM. Le modifiche manuali vengono sovrascritte se salvi di nuovo la configurazione da Mesh/Fisica.')}</p>
         </div>
         <Button variant="outline" className="gap-2 shrink-0" onClick={() => filesApi.downloadAll(projectId)}><Download className="w-4 h-4" /> ZIP</Button>
       </div>
 
       <div className="relative">
         <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
-        <input value={filter} onChange={(e) => { setFilter(e.target.value); setShown(PAGE_SIZE) }} placeholder="Filtra per nome…" aria-label="Filtra file"
+        <input value={filter} onChange={(e) => { setFilter(e.target.value); setShown(PAGE_SIZE) }} placeholder={t('Filtra per nome…')} aria-label={t('Filtra file')}
           className="w-full pl-8 pr-3 py-2 rounded-md border bg-background text-sm" />
       </div>
 
       {list.isLoading ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader className="w-4 h-4 animate-spin" /> Lettura…</div>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader className="w-4 h-4 animate-spin" /> {t('Lettura…')}</div>
       ) : list.isError ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/50 p-3 text-sm">
-          <span className="text-bad">Impossibile leggere l'elenco file: {formatApiError(list.error)}</span>
+          <span className="text-bad">{t('Impossibile leggere l\'elenco file: {msg}', { msg: formatApiError(list.error) })}</span>
           <Button variant="outline" size="sm" className="gap-2 shrink-0" onClick={() => list.refetch()}>
             <RefreshCw className="w-4 h-4" />
-            Riprova
+            {t('Riprova')}
           </Button>
         </div>
       ) : (
         <div className="space-y-2">
           <ul className="max-h-60 overflow-y-auto rounded-md border divide-y text-sm" aria-label="Elenco file">
-            {files.length === 0 && <li className="p-3 text-muted-foreground">Nessun file. Salva la configurazione o genera la mesh.</li>}
+            {files.length === 0 && <li className="p-3 text-muted-foreground">{t('Nessun file. Salva la configurazione o genera la mesh.')}</li>}
             {visible.map((f) => (
               <li key={f.path}>
                 <button type="button" onClick={() => open(f.path, f.size)} aria-current={selected === f.path}
@@ -116,7 +118,7 @@ export function FilesPage() {
           </ul>
           {files.length > shown && (
             <Button variant="outline" size="sm" className="w-full" onClick={() => setShown((n) => n + PAGE_SIZE)}>
-              Mostra altri {Math.min(PAGE_SIZE, files.length - shown)} file ({files.length - shown} rimanenti)
+              {t('Mostra altri {n} file ({m} rimanenti)', { n: Math.min(PAGE_SIZE, files.length - shown), m: files.length - shown })}
             </Button>
           )}
         </div>
@@ -124,9 +126,9 @@ export function FilesPage() {
 
       <ConfirmDialog
         open={pendingOpen !== null}
-        title="Modifiche non salvate"
-        description={`Le modifiche a ${selected ?? 'questo file'} vanno perse se apri un altro file.`}
-        confirmLabel="Scarta e apri"
+        title={t('Modifiche non salvate')}
+        description={t('Le modifiche a {name} vanno perse se apri un altro file.', { name: selected ?? 'questo file' })}
+        confirmLabel={t('Scarta e apri')}
         destructive
         onConfirm={() => {
           if (pendingOpen) show(pendingOpen.path, pendingOpen.size)
@@ -144,17 +146,17 @@ export function FilesPage() {
                 <Download className="w-3.5 h-3.5" />
               </Button>
               <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()} className="gap-1.5">
-                {save.isPending ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Salva
+                {save.isPending ? <Loader className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} {t('Salva')}
               </Button>
             </div>
           </div>
           {file.isLoading ? (
-            <div className="text-sm text-muted-foreground">Caricamento…</div>
+            <div className="text-sm text-muted-foreground">{t('Caricamento…')}</div>
           ) : file.isError ? (
             <div className="text-sm text-bad">{(file.error as Error).message}</div>
           ) : (
             <textarea
-              value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} aria-label={`Contenuto di ${selected}`}
+              value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} aria-label={t('Contenuto di {name}', { name: selected })}
               className="w-full h-80 rounded-md border bg-viewport text-ok font-mono text-xs p-3 resize-y"
             />
           )}

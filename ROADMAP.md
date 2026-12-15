@@ -1095,3 +1095,86 @@ la macchina (documentato in `docs/it/README.md` e `docs/en/README.md`).
 Resta **Fase 4** (template reali, confronto run, report, pulizia casi, raffinamento 3D, i18n) e
 **Fase 5** (Docker, cfMesh, OpenFOAM e GPU su una macchina vera). Il prossimo ciclo misura con
 Docker e con dati veri quello che qui si è potuto solo compilare e testare in unità.
+
+# Correzioni — 2026-12-15 (7° ciclo: Fase 4 chiusa, i18n parziale)
+
+Questo ciclo chiude **Fase 4 (funzioni mancanti)** del 4° audit: template reali, confronto tra due
+run, report PDF, pulizia dei casi vecchi e raffinamento da selezione 3D. L'i18n IT/EN è
+infrastrutturata e applicata a shell e pagine principali, ma non a tutti i pannelli di dettaglio.
+
+## A. Misure eseguite oggi
+
+| Controllo | Comando | Esito |
+|---|---|---|
+| Typecheck frontend | `npx tsc --noEmit` | ✅ 0 errori |
+| Lint frontend | `npx eslint . --ext ts,tsx` | ✅ 0 errori, 0 warning |
+| Test frontend | `npx vitest run` | ✅ **46 file, 345 test** (erano 43 e 334) |
+| Copertura frontend | `npx vitest run --coverage` | ✅ **94,17 / 84,65 / 92,24 / 94,93**, soglie 93/84/92/94 |
+| Build frontend | `npx vite build` | ✅ 2,59 s, nessun chunk oltre 500 kB (`index` 424,25 kB) |
+| Lint backend | `ruff check app tests` | ✅ 0 errori |
+| Test backend | `pytest` (venv locale) | ✅ **265 passati, 5 saltati** (erano 257 e 5) |
+| Worker | `py_compile worker/tasks.py` | ✅ sintassi ok; test worker non eseguiti (dipendenze non installate qui) |
+| UI in browser / Docker | — | ⚠️ non verificati: backend non avviato qui, nessun Docker |
+
+La copertura frontend scende di mezzo punto perché i file nuovi hanno rami nuovi (dizionario,
+RunCompare, NamedSelectionsCard); i test salgono da 334 a 345.
+
+## B. Cosa è stato chiuso (Fase 4)
+
+| # | Task | Fix | Test |
+|---|---|---|---|
+| 4.1 | Template reali | `foam_templates/templates.py`: `apply_template` in `create_case`; `heat_transfer` → `buoyantSimpleFoam`, aria, parete `walls` con `T_type=fixedValue` 350 K, inlet 300 K; `transient` → `pimpleFoam` + `delta_t=0.01`; `external_aero` → snappyHexMesh con forces; `pipe_flow`, `internal_flow`, `empty`; template ignoto → 422 | `test_phase4.py`: caso `heat_transfer` ha solver buoyant, BC termiche, `0/T`; transient; 422 su template ignoto |
+| 4.2 | Confronto tra due run | worker: `archive_run_results` salva `postProcessing/runs/<job_id>.json` (residui + testo `forces.dat`) a fine run; `GET /api/jobs/case/{id}/compare?run_a=&run_b=`; `Parse_forces_text` in `case_series.py`; frontend `RunCompare` + `CompareChart` (residui log, A continua / B tratteggiata, forze come modulo) | pytest: payload con residui e forze di due run archiviate, 404 se manca l'archivio; vitest `RunCompare.test.tsx` (3 test) |
+| 4.3 | Report esportabile | `report_pdf.py` scrive un PDF 1.4 multipagina senza dipendenze (fisica, mesh, BC, residui, Cd/Cl/Cm); `GET /api/jobs/case/{id}/report/export`; bottone in `ResultsExport` | pytest: `%PDF-1.4`, contenuto con nome caso, solver, BC, celle mesh; vitest: il bottone chiama `downloadReport` |
+| 4.4 | Pulizia casi vecchi | `CASE_TTL_DAYS` (default 30, 0 disattiva); `cleanup_old_cases()` rimuove i casi oltre TTL saltando quelli con lock Redis; chiamata all'avvio (`main.py`) e `POST /api/cases/cleanup` | pytest: caso vecchio rimosso, fresco e con lock restano; TTL 0 non rimuove nulla |
+| 4.5 | Raffinamento da selezione 3D | bottone «Regione di raffinamento» in `NamedSelectionsCard` (bbox delle selezioni + margine 10%, minimo 0,05 m, nomi univoci, livello = surfaceRefinement); box disegnati in arancione in `ProjectViewport` | pytest esistente su `searchableBox` in `snappyHexMeshDict` e `box` in `meshDict` cfMesh; vitest `RefinementSelection.test.tsx` (3 test) |
+| 4.6 | i18n IT/EN | `src/i18n/index.ts`: dizionario IT→EN, `useI18n()`, fallback all'italiano; lingua in `uiStore` (localStorage + `<html lang>`), toggle in Topbar e Impostazioni. Tradotti shell, Dashboard, creazione progetto, workspace, File, Simulazione, Risultati (controlli, export, confronto), Impostazioni, login, pagina Fisica | vitest `i18n.test.ts`: ogni `t('...')` del codice ha la voce EN, nessuna traduzione vuota, interpolazione, cambio lingua |
+
+## C. Cosa manca ancora
+
+* **i18n parziale (4.6)**: i pannelli di dettaglio non sono ancora tradotti — wizard Fisica
+  (`PhysicsWizard`, `MaterialSelector`, `SolverRecommendation`), `MeshSettingsForm`,
+  `BoundaryConditionsPage`/`BCEditDialog`, pannelli Geometria, `RunsTable`, `LogViewer`,
+  `FilesPage` note interne e `CommandPalette`. Il dizionario e il test ci sono: manca solo il
+  passaggio `t('...')` su quei file.
+* Resta il §C del 4° audit per il resto: un solo account, `API_KEY` build-time nel bundle, LES/DES
+  bloccati, mesh `wedge` non generata, GPU non misurata.
+* **Fase 5**: build Docker, cfMesh reale, OpenFOAM e GPU mai eseguiti qui; Playwright non gira in CI.
+* **D9/D11**: file sotto il 90% (`BoundaryConditionsPage.tsx` 70,6%, `PhysicsWizard.tsx` 77,8%,
+  `MeshSettingsForm.tsx` 85,3%, `Dashboard.tsx` 82,2%, `SettingsPage.tsx` 81,8%, `RunsPage.tsx`
+  88,5%); contrasto non rimisurato con axe.
+* **Worker**: `archive_run_results` è coperto solo dalla compilazione qui; i test worker non sono
+  stati eseguiti. Il confronto richiede run archiviate dopo questo aggiornamento (le run vecchie
+  non hanno `postProcessing/runs/*.json` e rispondono 404 con un messaggio chiaro).
+* **UI non guardata in browser**: confronto run, report PDF, raffinamento 3D e toggle lingua sono
+  verificati con test jsdom, non a schermo.
+
+## D. Cosa è ancora inefficiente
+
+* **E7** `list_cases` legge ogni `case.json`: invariato.
+* Il PDF è testo senza immagine della mesh: chi vuole lo screenshot usa il bottone PNG già presente.
+* `RunCompare` carica l'elenco run con la stessa chiave `['runs', caseId]` della pagina Simulazione:
+  nessuna richiesta in più, ma la lista non si aggiorna se si resta in Risultati.
+* `CASE_TTL_DAYS` gira solo all'avvio (e su richiesta): non c'è un job periodico nel worker.
+
+## E. Percentuale aggiornata
+
+| Area | Peso | 6° ciclo | **Oggi** | Perché |
+|---|---|---|---|---|
+| Motore dizionari + validazione | 15% | 96% | **96%** | invariato |
+| Pipeline meshing | 15% | 90% | **90%** | invariato (cfMesh mai eseguito qui) |
+| Esecuzione solver | 10% | 90% | **91%** | archivio per run a fine run |
+| Risultati / post-processing | 10% | 91% | **94%** | confronto due run + report PDF |
+| API e sicurezza | 10% | 95% | **96%** | confronto, export PDF, pulizia con controllo lock |
+| UI (componenti, coerenza) | 10% | 95% | **96%** | confronto run, toggle lingua |
+| UX / flusso utente | 15% | 91% | **95%** | template reali, confronto, report, refinement da selezione |
+| Design system / palette §0 | 5% | 92% | **93%** | grafici di confronto con gli stessi colori/token |
+| Test e CI | 5% | 96% | **97%** | 345 test frontend, 265 backend |
+| Documentazione | 3% | 90% | **91%** | questo ciclo in `CHANGELOG.md` |
+| Operazioni / deploy | 2% | 87% | **90%** | pulizia automatica all'avvio con TTL configurabile |
+
+**Stato complessivo: 94%** (calcolo pesato 93,9; era 93%). Letture: **motore ~96%**,
+**utente esperto ~96%**, **utente nuovo ~93%**.
+
+Restano l'i18n dei pannelli di dettaglio, i punti D9/D10/D11 e **Fase 5** (Docker, cfMesh,
+OpenFOAM e GPU su una macchina vera).

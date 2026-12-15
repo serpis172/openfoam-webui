@@ -5,6 +5,30 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ## [Unreleased]
 
 ### Added
+- **Fase 4 del 4° audit — funzioni mancanti**:
+  - **Template reali** (`backend/app/foam_templates/templates.py`): il template scelto alla creazione
+    imposta solver, boundary condition, mesh e parametri di run. `heat_transfer` usa
+    `buoyantSimpleFoam` con parete calda (`T_type=fixedValue`) e scrive `0/T`; `transient` usa
+    `pimpleFoam` con `delta_t=0.01`; un template sconosciuto risponde 422. La modale mostra la nota
+    sui valori impostati.
+  - **Confronto tra due run**: il worker archivia a fine run residui e `forces.dat` in
+    `postProcessing/runs/<job_id>.json`; `GET /api/jobs/case/{id}/compare?run_a=&run_b=` restituisce
+    le due serie; nella pagina Risultati il pannello «Confronta run» sovrappone residui (scala log,
+    linea continua = run A, tratteggiata = run B) e modulo delle forze.
+  - **Report PDF esportabile**: `GET /api/jobs/case/{id}/report/export` genera in Python un PDF 1.4
+    (senza dipendenze nuove) con fisica, mesh, boundary condition, residui finali e Cd/Cl/Cm; la
+    pagina Risultati ha il bottone «Report PDF (mesh, BC, Cd/Cl)».
+  - **Pulizia automatica dei casi vecchi**: `CASE_TTL_DAYS` (default 30, 0 disattiva) e
+    `cleanup_old_cases()` rimuovono all'avvio i casi non aggiornati oltre il TTL; i casi con lock
+    Redis attivo non si toccano. `POST /api/cases/cleanup` esegue la stessa pulizia su richiesta.
+  - **Raffinamento da selezione 3D**: in «Selezioni con nome» il bottone «Regione di raffinamento»
+    crea un box `searchableBox` attorno alle selezioni (margine 10%, minimo 0,05 m, nome univoco) e
+    i box sono disegnati in arancione nel viewport.
+  - **i18n IT/EN (parziale)**: `src/i18n/index.ts` con dizionario italiano→inglese, `useI18n()` e
+    scelta lingua in Topbar e Impostazioni (salvata in `localStorage`, aggiorna `<html lang>`).
+    Tradotte shell, dashboard, creazione progetto, workspace, File, Simulazione, Risultati,
+    Impostazioni, login e pagina Fisica; i form di dettaglio (wizard mesh/BC, pannelli geometria)
+    restano in italiano.
 - **Fase 3 del 4° audit — prestazioni misurate**:
   - l'elenco file del caso si mostra a pagine da 50 con «Mostra altri» (`FilesPage.tsx`);
   - `GET /api/files/{id}/list` pota le cartelle di `exclude` durante `os.walk`, senza leggerle;
@@ -79,6 +103,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   «Request failed with status code 502» in mezzo a un'interfaccia italiana.
 
 ### Changed
+- **Test (Fase 4)**: 46 file e 345 test frontend (erano 43 e 334), copertura
+  94,17 / 84,65 / 92,24 / 94,93 (statements / branches / functions / lines), soglie 93 / 84 / 92 / 94
+  (la copertura scende di mezzo punto perché il codice nuovo ha più rami, non perché manchino test).
+  Nuovi test: `RunCompare.test.tsx`, `RefinementSelection.test.tsx`, `i18n.test.ts` (ogni `t('...')`
+  usato nel codice ha una voce EN). Backend: **265 passati, 5 saltati** (erano 257 e 5), con
+  `backend/tests/test_phase4.py` (template, confronto, PDF, pulizia). Build: `index` 424,25 kB
+  (gzip 139,19), nessun chunk oltre 500 kB.
 - **Test (Fase 3)**: 43 file e 334 test frontend (erano 42 e 330), copertura
   94,67 / 85,68 / 93,14 / 95,45 (statements / branches / functions / lines), soglie 93 / 84 / 92 / 94.
   Il backend gira anche in questa VM: `pytest` dà **257 passati, 5 saltati** (erano 249 e 5), con

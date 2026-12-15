@@ -5,6 +5,7 @@ import { get, formatApiError } from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { pollWhileVisible } from '@/lib/polling'
+import { useI18n } from '@/i18n'
 
 interface Health {
   status: string
@@ -28,6 +29,7 @@ function Row({ icon, label, value }: { icon: React.ReactNode; label: string; val
 
 export function SettingsPage() {
   const { theme, setTheme } = useUIStore()
+  const { language, t, setLanguage } = useI18n()
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['health'],
     queryFn: () => get<Health>('/health'),
@@ -40,13 +42,13 @@ export function SettingsPage() {
 
   return (
     <div className="p-8 max-w-2xl">
-      <h1 className="text-3xl font-bold">Impostazioni</h1>
-      <p className="text-muted-foreground mt-1">Aspetto dell'interfaccia e stato del server.</p>
+      <h1 className="text-3xl font-bold">{t('Impostazioni')}</h1>
+      <p className="text-muted-foreground mt-1">{t('Aspetto dell\'interfaccia e stato del server.')}</p>
 
       <section className="mt-8 rounded-lg border p-4">
-        <h2 className="font-semibold">Tema</h2>
+        <h2 className="font-semibold">{t('Tema')}</h2>
         <p className="text-sm text-muted-foreground mt-1">
-          La scelta viene salvata in questo browser e applicata al prossimo avvio.
+          {t('La scelta viene salvata in questo browser e applicata al prossimo avvio.')}
         </p>
         <div className="flex gap-2 mt-4">
           <Button
@@ -55,7 +57,7 @@ export function SettingsPage() {
             onClick={() => setTheme('light')}
           >
             <Sun className="w-4 h-4" />
-            Chiaro
+            {t('Chiaro')}
           </Button>
           <Button
             variant={theme === 'dark' ? 'default' : 'outline'}
@@ -63,44 +65,65 @@ export function SettingsPage() {
             onClick={() => setTheme('dark')}
           >
             <Moon className="w-4 h-4" />
-            Scuro
+            {t('Scuro')}
           </Button>
         </div>
       </section>
 
       <section className="mt-6 rounded-lg border p-4">
-        <h2 className="font-semibold">Sistema</h2>
+        <h2 className="font-semibold">{t('Lingua')}</h2>
+        <p className="text-sm text-muted-foreground mt-1">
+          {t('La scelta viene salvata in questo browser.')}
+        </p>
+        <div className="flex gap-2 mt-4">
+          <Button
+            variant={language === 'it' ? 'default' : 'outline'}
+            onClick={() => setLanguage('it')}
+          >
+            {t('Italiano')}
+          </Button>
+          <Button
+            variant={language === 'en' ? 'default' : 'outline'}
+            onClick={() => setLanguage('en')}
+          >
+            {t('English')}
+          </Button>
+        </div>
+      </section>
+
+      <section className="mt-6 rounded-lg border p-4">
+        <h2 className="font-semibold">{t('Sistema')}</h2>
         {isLoading ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground mt-3">
-            <Loader2 className="w-4 h-4 animate-spin" /> Lettura dello stato…
+            <Loader2 className="w-4 h-4 animate-spin" /> {t('Lettura dello stato…')}
           </p>
         ) : data ? (
           <div className="mt-2">
-            <Row icon={<Server className="w-4 h-4" />} label="Applicazione" value={`${data.app} ${data.version}`} />
+            <Row icon={<Server className="w-4 h-4" />} label={t('Applicazione')} value={`${data.app} ${data.version}`} />
             <Row
               icon={<Database className="w-4 h-4" />}
               label="Redis"
-              value={data.redis ? 'raggiungibile' : 'non raggiungibile'}
+              value={data.redis ? t('raggiungibile') : t('non raggiungibile')}
             />
             <Row
               icon={<KeyRound className="w-4 h-4" />}
-              label="Autenticazione"
-              value={data.auth_required ? 'API key richiesta' : 'nessuna API key'}
+              label={t('Autenticazione')}
+              value={data.auth_required ? t('API key richiesta') : t('nessuna API key')}
             />
           </div>
         ) : (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-sm text-destructive">Stato del server non disponibile.</p>
+              <p className="text-sm text-destructive">{t('Stato del server non disponibile.')}</p>
               {isError && (
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {formatApiError(error)} — controlla che il backend sia avviato.
+                  {t('{msg} — controlla che il backend sia avviato.', { msg: formatApiError(error) })}
                 </p>
               )}
             </div>
             <Button variant="outline" size="sm" className="gap-2" onClick={() => refetch()}>
               <RefreshCw className="w-4 h-4" />
-              Riprova
+              {t('Riprova')}
             </Button>
           </div>
         )}

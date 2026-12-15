@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('react-router-dom', () => ({ useParams: () => ({ projectId: 'c1' }) }))
 vi.mock('@/features/results/ResultsControls', () => ({ ResultsControls: () => null }))
 vi.mock('@/features/results/ResultsExport', () => ({ ResultsExport: () => null }))
+vi.mock('@/features/results/RunCompare', () => ({ RunCompare: () => null }))
 vi.mock('@/components/charts/ForcesChart', () => ({
   ForcesChart: ({ series }: { series: unknown[] }) => <div>serie {series.length}</div>,
 }))

@@ -9,6 +9,7 @@ import {
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 interface SidebarProps {
   collapsed: boolean
@@ -23,6 +24,7 @@ const navigation = [
 export function Sidebar({ collapsed }: SidebarProps) {
   const location = useLocation()
   const { toggleSidebar } = useUIStore()
+  const { t } = useI18n()
 
   // ponytail: niente useParams() qui. Sidebar viene renderizzata da
   // AppShell come SORELLA di <Routes>, non discendente di una <Route>
@@ -44,9 +46,9 @@ export function Sidebar({ collapsed }: SidebarProps) {
           variant="ghost"
           size="icon"
           onClick={toggleSidebar}
-          aria-label={collapsed ? 'Espandi la barra laterale' : 'Comprimi la barra laterale'}
+          aria-label={collapsed ? t('Espandi la barra laterale') : t('Comprimi la barra laterale')}
           aria-expanded={!collapsed}
-          title={collapsed ? 'Espandi la barra laterale' : 'Comprimi la barra laterale'}
+          title={collapsed ? t('Espandi la barra laterale') : t('Comprimi la barra laterale')}
         >
           {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </Button>
@@ -66,7 +68,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
             )}
           >
             <item.icon className="w-4 h-4 flex-shrink-0" />
-            {!collapsed && <span>{item.label}</span>}
+            {!collapsed && <span>{t(item.label)}</span>}
           </Link>
         ))}
 
@@ -77,7 +79,7 @@ export function Sidebar({ collapsed }: SidebarProps) {
       <div className="p-4 border-t">
         {!collapsed && (
           <p className="text-xs text-muted-foreground">
-            Versione {__APP_VERSION__}
+            {t('Versione {version}', { version: __APP_VERSION__ })}
           </p>
         )}
       </div>

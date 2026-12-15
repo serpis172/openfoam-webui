@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('@/api/results', () => ({ resultsApi: { times: vi.fn(), fields: vi.fn() } }))
-vi.mock('@/api/runs', () => ({ runsApi: { residuals: vi.fn() } }))
+vi.mock('@/api/runs', () => ({ runsApi: { residuals: vi.fn(), downloadReport: vi.fn() } }))
 vi.mock('@/api/files', () => ({ filesApi: { downloadAll: vi.fn() } }))
 
 import { resultsApi } from '@/api/results'
@@ -20,6 +20,7 @@ import { useViewportStore } from '@/stores/viewportStore'
 const times = vi.mocked(resultsApi.times)
 const fields = vi.mocked(resultsApi.fields)
 const residuals = vi.mocked(runsApi.residuals)
+const downloadReport = vi.mocked(runsApi.downloadReport)
 const downloadAll = vi.mocked(filesApi.downloadAll)
 
 function renderControls() {
@@ -150,6 +151,7 @@ describe('ResultsExport', () => {
     vi.clearAllMocks()
     residuals.mockResolvedValue({ case_id: 'c1', residuals: { Ux: [1, 0.5], p: [2] } })
     downloadAll.mockResolvedValue(undefined)
+    downloadReport.mockResolvedValue(undefined)
     useViewportStore.setState({ capture: null })
     Object.assign(URL, {
       createObjectURL: vi.fn(() => 'blob:test'),
@@ -207,5 +209,12 @@ describe('ResultsExport', () => {
 
     fireEvent.click(screen.getByText('Scarica tutto (ZIP)'))
     await waitFor(() => expect(downloadAll).toHaveBeenCalledWith('c1'))
+  })
+
+  it('scarica il report PDF del caso', async () => {
+    renderExport()
+
+    fireEvent.click(screen.getByText('Report PDF (mesh, BC, Cd/Cl)'))
+    await waitFor(() => expect(downloadReport).toHaveBeenCalledWith('c1'))
   })
 })

@@ -393,6 +393,32 @@ def read_log_tail(path: Path, max_bytes: int = 4 * 1024 * 1024) -> str:
     return text
 
 
+def archive_run_results(case_dir: Path, job_id: str, residuals: dict) -> None:
+    """Archivia residui e forze della run per il confronto (Fase 4.2).
+
+    ``residuals.json`` e ``forces.dat`` vengono sovrascritti a ogni run:
+    senza una copia per job_id il confronto tra due run non potrebbe
+    leggere la storia della prima. Un errore qui non deve far fallire la
+    run: l'archivio e' un extra per la pagina Risultati.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", job_id or ""):
+        return
+    try:
+        post = case_dir / "postProcessing"
+        runs_dir = post / "runs"
+        runs_dir.mkdir(parents=True, exist_ok=True)
+        force_files = sorted((post / "forces").glob("*/forces.dat"))
+        forces_text = force_files[-1].read_text(errors="ignore") if force_files else ""
+        payload = {
+            "job_id": job_id,
+            "residuals": residuals,
+            "forces_text": forces_text,
+        }
+        write_text_atomic(runs_dir / f"{job_id}.json", json.dumps(payload))
+    except Exception:
+        pass
+
+
 def parse_residuals(case_dir: Path):
     """Residui iniziali per campo, uniti da tutti i log del caso."""
     residuals: dict[str, list[float]] = {}
@@ -770,6 +796,7 @@ def _run_openfoam_case(self, case_id):
     refresh_case_lock(job_id)
     residuals = parse_residuals(case_dir)
     write_text_atomic(post_dir / "residuals.json", json.dumps(residuals, indent=2))
+    archive_run_results(case_dir, job_id, residuals)
 
     # Prima qui si riassegnava `mesh_report`, perdendo mesh_valid,
     # quality_issues e preview scritti da _generate_mesh: il report finale

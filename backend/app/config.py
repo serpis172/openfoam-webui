@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # richieste che riempirebbe la coda Celery.
     job_rate_limit_per_minute: int = 10
     default_processors: int = 4
+    # Pulizia automatica (Fase 4.4): i casi non aggiornati da piu' di
+    # CASE_TTL_DAYS giorni vengono rimossi all'avvio. 0 disattiva.
+    case_ttl_days: int = 30
 
     enable_terminal: bool = False
     api_key: str = ""

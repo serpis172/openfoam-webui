@@ -34,30 +34,10 @@ def _force_files(case_dir: Path) -> list[Path]:
     return candidates
 
 
-def parse_forces(case_dir: Path) -> list[dict]:
-    """Serie `time, fx..fz, mx..mz`.
-
-    Ogni riga di dati di `forces.dat` ha la forma
-
-        0.5 ((fx fy fz) (vx vy vz) (px py pz)) ((mx my mz) ...)
-
-    cioe' tempo seguito da due terne di vettori (forze e momenti), ognuna
-    scomposta in contributo di pressione, viscoso e poroso. Le componenti si
-    sommano: e' la forza totale sulla patch, quella che interessa a Cd/Cl.
-    Le righe di commento (`#`) e le righe spezzate non numeriche si saltano.
-    """
-
-    files = _force_files(case_dir)
-    if not files:
-        return []
-
-    # L'ultimo restart e' quello che contiene la storia completa solo se il
-    # caso non e' mai stato ripulito; prendere il piu' recente e' comunque
-    # meglio che unire run diverse con lo stesso tempo.
-    path = files[-1]
-
+def parse_forces_text(text: str) -> list[dict]:
+    """Come ``parse_forces`` ma da testo gia' letto (archivio run, report)."""
     series: list[dict] = []
-    for line in path.read_text(errors="ignore").splitlines():
+    for line in text.splitlines():
         stripped = line.strip()
 
         if not stripped or stripped.startswith("#"):
@@ -85,6 +65,30 @@ def parse_forces(case_dir: Path) -> list[dict]:
         )
 
     return series
+
+
+def parse_forces(case_dir: Path) -> list[dict]:
+    """Serie `time, fx..fz, mx..mz`.
+
+    Ogni riga di dati di `forces.dat` ha la forma
+
+        0.5 ((fx fy fz) (vx vy vz) (px py pz)) ((mx my mz) ...)
+
+    cioe' tempo seguito da due terne di vettori (forze e momenti), ognuna
+    scomposta in contributo di pressione, viscoso e poroso. Le componenti si
+    sommano: e' la forza totale sulla patch, quella che interessa a Cd/Cl.
+    Le righe di commento (`#`) e le righe spezzate non numeriche si saltano.
+    """
+
+    files = _force_files(case_dir)
+    if not files:
+        return []
+
+    # L'ultimo restart e' quello che contiene la storia completa solo se il
+    # caso non e' mai stato ripulito; prendere il piu' recente e' comunque
+    # meglio che unire run diverse con lo stesso tempo.
+    path = files[-1]
+    return parse_forces_text(path.read_text(errors="ignore"))
 
 
 def parse_residuals(case_dir: Path) -> dict[str, list[float]]:

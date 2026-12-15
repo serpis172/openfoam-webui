@@ -57,6 +57,19 @@ app.add_middleware(
 )
 
 
+@app.on_event("startup")
+def cleanup_cases_on_startup() -> None:
+    """Pulizia dei casi oltre il TTL all'avvio (Fase 4.4)."""
+    from app.routers.cases import cleanup_old_cases
+
+    try:
+        removed = cleanup_old_cases()
+        if removed:
+            logging.info("Pulizia all'avvio: rimossi %d casi vecchi", len(removed))
+    except Exception as exc:  # la pulizia non deve impedire l'avvio
+        logging.warning("Pulizia casi all'avvio fallita: %s", exc)
+
+
 @app.get("/api/health")
 def health():
     """Liveness (sempre 200 se il processo risponde) + stato di Redis, da cui

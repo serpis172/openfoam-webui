@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
-import { Crosshair, Trash2 } from 'lucide-react'
+import { Crosshair, Trash2, Box } from 'lucide-react'
 import { useViewportStore } from '@/stores/viewportStore'
 import { useWizardStore } from '@/stores/wizardStore'
 
@@ -14,7 +14,40 @@ function fmt(point: [number, number, number]): string {
 export function NamedSelectionsCard() {
   const { selections, renameSelection, removeSelection, clearSelections, pickMode, togglePickMode } =
     useViewportStore()
-  const { functionObjects, setFunctionObjects } = useWizardStore()
+  const { functionObjects, setFunctionObjects, meshSettings, setMeshSettings } = useWizardStore()
+
+  /** Regione di raffinamento dal riquadro delle selezioni 3D (Fase 4.5).
+   * Un solo punto -> cubo attorno al punto; piu' punti -> box che li
+   * contiene, con un margine del 10% (minimo 0.05 m). */
+  const addRefinementFromSelection = () => {
+    if (selections.length === 0) return
+    const points = selections.map((s) => s.point)
+    const min: [number, number, number] = [0, 0, 0]
+    const max: [number, number, number] = [0, 0, 0]
+    for (let axis = 0; axis < 3; axis++) {
+      const values = points.map((p) => p[axis])
+      min[axis] = Math.min(...values)
+      max[axis] = Math.max(...values)
+      const span = max[axis] - min[axis]
+      const pad = Math.max(0.05, span * 0.1)
+      min[axis] -= pad
+      max[axis] += pad
+    }
+    const existing = new Set(meshSettings.refinementBoxes.map((b) => b.name))
+    let base = selections.length === 1
+      ? selections[0].name.replace(/[^a-zA-Z0-9_]/g, '_').slice(0, 30) || 'region'
+      : `region_${meshSettings.refinementBoxes.length + 1}`
+    if (/^[0-9]/.test(base)) base = `r_${base}`
+    let name = base
+    let suffix = 2
+    while (existing.has(name)) name = `${base}_${suffix++}`
+    setMeshSettings({
+      refinementBoxes: [
+        ...meshSettings.refinementBoxes,
+        { name, min, max, level: meshSettings.surfaceRefinement || 2 },
+      ],
+    })
+  }
 
   const sendToProbes = () => {
     if (selections.length === 0) return
@@ -42,6 +75,10 @@ export function NamedSelectionsCard() {
           <Button variant={pickMode ? 'default' : 'outline'} size="sm" className="gap-1" onClick={togglePickMode}>
             <Crosshair className="w-3.5 h-3.5" />
             {pickMode ? 'Selezione attiva' : 'Seleziona nel viewport'}
+          </Button>
+          <Button variant="outline" size="sm" className="gap-1" onClick={addRefinementFromSelection} disabled={selections.length === 0}>
+            <Box className="w-3.5 h-3.5" />
+            Regione di raffinamento
           </Button>
           <Button variant="outline" size="sm" onClick={sendToProbes} disabled={selections.length === 0}>
             Usa come sonde
@@ -78,6 +115,7 @@ export function NamedSelectionsCard() {
           <p className="text-[11px] text-muted-foreground">
             «Usa come sonde» crea la funzione <span className="font-mono">probes</span> con una sonda per ogni
             selezione: i valori di U e p in quei punti finiscono in <span className="font-mono">postProcessing</span>.
+            «Regione di raffinamento» crea un box attorno alle selezioni (usato da snappyHexMesh e cfMesh).
           </p>
         )}
       </CardContent>

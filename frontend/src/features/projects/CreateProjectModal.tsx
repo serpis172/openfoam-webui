@@ -6,6 +6,7 @@ import { projectsApi } from '@/api/projects'
 import { Button } from '@/components/ui/Button'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { useToast } from '@/hooks/useToast'
+import { useI18n } from '@/i18n'
 
 interface CreateProjectModalProps {
   open: boolean
@@ -55,6 +56,7 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const { t } = useI18n()
   
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -67,15 +69,15 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['projects'] })
       toast({
-        title: 'Progetto creato',
-        description: `${name} è stato creato con successo.`,
+        title: t('Progetto creato'),
+        description: t('{name} è stato creato con successo.', { name }),
       })
       onOpenChange(false)
       navigate(`/projects/${data.id}`)
     },
     onError: (error: Error) => {
       toast({
-        title: 'Errore',
+        title: t('Errore'),
         description: error.message,
         variant: 'destructive',
       })
@@ -98,19 +100,19 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-full max-w-2xl p-6">
-        <h2 className="text-2xl font-bold mb-6">Crea Nuovo Progetto</h2>
+        <h2 className="text-2xl font-bold mb-6">{t('Crea Nuovo Progetto')}</h2>
 
         <form onSubmit={handleSubmit} className="space-y-6">
           {/* Name */}
           <div>
             <label className="block text-sm font-medium mb-2">
-              Nome Progetto *
+              {t('Nome Progetto *')}
             </label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Es: Aerodinamica Auto Sportiva"
+              placeholder={t('Es: Aerodinamica Auto Sportiva')}
               required
               className="w-full px-4 py-2 rounded-lg border bg-background focus:outline-none focus:ring-2 focus:ring-primary"
             />
@@ -119,12 +121,12 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
           {/* Description */}
           <div>
             <label className="block text-sm font-medium mb-2">
-              Descrizione
+              {t('Descrizione')}
             </label>
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Descrivi brevemente l'obiettivo della simulazione..."
+              placeholder={t('Descrivi brevemente l\'obiettivo della simulazione...')}
               rows={3}
               className="w-full px-4 py-2 rounded-lg border bg-background focus:outline-none focus:ring-2 focus:ring-primary resize-none"
             />
@@ -133,25 +135,28 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
           {/* Template Selection */}
           <div>
             <label className="block text-sm font-medium mb-3">
-              Template
+              {t('Template')}
             </label>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-              {templates.map((t) => (
+              {templates.map((tpl) => (
                 <button
-                  key={t.id}
+                  key={tpl.id}
                   type="button"
-                  onClick={() => setTemplate(t.id)}
+                  onClick={() => setTemplate(tpl.id)}
                   className={`p-4 rounded-lg border-2 text-left transition-all ${
-                    template === t.id
+                    template === tpl.id
                       ? 'border-primary bg-primary/5'
                       : 'border-border hover:border-primary/50'
                   }`}
                 >
-                  <h3 className="font-medium text-sm mb-1">{t.name}</h3>
-                  <p className="text-xs text-muted-foreground">{t.description}</p>
+                  <h3 className="font-medium text-sm mb-1">{t(tpl.name)}</h3>
+                  <p className="text-xs text-muted-foreground">{t(tpl.description)}</p>
                 </button>
               ))}
             </div>
+            <p className="text-xs text-muted-foreground mt-2">
+              {t('Il template imposta solver, condizioni al contorno, mesh e parametri di run iniziali.')}
+            </p>
           </div>
 
           {/* Actions */}
@@ -161,7 +166,7 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              Annulla
+              {t('Annulla')}
             </Button>
             <Button
               type="submit"
@@ -170,7 +175,7 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
               {createMutation.isPending && (
                 <Loader className="w-4 h-4 mr-2 animate-spin" />
               )}
-              Crea Progetto
+              {t('Crea Progetto')}
             </Button>
           </div>
         </form>

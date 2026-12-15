@@ -16,6 +16,7 @@ import { useToast } from '@/hooks/useToast'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { pollWhileVisible } from '@/lib/polling'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 type StepState = 'done' | 'warn' | 'todo' | 'busy'
 
@@ -39,6 +40,7 @@ export function ProjectLayout() {
   const { projectId } = useParams<{ projectId: string }>()
   const setCurrentProject = useProjectStore((s) => s.setCurrentProject)
   const { toast } = useToast()
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const saveStatus = useProjectPersistence(projectId)
   const hydrated = useWizardStore((s) => s.hydrated)
@@ -93,7 +95,7 @@ export function ProjectLayout() {
 
   if (!projectId) return <Navigate to="/projects" replace />
   if (isLoading || !hydrated) {
-    return <div className="flex items-center justify-center h-full gap-2 text-muted-foreground"><Loader className="w-5 h-5 animate-spin" /> Caricamento progetto…</div>
+    return <div className="flex items-center justify-center h-full gap-2 text-muted-foreground"><Loader className="w-5 h-5 animate-spin" /> {t('Caricamento progetto…')}</div>
   }
   if (isError || !data?.meta) return <Navigate to="/projects" replace />
 
@@ -111,7 +113,7 @@ export function ProjectLayout() {
   return (
     <div className="h-full flex flex-col">
       <div className="h-10 shrink-0 border-b bg-panel text-slate-200 flex items-center gap-3 px-3 text-sm">
-        <Link to="/projects" className="flex items-center gap-1 text-slate-300 hover:text-white"><ArrowLeft className="w-4 h-4" /> Progetti</Link>
+        <Link to="/projects" className="flex items-center gap-1 text-slate-300 hover:text-white"><ArrowLeft className="w-4 h-4" /> {t('Progetti')}</Link>
         <span className="text-slate-500">/</span>
         {editingName ? (
           <input
@@ -130,7 +132,7 @@ export function ProjectLayout() {
                   // 409 (job in corso) o 500: senza messaggio il nome tornava
                   // vecchio al reload senza spiegazione.
                   toast({
-                    title: 'Rinomina non riuscita',
+                    title: t('Rinomina non riuscita'),
                     description: formatApiError(e),
                     variant: 'destructive',
                   })
@@ -140,19 +142,19 @@ export function ProjectLayout() {
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
           />
         ) : (
-          <button className="font-medium truncate hover:underline" onClick={() => { setNameDraft(data.meta.name); setEditingName(true) }} title="Rinomina">{data.meta.name}</button>
+          <button className="font-medium truncate hover:underline" onClick={() => { setNameDraft(data.meta.name); setEditingName(true) }} title={t('Rinomina')}>{data.meta.name}</button>
         )}
         <span className="text-xs text-slate-400">{data.meta.solver}</span>
         <div className="flex-1" />
         <span className={cn('flex items-center gap-1 text-xs', saveStatus === 'error' ? 'text-bad' : 'text-slate-400')}>
-          {saveStatus === 'saving' && <><Loader className="w-3 h-3 animate-spin" /> Salvataggio…</>}
-          {saveStatus === 'saved' && <><CheckCircle2 className="w-3 h-3 text-ok" /> Salvato</>}
-          {saveStatus === 'error' && <><CloudOff className="w-3 h-3" /> Salvataggio non riuscito</>}
+          {saveStatus === 'saving' && <><Loader className="w-3 h-3 animate-spin" /> {t('Salvataggio…')}</>}
+          {saveStatus === 'saved' && <><CheckCircle2 className="w-3 h-3 text-ok" /> {t('Salvato')}</>}
+          {saveStatus === 'error' && <><CloudOff className="w-3 h-3" /> {t('Salvataggio non riuscito')}</>}
         </span>
       </div>
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
-        <nav className="dark panel-dark lg:w-56 shrink-0 border-b lg:border-b-0 lg:border-r border-white/10 flex lg:flex-col overflow-x-auto p-2 gap-1" aria-label="Passi del progetto">
+        <nav className="dark panel-dark lg:w-56 shrink-0 border-b lg:border-b-0 lg:border-r border-white/10 flex lg:flex-col overflow-x-auto p-2 gap-1" aria-label={t('Passi del progetto')}>
           {STEPS.map(({ path, label, icon: Icon }) => (
             <NavLink
               key={path}
@@ -163,11 +165,11 @@ export function ProjectLayout() {
               )}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span className="flex-1">{label}</span>
-              {state[path] === 'done' && <CheckCircle2 className="w-4 h-4 text-ok" aria-label="completato" />}
-              {state[path] === 'warn' && <AlertTriangle className="w-4 h-4 text-bad" aria-label="attenzione" />}
-              {state[path] === 'busy' && <Loader className="w-4 h-4 animate-spin text-ok" aria-label="in corso" />}
-              {state[path] === 'todo' && path !== 'files' && <Circle className="w-3.5 h-3.5 text-slate-500" aria-label="da fare" />}
+              <span className="flex-1">{t(label)}</span>
+              {state[path] === 'done' && <CheckCircle2 className="w-4 h-4 text-ok" aria-label={t('completato')} />}
+              {state[path] === 'warn' && <AlertTriangle className="w-4 h-4 text-bad" aria-label={t('attenzione')} />}
+              {state[path] === 'busy' && <Loader className="w-4 h-4 animate-spin text-ok" aria-label={t('in corso')} />}
+              {state[path] === 'todo' && path !== 'files' && <Circle className="w-3.5 h-3.5 text-slate-500" aria-label={t('da fare')} />}
             </NavLink>
           ))}
         </nav>
@@ -177,7 +179,7 @@ export function ProjectLayout() {
         <div
           className="hidden lg:block w-1 cursor-col-resize bg-black/20 hover:bg-ok/60 transition-colors"
           onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
-          role="separator" aria-orientation="vertical" aria-label="Ridimensiona pannello proprietà"
+          role="separator" aria-orientation="vertical" aria-label={t('Ridimensiona pannello proprietà')}
         />
         <aside className="dark panel-dark shrink-0 overflow-y-auto lg:h-auto flex-1 lg:flex-none" style={{ width: viewportWidth >= 1024 ? width : undefined }}>
           <ErrorBoundary>

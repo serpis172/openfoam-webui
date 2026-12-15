@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { useI18n } from '@/i18n'
 
 /** Documentazione utente: file nel repository, non una pagina della SPA. */
 const DOCS_URL = 'https://github.com/serpis172/openfoam-webui/blob/main/docs/it/README.md'
@@ -22,6 +23,7 @@ export function Topbar() {
   const { theme, setTheme, setCommandPalette } = useUIStore()
   const { currentProject } = useProjectStore()
   const { status, username, logout } = useAuthStore()
+  const { language, t, setLanguage } = useI18n()
 
   return (
     <header className="h-14 border-b bg-card flex items-center px-4 gap-4">
@@ -52,7 +54,7 @@ export function Topbar() {
         onClick={() => setCommandPalette(true)}
       >
         <Search className="w-4 h-4" />
-        <span className="hidden md:inline">Cerca...</span>
+        <span className="hidden md:inline">{t('Cerca...')}</span>
         <kbd className="hidden md:inline-flex items-center gap-1 rounded border bg-muted px-1.5 text-xs">
           <Command className="w-3 h-3" />K
         </kbd>
@@ -63,9 +65,20 @@ export function Topbar() {
         variant="ghost"
         size="icon"
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-        title={theme === 'dark' ? 'Passa al tema chiaro' : 'Passa al tema scuro'}
+        title={theme === 'dark' ? t('Passa al tema chiaro') : t('Passa al tema scuro')}
       >
         {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+      </Button>
+
+      {/* Lingua: IT / EN */}
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => setLanguage(language === 'it' ? 'en' : 'it')}
+        title={t('Lingua dell\'interfaccia')}
+        aria-label={t('Lingua dell\'interfaccia')}
+      >
+        {language.toUpperCase()}
       </Button>
 
       {/* Aiuto: la documentazione è nel repository, non serve una pagina nuova. */}
@@ -73,7 +86,7 @@ export function Topbar() {
         href={DOCS_URL}
         target="_blank"
         rel="noreferrer"
-        title="Apri la documentazione"
+        title={t('Apri la documentazione')}
         className="inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
       >
         <HelpCircle className="w-4 h-4" />
@@ -81,7 +94,7 @@ export function Topbar() {
 
       <Link
         to="/settings"
-        title="Impostazioni"
+        title={t('Impostazioni')}
         className="inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
       >
         <Settings className="w-4 h-4" />
@@ -94,7 +107,7 @@ export function Topbar() {
           variant="ghost"
           size="sm"
           className="gap-2"
-          title={`Esci (${username ?? 'utente'})`}
+          title={t('Esci ({user})', { user: username ?? 'utente' })}
           onClick={() => void logout()}
         >
           <span className="hidden md:inline text-xs">{username}</span>

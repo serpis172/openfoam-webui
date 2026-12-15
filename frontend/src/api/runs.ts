@@ -64,6 +64,20 @@ export interface ForceQuery {
   moment_axis?: string
 }
 
+export interface ComparedRun {
+  job_id: string
+  kind: string
+  dispatched_at: string | null
+  residuals: Residuals
+  forces: Omit<ForceSeriesPoint, 'cd' | 'cl' | 'cm'>[]
+}
+
+export interface ComparePayload {
+  case_id: string
+  run_a: ComparedRun
+  run_b: ComparedRun
+}
+
 export const runsApi = {
   start: (caseId: string, processors?: number) =>
     post<{ job_id: string; case_id: string }>('/jobs/run', {
@@ -122,4 +136,12 @@ export const runsApi = {
 
   report: (caseId: string) =>
     get<{ case_id: string; report: any }>(`/jobs/case/${caseId}/report`),
+
+  /** Confronto tra due run archiviate (residui + forze). */
+  compare: (caseId: string, runA: string, runB: string) =>
+    get<ComparePayload>(`/jobs/case/${caseId}/compare`, { run_a: runA, run_b: runB }),
+
+  /** Report PDF del caso (mesh, BC, residui, Cd/Cl/Cm). */
+  downloadReport: (caseId: string) =>
+    downloadBlob(`/jobs/case/${caseId}/report/export`, `${caseId}-report.pdf`),
 }

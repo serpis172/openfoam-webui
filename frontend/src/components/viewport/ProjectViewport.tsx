@@ -122,6 +122,20 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
               seed={meshSettings.meshType === 'snappyHexMesh' ? meshSettings.locationInMesh : undefined}
             />
           )}
+          {!isResults && meshSettings.refinementBoxes.map((box) => {
+            const size: [number, number, number] = [
+              box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2],
+            ]
+            const center: [number, number, number] = [
+              (box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2,
+            ]
+            return (
+              <mesh key={box.name} position={center}>
+                <boxGeometry args={size} />
+                <meshBasicMaterial color="#f59e0b" wireframe transparent opacity={0.8} />
+              </mesh>
+            )
+          })}
           <FitCamera bounds={bounds} />
           <ScreenshotBinder />
           <OrbitControls makeDefault />
