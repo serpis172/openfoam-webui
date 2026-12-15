@@ -35,4 +35,4 @@ COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt
 COPY tasks.py case_lock.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
 
-CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=1"]
+CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=2", "--prefetch-multiplier=1"]

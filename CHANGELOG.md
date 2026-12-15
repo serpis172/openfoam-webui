@@ -5,6 +5,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ## [Unreleased]
 
 ### Added
+- **Fase 3 del 4° audit — prestazioni misurate**:
+  - l'elenco file del caso si mostra a pagine da 50 con «Mostra altri» (`FilesPage.tsx`);
+  - `GET /api/files/{id}/list` pota le cartelle di `exclude` durante `os.walk`, senza leggerle;
+  - `GET /api/files/{id}/download-all` invia lo ZIP in streaming (`StreamingResponse` + `zipfile`
+    su un buffer non seekable): niente file temporaneo in `/tmp` né `BackgroundTask` di pulizia;
+  - polling a scheda nascosta: `pollWhileVisible()` (`src/lib/polling.ts`) usato da `ProjectLayout`,
+    `SettingsPage`, `RunsPage` e `RunMonitoring`; con `document.hidden` vero nessuna richiesta parte,
+    e al ritorno in primo piano `refetchOnWindowFocus` riprende;
+  - worker a 2 job (`--concurrency=2 --prefetch-multiplier=1` in `worker/Dockerfile` e
+    `worker/Dockerfile.gpu`), con il lock Redis per caso già presente.
+- **Chunk del bundle sotto i 500 kB**: `vite.config.ts` passa da `rollupOptions.manualChunks` a
+  `rolldownOptions.output.codeSplitting` (Vite 8) con `maxSize`. Prima → dopo:
+  - `react-three` 946,29 kB (gzip 251,79) → `react-three` 211,13 (66,85) + `three` 383,11 (101,73)
+    e 365,02 (88,90) + `three` 49,21 (14,64);
+  - `charts` 541,94 kB (gzip 183,07) → chunks `charts` da 2,56 a 160,31 kB (gzip massimo 53,09);
+  - `index` 415,64 kB (gzip 135,41) quasi invariato; nessun chunk supera 500 kB e l'avviso di Vite
+    non compare più.
+
+### Added
 - **cfMesh as a third mesher**, next to `blockMesh` and `snappyHexMesh`: `system/meshDict` from
   `generate_cfmesh_dict`, `cartesianMesh` as the mesh step, max/min cell size, and an *internal* /
   *external* domain choice (the external case writes a `_domain.stl` with named patches and runs
@@ -60,6 +79,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   «Request failed with status code 502» in mezzo a un'interfaccia italiana.
 
 ### Changed
+- **Test (Fase 3)**: 43 file e 334 test frontend (erano 42 e 330), copertura
+  94,67 / 85,68 / 93,14 / 95,45 (statements / branches / functions / lines), soglie 93 / 84 / 92 / 94.
+  Il backend gira anche in questa VM: `pytest` dà **257 passati, 5 saltati** (erano 249 e 5), con
+  `test_list_exclude_drops_heavy_folders` e
+  `test_download_all_streams_a_valid_zip_without_temp_files` in `backend/tests/test_files.py`.
 - **Frontend tests**: `src/api/` is at 99% (was 0%), and every file that was at 0% now has tests:
   mesh, physics, boundary conditions, geometry, files, login, simulation, results viewer, project
   creation, layout (shell, sidebar, top bar, command palette, project workspace), the 3D viewport,

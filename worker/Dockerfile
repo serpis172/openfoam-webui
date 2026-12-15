@@ -85,4 +85,8 @@ COPY tasks.py case_lock.py fsutil.py mesh_export.py mesh_validation.py file_lock
 # combaciare per sempre.
 # xvfb-run: le miniature (thumbnails.py) renderizzano con VTK, che anche
 # "off screen" richiede un display X. -a sceglie un numero di display libero.
-CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=1"]
+# --concurrency=2: due casi indipendenti procedono in parallelo; due job
+# sullo stesso caso restano esclusi dal lock Redis per caso
+# (case_lock.py, lock:case:<id>). --prefetch-multiplier=1: il worker non
+# prende in anticipo job che resterebbero in attesa dietro un caso occupato.
+CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=2", "--prefetch-multiplier=1"]

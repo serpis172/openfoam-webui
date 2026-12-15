@@ -14,6 +14,7 @@ import { ProjectViewport } from '@/components/viewport/ProjectViewport'
 import { formatApiError } from '@/api/client'
 import { useToast } from '@/hooks/useToast'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { pollWhileVisible } from '@/lib/polling'
 import { cn } from '@/lib/utils'
 
 type StepState = 'done' | 'warn' | 'todo' | 'busy'
@@ -67,7 +68,7 @@ export function ProjectLayout() {
   const meshQ = useQuery({ queryKey: ['meshReport', projectId], queryFn: () => meshApi.report(projectId!), enabled: !!projectId })
   const runsQ = useQuery({
     queryKey: ['runs', projectId], queryFn: () => runsApi.list(projectId!), enabled: !!projectId,
-    refetchInterval: (q) => ((q.state.data as any[] | undefined)?.some((r) => !['completed', 'failed', 'cancelled'].includes(r.status)) ? 3000 : 10000),
+    refetchInterval: pollWhileVisible((q) => ((q.state.data as any[] | undefined)?.some((r) => !['completed', 'failed', 'cancelled'].includes(r.status)) ? 3000 : 10000)),
   })
 
   useEffect(() => {

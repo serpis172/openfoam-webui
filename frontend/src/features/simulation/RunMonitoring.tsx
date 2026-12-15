@@ -6,6 +6,7 @@ import { ResidualsChart } from '@/components/charts/ResidualsChart'
 import { LogViewer } from '@/components/panels/LogViewer'
 import { runsApi } from '@/api/runs'
 import { useCaseEvents } from '@/hooks/useCaseEvents'
+import { pollWhileVisible } from '@/lib/polling'
 
 interface RunMonitoringProps {
   projectId: string
@@ -21,7 +22,7 @@ export function RunMonitoring({ projectId }: RunMonitoringProps) {
     queryKey: ['residuals', projectId],
     queryFn: () => runsApi.residuals(projectId),
     enabled: !!projectId && !events.connected,
-    refetchInterval: 3000,
+    refetchInterval: pollWhileVisible(3000),
   })
   // a fine job la tabella delle run si aggiorna subito, senza attendere il suo polling
   useEffect(() => {

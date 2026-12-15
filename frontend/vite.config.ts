@@ -17,16 +17,17 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        // vite 8 (rolldown) accetta solo una funzione: i chunk restano gli
-        // stessi di prima (three, react-three, charts)
-        manualChunks: (id: string) => {
-          if (!id.includes('node_modules')) return undefined
-          if (id.includes('node_modules/three/')) return 'three'
-          if (id.includes('@react-three/')) return 'react-three'
-          if (id.includes('/echarts')) return 'charts'
-          return undefined
+        // Vite 8 usa Rolldown: gruppi espliciti per i pacchetti pesanti e
+        // `maxSize` li spezza sotto i 500 kB. Prima restavano un chunk
+        // react-three da 946 kB (three + fiber + drei) e uno charts da 542 kB.
+        codeSplitting: {
+          groups: [
+            { name: 'three', test: /node_modules[\\/]three[\\/]/, maxSize: 450_000 },
+            { name: 'react-three', test: /node_modules[\\/]@react-three[\\/]/ },
+            { name: 'charts', test: /node_modules[\\/](echarts|echarts-for-react|zrender)[\\/]/, maxSize: 480_000 },
+          ],
         },
       },
     },
@@ -58,8 +59,8 @@ export default defineConfig({
       // src/types/ contiene solo type e interface: non c'è codice da eseguire,
       // quindi confrontarlo in percentuale non ha senso.
       exclude: ['src/types/**'],
-      // Soglie: valori misurati il 2026-12-14 meno circa un punto e mezzo
-      // (statements 94,8 / branches 85,8 / functions 93,4 / lines 95,5).
+      // Soglie: valori misurati il 2026-12-15 meno circa un punto e mezzo
+      // (statements 94,7 / branches 85,7 / functions 93,1 / lines 95,5).
       // Servono a impedire che la copertura scenda senza che nessuno lo
       // veda: prima non c'era nessun limite e il numero calava in silenzio.
       thresholds: {

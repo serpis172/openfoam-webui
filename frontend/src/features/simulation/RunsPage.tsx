@@ -14,6 +14,7 @@ import { useProjectStore } from '@/stores/projectStore'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useToast } from '@/hooks/useToast'
 import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
+import { pollWhileVisible } from '@/lib/polling'
 
 export function RunsPage() {
   const queryClient = useQueryClient()
@@ -28,11 +29,11 @@ export function RunsPage() {
     queryKey: ['runs', currentProject?.id],
     queryFn: () => runsApi.list(currentProject!.id),
     enabled: !!currentProject,
-    refetchInterval: q => {
+    refetchInterval: pollWhileVisible(q => {
       const list = q.state.data as any[] | undefined
       const stillRunning = list?.some(r => !['completed', 'failed', 'cancelled'].includes(r.status))
       return stillRunning ? 3000 : 8000
-    },
+    }),
   })
 
   const startRunMutation = useMutation({

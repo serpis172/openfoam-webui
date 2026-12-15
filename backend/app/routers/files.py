@@ -1,14 +1,14 @@
 import json
+import os
+import re
 import shutil
-import tempfile
 import zipfile
 from pathlib import Path
 
 import anyio
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
-from starlette.background import BackgroundTask
 
 from app.config import settings
 from app.fsutil import write_text_atomic
@@ -39,27 +39,40 @@ def case_dir_or_404(case_id: str) -> Path:
     return case_dir
 
 
+def _is_excluded(rel: str, excluded: list[str]) -> bool:
+    return any(part in rel.split("/") or rel.startswith(part) for part in excluded)
+
+
 @router.get("/{case_id}/list")
 def list_files(case_id: str, prefix: str = "", exclude: str = ""):
     """Elenco file del caso. ``prefix`` (es. constant/triSurface) limita la
-    ricerca a una sottocartella: senza, un caso con migliaia di file VTK
-    veniva scandito per intero solo per trovare un STL."""
+    ricerca a una sottocartella e ``exclude`` (es. VTK,processor) scarta
+    cartelle intere senza scendere a camminarle."""
     case_dir = case_dir_or_404(case_id)
     root = safe_join(case_dir, prefix) if prefix else case_dir
     excluded = [x.strip() for x in exclude.split(",") if x.strip()]
     files = []
 
-    for p in sorted(root.rglob("*")) if root.is_dir() else []:
-        if not p.is_file():
-            continue
-        rel = str(p.relative_to(case_dir))
-        if any(part in rel.split("/") or rel.startswith(part) for part in excluded):
-            continue
-        files.append({
-            "path": rel,
-            "size": p.stat().st_size,
-        })
+    if root.is_dir():
+        for dirpath, dirnames, filenames in os.walk(root):
+            rel_dir = Path(dirpath).relative_to(case_dir)
+            at_root = rel_dir == Path(".")
+            # potare le cartelle escluse qui evita di leggere migliaia di
+            # file VTK solo per scartarli dopo
+            dirnames[:] = sorted(
+                d for d in dirnames
+                if not _is_excluded(d if at_root else f"{rel_dir.as_posix()}/{d}", excluded)
+            )
+            for name in sorted(filenames):
+                rel = name if at_root else f"{rel_dir.as_posix()}/{name}"
+                if _is_excluded(rel, excluded):
+                    continue
+                files.append({
+                    "path": rel,
+                    "size": (Path(dirpath) / name).stat().st_size,
+                })
 
+    files.sort(key=lambda f: f["path"])
     return {
         "case_id": case_id,
         "files": files,
@@ -228,29 +241,69 @@ def save_text_file(case_id: str, rel_path: str, payload: TextFileSave):
     }
 
 
+_PROCESSOR_DIR_RE = re.compile(r"processor\d+$")
+
+
+def _is_skipped_dir(name: str) -> bool:
+    """Cartelle pesanti che restano fuori dallo ZIP del caso."""
+    return name == "VTK" or bool(_PROCESSOR_DIR_RE.match(name))
+
+
+def _iter_case_files(case_dir: Path):
+    """File da mettere nello ZIP, in ordine stabile. Le cartelle pesanti si
+    scartano durante la camminata: non vengono proprio aperte."""
+    for dirpath, dirnames, filenames in os.walk(case_dir):
+        root = Path(dirpath)
+        rel_dir = root.relative_to(case_dir)
+        dirnames[:] = sorted(d for d in dirnames if not _is_skipped_dir(d))
+        for name in sorted(filenames):
+            if rel_dir.parts and rel_dir.parts[0] == "postProcessing" and name.startswith("thumb_"):
+                continue
+            yield root / name, (rel_dir / name).as_posix()
+
+
+class _ZipOutput:
+    """Buffer non seekable per ``zipfile``: lo ZIP esce a pezzi mentre si
+    comprime, senza un file temporaneo in /tmp."""
+
+    def __init__(self) -> None:
+        self._chunks: list[bytes] = []
+
+    def write(self, data) -> int:
+        chunk = bytes(data)
+        self._chunks.append(chunk)
+        return len(chunk)
+
+    def flush(self) -> None:
+        pass
+
+    def drain(self) -> list[bytes]:
+        chunks, self._chunks = self._chunks, []
+        return chunks
+
+
+def _stream_zip(case_dir: Path):
+    """Genera lo ZIP mentre lo invia: il download parte subito e non lascia
+    file temporanei da pulire."""
+    out = _ZipOutput()
+    zf = zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED)
+    try:
+        for src_path, rel_path in _iter_case_files(case_dir):
+            with zf.open(rel_path, "w") as dst, src_path.open("rb") as src:
+                while chunk := src.read(64 * 1024):
+                    dst.write(chunk)
+                    yield from out.drain()
+        zf.close()
+        yield from out.drain()
+    finally:
+        zf.close()
+
+
 @router.get("/{case_id}/download-all")
 def download_all(case_id: str):
     case_dir = case_dir_or_404(case_id)
-
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
-    tmp.close()
-
-    SKIP_DIRS = {"VTK", "processor0", "processor1", "processor2", "processor3"}
-    with zipfile.ZipFile(tmp.name, "w", zipfile.ZIP_DEFLATED) as zf:
-        for p in case_dir.rglob("*"):
-            if not p.is_file():
-                continue
-            rel = p.relative_to(case_dir)
-            if any(part in SKIP_DIRS for part in rel.parts):
-                continue
-            if rel.parts and rel.parts[0] == "postProcessing" and rel.name.startswith("thumb_"):
-                continue
-            zf.write(p, rel)
-
-    return FileResponse(
-        tmp.name,
-        filename=f"{case_id}.zip",
-        # ponytail: senza background delete ogni download-all lascia uno zip
-        # orfano in /tmp. Su un'app che gira mesi, disco pieno garantito.
-        background=BackgroundTask(lambda: Path(tmp.name).unlink(missing_ok=True)),
+    return StreamingResponse(
+        _stream_zip(case_dir),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{case_id}.zip"'},
     )

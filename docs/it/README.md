@@ -296,7 +296,10 @@ docs/      en/ it/ images/
 * Niente selezioni con nome / raffinamento per regione dalla vista 3D.
   Vedi [`ROADMAP.md`](../../ROADMAP.md) per stato e motivazioni.
 * Il login è un solo account. Non c'è elenco utenti né proprietà dei casi per utente.
-* Un worker esegue un job alla volta (`--concurrency=1`) per non sovraccaricare la CPU con i job MPI.
+* Un worker esegue fino a due job insieme (`--concurrency=2`, `--prefetch-multiplier=1`): due casi
+  diversi procedono in parallelo, mentre due job sullo stesso caso restano esclusi dal lock Redis
+  per caso. I job MPI si dividono le 8 CPU del container: valori alti di `processors` in due job
+  contemporanei possono sovraccaricare la macchina.
 * L'elaborazione dei risultati tiene in memoria un solo volume alla volta, senza
   gli array di cella dopo la conversione a punti. Un volume grande occupa centinaia
   di MB: più voci in cache possono esaurire la memoria dell'API.

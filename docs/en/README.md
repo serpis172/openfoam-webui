@@ -306,8 +306,10 @@ docs/      en/ it/ images/
 * No named selections / per-region refinement from the 3D view.
   See [`ROADMAP.md`](../../ROADMAP.md) for status and rationale.
 * The login is one account. There is no user list, no per-user case ownership.
-* One worker process runs one job at a time (`--concurrency=1`) so that MPI jobs do
-  not oversubscribe the CPU.
+* One worker process runs up to two jobs at a time (`--concurrency=2`,
+  `--prefetch-multiplier=1`): two different cases run in parallel, while two jobs on the
+  same case are still rejected by the per-case Redis lock. MPI jobs share the container's
+  8 CPUs: high `processors` values in two concurrent jobs can oversubscribe the machine.
 * Results processing holds **one** volume at a time in memory, without the cell
   arrays after the cell→point conversion. A large volume takes hundreds of MB, so
   more cache entries can run the API out of memory.

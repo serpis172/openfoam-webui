@@ -4,6 +4,7 @@ import { Moon, Sun, Server, Database, KeyRound, Loader2, RefreshCw } from 'lucid
 import { get, formatApiError } from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
+import { pollWhileVisible } from '@/lib/polling'
 
 interface Health {
   status: string
@@ -30,7 +31,8 @@ export function SettingsPage() {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['health'],
     queryFn: () => get<Health>('/health'),
-    refetchInterval: document.hidden ? false : 30000,
+    // si ferma a scheda nascosta e riprende quando torna visibile
+    refetchInterval: pollWhileVisible(30000),
     // un solo retry: con i 3 di default la pagina resta su «Lettura dello
     // stato…» per secondi quando il server e' spento, senza dire nulla.
     retry: 1,

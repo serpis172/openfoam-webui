@@ -17,6 +17,7 @@ import fakeredis
 import pytest
 from app.config import settings
 from app.main import app
+from app.routers import files as files_router
 from app.routers import jobs
 from fastapi.testclient import TestClient
 
@@ -175,3 +176,46 @@ def test_list_with_prefix_only_scans_that_folder():
     ]
 
     assert paths == ["constant/triSurface/box.stl"]
+
+
+def test_list_exclude_drops_heavy_folders():
+    case_id = create_case()
+    case_dir = settings.cases_root / case_id
+    for rel in ("VTK/0/internal.vtu", "processor0/0/U", "processor1/0/p", "postProcessing/forces/0/forces.dat"):
+        target = case_dir / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x")
+
+    paths = [
+        f["path"]
+        for f in client.get(f"/api/files/{case_id}/list?exclude=VTK,processor").json()["files"]
+    ]
+
+    assert "system/controlDict" in paths
+    assert "postProcessing/forces/0/forces.dat" in paths
+    assert not any(p.startswith("VTK/") for p in paths)
+    assert not any(p.startswith("processor") for p in paths)
+
+
+def test_download_all_streams_a_valid_zip_without_temp_files():
+    """Lo ZIP esce a pezzi dal generatore, senza file temporaneo in /tmp."""
+    case_id = create_case()
+    case_dir = settings.cases_root / case_id
+    (case_dir / "constant").mkdir(exist_ok=True)
+    (case_dir / "constant/big.txt").write_bytes(b"riga\n" * 50_000)
+    (case_dir / "VTK").mkdir(exist_ok=True)
+    (case_dir / "VTK/internal.vtu").write_text("x")
+
+    chunks = list(files_router._stream_zip(case_dir))
+    data = b"".join(chunks)
+    names = zipfile.ZipFile(io.BytesIO(data)).namelist()
+
+    assert len(chunks) > 1, "lo ZIP deve arrivare in piu' pezzi, non tutto insieme"
+    assert "constant/big.txt" in names
+    assert not any(name.startswith("VTK/") for name in names)
+
+    response = client.get(f"/api/files/{case_id}/download-all")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+    assert f'filename="{case_id}.zip"' in response.headers["content-disposition"]
+    assert "case.json" in zipfile.ZipFile(io.BytesIO(response.content)).namelist()

@@ -998,3 +998,100 @@ Le fasi che restano, in ordine: **Fase 3** (prestazioni misurate: `exclude` + pa
 streaming, chunk sotto 500 kB, polling a scheda nascosta), **Fase 4** (template reali, confronto run,
 report, pulizia casi, raffinamento 3D, i18n), **Fase 5** (Docker, cfMesh, OpenFOAM e GPU su una
 macchina vera). Il prossimo ciclo misura i bundle prima e dopo, non solo la copertura.
+
+# Correzioni — 2026-12-15 (6° ciclo: Fase 3 chiusa)
+
+Questo ciclo chiude **Fase 3 (prestazioni misurate)** del 4° audit. Le funzioni del §C (Fase 4)
+restano aperte come prima.
+
+## A. Misure eseguite oggi
+
+| Controllo | Comando | Esito |
+|---|---|---|
+| Typecheck frontend | `npx tsc --noEmit` | ✅ 0 errori |
+| Lint frontend | `npx eslint . --ext ts,tsx` | ✅ 0 errori, 0 warning |
+| Test frontend | `npx vitest run` | ✅ **43 file, 334 test** (erano 42 e 330) |
+| Copertura frontend | `npx vitest run --coverage` | ✅ **94,67 / 85,68 / 93,14 / 95,45**, soglie 93/84/92/94 |
+| Build frontend | `npx vite build` | ✅ nessun avviso di chunk oltre 500 kB; prima/dopo in §B |
+| Test backend | `pytest` (venv locale) | ✅ **257 passati, 5 saltati** (erano 249 e 5), 23,3 s |
+| Test worker | `pytest worker/tests` | ⚠️ non eseguiti: dipendenze worker non installate qui |
+| Docker / worker a 2 job | — | ⚠️ non provato su macchina vera (nessun Docker qui) |
+| UI in browser | — | ⚠️ pagina File non raggiungibile: backend assente (502 su `/api/auth/session`) |
+
+La copertura sale di poco (94,65 → 94,67 statements, 85,57 → 85,68 branches): i rami nuovi sono
+coperti, ma il totale è trascinato dai file già sotto il 90% (D9).
+
+## B. Cosa è stato chiuso (Fase 3)
+
+| # | Task | Fix | Test |
+|---|---|---|---|
+| 3.1 | `exclude`/`prefix` + paginazione elenco File | `list_files` usa `os.walk` e pota le cartelle escluse senza leggerle; `FilesPage` mostra 50 file per pagina con «Mostra altri» e riparte dalla prima pagina quando cambia il filtro | pytest: `exclude=VTK,processor` toglie VTK/processor0/processor1 e tiene `postProcessing`; vitest: la richiesta contiene `VTK,processor`, 120 file → 50, poi 100, poi 120 |
+| 3.2 | `download-all` in streaming | `_stream_zip` genera lo ZIP in pezzi su un buffer non seekable (`_ZipOutput`), `StreamingResponse` con `Content-Disposition`; `tempfile` e `BackgroundTask` rimossi; cartelle pesanti escluse durante la camminata | pytest: ZIP valido dal generatore (più di un pezzo) e dall'endpoint, `VTK/` escluso, header `application/zip` e filename; nessun file temporaneo creato |
+| 3.3 | Bundle sotto 500 kB per chunk | `vite.config.ts`: `rolldownOptions.output.codeSplitting` con gruppi `three` (maxSize 450 kB), `react-three`, `charts` (maxSize 480 kB) al posto di `manualChunks` | build: `react-three` **946,29 → 211,13 kB**, `three` 791 kB in un chunk → **383,11 + 365,02 + 49,21 kB**, `charts` **541,94 → 2,56…160,31 kB** in più pezzi, `index` 415,64 kB; avviso «larger than 500 kB» sparito |
+| 3.4 | Polling solo a scheda visibile | `pollWhileVisible()` in `src/lib/polling.ts`; usato da `ProjectLayout` (3 s / 10 s), `SettingsPage` (30 s), `RunsPage` (3 s / 8 s) e `RunMonitoring` (3 s). Con `document.hidden` vero nessuna richiesta parte | vitest: 3 casi in `polling.test.ts` (visibile → numero, nascosta → `false`, funzione non chiamata da nascosta) |
+| 3.5 | Worker a 2 job con lock per caso | `--concurrency=2 --prefetch-multiplier=1` in `worker/Dockerfile` e `worker/Dockerfile.gpu`; il lock Redis `lock:case:<id>` esisteva già | nessun test automatico qui: va provato su una macchina con Docker |
+
+Nota su 3.5: la concurrency stava nel `CMD` del Dockerfile, non in `docker-compose.yml`; il compose
+resta quello di prima. `--prefetch-multiplier=1` evita che il worker prenda in anticipo job destinati
+a un caso occupato. I due job condividono 8 CPU: due run con molti `processors` possono contendersi
+la macchina (documentato in `docs/it/README.md` e `docs/en/README.md`).
+
+## C. Cosa manca ancora (nessuna novità: resta il §C del 4° audit)
+
+1. Template del progetto decorativi (cambiano solo il solver).
+2. Nessun confronto tra due run.
+3. Nessun report esportabile (PDF/immagine).
+4. Nessuna pulizia automatica dei casi vecchi.
+5. Un solo account, nessun ruolo, `API_KEY` build-time nel bundle.
+6. Interfaccia solo in italiano.
+7. Raffinamento per regione dalla vista 3D.
+8. LES/DES bloccati con un messaggio onesto; mesh `wedge` non generata.
+9. GPU non misurata.
+10. Build Docker, cfMesh reale, OpenFOAM e GPU mai eseguiti qui.
+
+## D. Cosa è ancora incompleto
+
+* **P3 · D9**: file sotto il 90% — `BoundaryConditionsPage.tsx` 70,6% stmt, `PhysicsWizard.tsx` 77,8%,
+  `MeshSettingsForm.tsx` 85,3%, `Dashboard.tsx` 81,8%, `availablePatches.ts` 86,2%,
+  `GLTFModel.tsx` (rami), `RunsPage.tsx` 88%, `BCEditDialog.tsx` 92,1%.
+* **P3 · D10**: Playwright esiste in `frontend/e2e/` e non gira in CI.
+* **P3 · D11**: contrasto non rimisurato con axe.
+* **Fase 3.5**: il worker a 2 job non è stato provato con un container vero; il caso «due job sullo
+  stesso caso» è coperto dal lock Redis (test in `worker/tests/test_case_lock.py`), ma qui il worker
+  non gira.
+* **Charts diviso in più chunk**: sono più richieste quando si apre un grafico; la somma in byte è la
+  stessa (534 kB in più pezzi). Nessun test di browser con dati veri: senza backend i grafici non si
+  possono disegnare qui.
+
+## E. Cosa è ancora inefficiente
+
+* **E7** `list_cases` legge ogni `case.json`: invariato.
+* **Fase 4** (template, confronto run, report, pulizia casi, refine 3D, i18n): invariata.
+* **E4/3.5** worker a 2 job: resta il rischio di due job MPI con troppi `processors` sulle stesse
+  8 CPU (manca un tetto CPU per job).
+* Il bundle `three` è spezzato in 2 chunk da ~370–383 kB solo per stare sotto la soglia; in gzip
+  three resta ~205 kB (88,9 + 101,7 + 14,6) più react-three 66,9 kB: in linea con i 252 + 15 kB di
+  prima, ma sotto i 500 kB per singolo file.
+
+## F. Percentuale aggiornata
+
+| Area | Peso | 5° ciclo | **Oggi** | Perché |
+|---|---|---|---|---|
+| Motore dizionari + validazione | 15% | 96% | **96%** | invariato |
+| Pipeline meshing | 15% | 90% | **90%** | invariato (cfMesh mai eseguito qui) |
+| Esecuzione solver | 10% | 88% | **90%** | worker a 2 job con lock per caso; non provato con Docker |
+| Risultati / post-processing | 10% | 90% | **91%** | ZIP in streaming, elenco file potenziato |
+| API e sicurezza | 10% | 93% | **95%** | niente più ZIP in `/tmp`, `exclude` applicato durante la camminata |
+| UI (componenti, coerenza) | 10% | 93% | **95%** | elenco File a pagine, polling a scheda nascosta |
+| UX / flusso utente | 15% | 89% | **91%** | lista File più corta e riapertura più rapida; bundle iniziale fuori i chunk pesanti |
+| Design system / palette §0 | 5% | 92% | **92%** | invariato |
+| Test e CI | 5% | 94% | **96%** | 334 test frontend; backend eseguito qui (257 passati, 5 saltati) |
+| Documentazione | 3% | 89% | **90%** | questo ciclo in `CHANGELOG.md` e README bilingue aggiornato |
+| Operazioni / deploy | 2% | 86% | **87%** | worker a 2 job e `prefetch-multiplier=1` nel Dockerfile |
+
+**Stato complessivo: 93%** (calcolo pesato 92,5; era 92%). Letture: **motore ~95%**,
+**utente esperto ~95%**, **utente nuovo ~90%**.
+
+Resta **Fase 4** (template reali, confronto run, report, pulizia casi, raffinamento 3D, i18n) e
+**Fase 5** (Docker, cfMesh, OpenFOAM e GPU su una macchina vera). Il prossimo ciclo misura con
+Docker e con dati veri quello che qui si è potuto solo compilare e testare in unità.

@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/useToast'
 
 const BINARY = /\.(vtu|vtk|vtp|vtm|glb|gltf|png|jpg|zip|stl|obj|gz|bin)$/i
 const EDIT_LIMIT = 1_000_000
+const PAGE_SIZE = 50
 
 /** Esplora e modifica i dizionari del caso (controlDict, fvSchemes, ...).
  * Editor testuale semplice: nessuna dipendenza da CDN, funziona offline. */
@@ -17,6 +18,7 @@ export function FilesPage() {
   const { projectId = '' } = useParams<{ projectId: string }>()
   const { toast } = useToast()
   const [filter, setFilter] = useState('')
+  const [shown, setShown] = useState(PAGE_SIZE)
   const [selected, setSelected] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [original, setOriginal] = useState('')
@@ -36,6 +38,8 @@ export function FilesPage() {
       .filter((f) => f.path.toLowerCase().includes(filter.toLowerCase())),
     [list.data, filter],
   )
+  // elenco a pagine: un caso con molti log non monta centinaia di righe
+  const visible = files.slice(0, shown)
 
   const file = useQuery({
     queryKey: ['file', projectId, selected],
@@ -81,7 +85,7 @@ export function FilesPage() {
 
       <div className="relative">
         <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
-        <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtra per nome…" aria-label="Filtra file"
+        <input value={filter} onChange={(e) => { setFilter(e.target.value); setShown(PAGE_SIZE) }} placeholder="Filtra per nome…" aria-label="Filtra file"
           className="w-full pl-8 pr-3 py-2 rounded-md border bg-background text-sm" />
       </div>
 
@@ -96,19 +100,26 @@ export function FilesPage() {
           </Button>
         </div>
       ) : (
-        <ul className="max-h-60 overflow-y-auto rounded-md border divide-y text-sm" aria-label="Elenco file">
-          {files.length === 0 && <li className="p-3 text-muted-foreground">Nessun file. Salva la configurazione o genera la mesh.</li>}
-          {files.map((f) => (
-            <li key={f.path}>
-              <button type="button" onClick={() => open(f.path, f.size)} aria-current={selected === f.path}
-                className={`w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-accent ${selected === f.path ? 'bg-accent font-medium' : ''}`}>
-                <FileText className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
-                <span className="flex-1 truncate font-mono text-xs">{f.path}</span>
-                <span className="text-[10px] text-muted-foreground">{f.size < 1024 ? `${f.size} B` : `${(f.size / 1024).toFixed(1)} kB`}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-2">
+          <ul className="max-h-60 overflow-y-auto rounded-md border divide-y text-sm" aria-label="Elenco file">
+            {files.length === 0 && <li className="p-3 text-muted-foreground">Nessun file. Salva la configurazione o genera la mesh.</li>}
+            {visible.map((f) => (
+              <li key={f.path}>
+                <button type="button" onClick={() => open(f.path, f.size)} aria-current={selected === f.path}
+                  className={`w-full flex items-center gap-2 px-3 py-1.5 text-left hover:bg-accent ${selected === f.path ? 'bg-accent font-medium' : ''}`}>
+                  <FileText className="w-3.5 h-3.5 shrink-0 text-muted-foreground" />
+                  <span className="flex-1 truncate font-mono text-xs">{f.path}</span>
+                  <span className="text-[10px] text-muted-foreground">{f.size < 1024 ? `${f.size} B` : `${(f.size / 1024).toFixed(1)} kB`}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {files.length > shown && (
+            <Button variant="outline" size="sm" className="w-full" onClick={() => setShown((n) => n + PAGE_SIZE)}>
+              Mostra altri {Math.min(PAGE_SIZE, files.length - shown)} file ({files.length - shown} rimanenti)
+            </Button>
+          )}
+        </div>
       )}
 
       <ConfirmDialog

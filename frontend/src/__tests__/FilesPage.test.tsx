@@ -161,4 +161,28 @@ describe('FilesPage', () => {
 
     expect(await screen.findByText(/Nessun file. Salva la configurazione o genera la mesh./)).toBeTruthy()
   })
+
+  it('mostra i file a pagine di 50 con «Mostra altri»', async () => {
+    list.mockResolvedValue({
+      files: Array.from({ length: 120 }, (_, i) => ({
+        path: `system/f${String(i).padStart(3, '0')}`,
+        size: 10,
+      })),
+    })
+    renderPage()
+    await screen.findByText('system/f000')
+
+    const rows = () => screen.getByLabelText('Elenco file').querySelectorAll('button')
+    expect(rows().length).toBe(50)
+    expect(screen.queryByText('system/f050')).toBeNull()
+
+    fireEvent.click(screen.getByText(/Mostra altri 50 file/))
+    expect(rows().length).toBe(100)
+    expect(screen.getByText('system/f099')).toBeTruthy()
+    expect(screen.queryByText('system/f100')).toBeNull()
+
+    fireEvent.click(screen.getByText(/Mostra altri 20 file/))
+    expect(rows().length).toBe(120)
+    expect(screen.queryByText(/Mostra altri/)).toBeNull()
+  })
 })
