@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Download, FileText, Loader, Save, Search } from 'lucide-react'
+import { Download, FileText, Loader, Save, Search, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { filesApi } from '@/api/files'
-import { downloadBlob } from '@/api/client'
+import { downloadBlob, formatApiError } from '@/api/client'
 import { useToast } from '@/hooks/useToast'
 
 const BINARY = /\.(vtu|vtk|vtp|vtm|glb|gltf|png|jpg|zip|stl|obj|gz|bin)$/i
@@ -19,8 +20,15 @@ export function FilesPage() {
   const [selected, setSelected] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [original, setOriginal] = useState('')
+  const [pendingOpen, setPendingOpen] = useState<{ path: string; size: number } | null>(null)
 
-  const list = useQuery({ queryKey: ['files', projectId], queryFn: () => filesApi.list(projectId), enabled: !!projectId })
+  // Le cartelle pesanti (VTK, processori MPI) le scarta il backend: prima
+  // arrivavano tutte al browser per essere filtrate qui.
+  const list = useQuery({
+    queryKey: ['files', projectId],
+    queryFn: () => filesApi.list(projectId, '', 'VTK,processor'),
+    enabled: !!projectId,
+  })
 
   const files = useMemo(
     () => (list.data?.files ?? [])
@@ -47,12 +55,18 @@ export function FilesPage() {
   })
 
   const dirty = draft !== original
-  const open = (path: string, size: number) => {
-    if (dirty && !window.confirm('Ci sono modifiche non salvate: scartarle?')) return
+  const show = (path: string, size: number) => {
     setSelected(BINARY.test(path) || size > EDIT_LIMIT ? null : path)
     if (BINARY.test(path) || size > EDIT_LIMIT) {
       toast({ title: 'File non modificabile qui', description: 'File binario o troppo grande: scaricalo.' })
     }
+  }
+  const open = (path: string, size: number) => {
+    if (dirty) {
+      setPendingOpen({ path, size })
+      return
+    }
+    show(path, size)
   }
 
   return (
@@ -73,6 +87,14 @@ export function FilesPage() {
 
       {list.isLoading ? (
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader className="w-4 h-4 animate-spin" /> Lettura…</div>
+      ) : list.isError ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/50 p-3 text-sm">
+          <span className="text-bad">Impossibile leggere l'elenco file: {formatApiError(list.error)}</span>
+          <Button variant="outline" size="sm" className="gap-2 shrink-0" onClick={() => list.refetch()}>
+            <RefreshCw className="w-4 h-4" />
+            Riprova
+          </Button>
+        </div>
       ) : (
         <ul className="max-h-60 overflow-y-auto rounded-md border divide-y text-sm" aria-label="Elenco file">
           {files.length === 0 && <li className="p-3 text-muted-foreground">Nessun file. Salva la configurazione o genera la mesh.</li>}
@@ -88,6 +110,19 @@ export function FilesPage() {
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={pendingOpen !== null}
+        title="Modifiche non salvate"
+        description={`Le modifiche a ${selected ?? 'questo file'} vanno perse se apri un altro file.`}
+        confirmLabel="Scarta e apri"
+        destructive
+        onConfirm={() => {
+          if (pendingOpen) show(pendingOpen.path, pendingOpen.size)
+          setPendingOpen(null)
+        }}
+        onCancel={() => setPendingOpen(null)}
+      />
 
       {selected && (
         <div className="space-y-2">

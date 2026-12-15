@@ -907,3 +907,94 @@ browser; la 3 misura le prestazioni; la 4 aggiunge le funzioni mancanti; la 5 ri
 Le percentuali sono una stima pesata, non un conteggio. Il numero che conta oggi è: **0 errori di
 lint, 320 test frontend verdi, copertura 94,8%**, e tre difetti visti in browser che l'utente nota al
 primo minuto (D1, D4, D5).
+
+# Correzioni — 2026-12-15 (5° ciclo: Fasi 1 e 2 chiuse)
+
+Questo ciclo chiude **Fase 1 (errori veri in UI)** e **Fase 2 (accessibilità e coerenza)** del 4° audit
+e aggiunge quello che mancava nei punti visti in browser. Nessuna funzione nuova del §C: quelle sono
+ancora aperte.
+
+## A. Misure eseguite oggi
+
+| Controllo | Comando | Esito |
+|---|---|---|
+| Typecheck frontend | `npx tsc --noEmit` | ✅ 0 errori |
+| Lint frontend | `npx eslint . --ext ts,tsx` | ✅ 0 errori, 0 warning |
+| Test frontend | `npx vitest run` | ✅ **42 file, 330 test** (erano 320) |
+| Copertura frontend | `npx vitest run --coverage` | ✅ **94,65 / 85,57 / 93,11 / 95,43**, soglie 93/84/92/94 |
+| Build frontend | `npx vite build` | ✅ 2,69 s, chunk invariati |
+| UI in browser | porta 3003 | ✅ Dashboard e Impostazioni mostrate in tema scuro; il 502 del backend ora produce un messaggio italiano con «Riprova» |
+| Test backend/worker | `pytest` | ⚠️ non eseguiti: manca `python` in questa VM |
+
+La copertura scende di 0,1 punti (94,75 → 94,65) perché sono aumentati i rami, non perché sia stato
+tolto un test: i test passano da 320 a 330.
+
+## B. Cosa è stato chiuso
+
+| Difetto | Fix | Test |
+|---|---|---|
+| D1 Dashboard «Nessun progetto» con 502 | ramo `isError` → «Impossibile caricare i progetti», motivo e «Riprova» (`refetch`) | `Dashboard.test.tsx`: errore distinto dal vuoto + Riprova ricarica; **visto in browser** |
+| D2 rinomina silenziosa | toast «Rinomina non riuscita» con `formatApiError`, e invalidazione di `project`/`projects` quando riesce | `Layout.test.tsx`: `update` rifiutata → toast con il motivo |
+| D3 pagina File scaricava tutto | `filesApi.list(id, '', 'VTK,processor')`: le cartelle pesanti le scarta il backend (`exclude` già supportato in `files.py`) | `FilesPage.test.tsx`: la chiamata contiene `VTK,processor` |
+| D4 Impostazioni senza «Riprova» | `retry: 1`, messaggio con motivo e pulsante «Riprova»; `refetchInterval` spento a scheda nascosta | `SettingsPage.test.tsx`: errore (con timeout 3 s) e Riprova che ricarica |
+| D5 pulsanti icona senza nome | `aria-label`, `aria-pressed` e `title` su griglia/elenco in Dashboard; `aria-label`, `aria-expanded` e `title` sul collapse della sidebar | snapshot di accessibilità in browser: i bottoni hanno un nome |
+| D6 toast non annunciati | contenitore `role="status"` + `aria-live="polite"`, X con `aria-label` | `useToast.test.tsx`: ruolo, `aria-live`, nome della X |
+| D7 `window.confirm` | nuovo `ConfirmDialog` (`role="alertdialog"`, Esc, Annulla) al posto di `window.confirm` in `ProjectCard`, `FilesPage` e anche `RunsTable` | `ProjectCard`, `FilesPage`, `RunsTable`: conferma e annulla dal dialogo |
+| D8 pannello non reattivo al resize | stato `viewportWidth` con listener `resize` al posto di `window.innerWidth` nel render | `Layout.test.tsx`: dopo `resize` la larghezza cambia |
+| (nuovo) errori axios in inglese | `formatApiError` traduce lo status: «Errore del server (502)» | `apiClient.test.ts`: 502 → messaggio italiano |
+
+## C. Cosa manca ancora (nessuna novità: resta il §C del 4° audit)
+
+1. Template del progetto decorativi (cambiano solo il solver).
+2. Nessun confronto tra due run.
+3. Nessun report esportabile (PDF/immagine).
+4. Nessuna pulizia automatica dei casi vecchi.
+5. Un solo account, nessun ruolo, `API_KEY` build-time nel bundle.
+6. Interfaccia solo in italiano.
+7. Raffinamento per regione dalla vista 3D.
+8. LES/DES bloccati con un messaggio onesto; mesh `wedge` non generata.
+9. GPU non misurata.
+10. Build Docker, cfMesh reale, OpenFOAM e GPU mai eseguiti qui.
+
+## D. Cosa è ancora incompleto
+
+* **P3 · D9**: file sotto il 90% — `BoundaryConditionsPage.tsx` 70,6% stmt, `PhysicsWizard.tsx` 77,8%,
+  `MeshSettingsForm.tsx` 85,3%, `Dashboard.tsx` (nuovo ramo d'errore coperto, il resto no),
+  `availablePatches.ts` 86,2%, `GLTFModel.tsx` (rami), `RunsPage.tsx` 88%, `BCEditDialog.tsx` 92,1%.
+* **P3 · D10**: Playwright esiste in `frontend/e2e/` e non gira in CI.
+* **P3 · D11**: contrasto non rimisurato con axe; i punti visti oggi a schermo (testo d'errore in
+  Dashboard e Impostazioni, toast) sono leggibili in tema scuro, ma non è una misura.
+* Il `ConfirmDialog` non sposta il focus nel dialogo alla chiusura (torna al body): da verificare da
+  tastiera su una pagina vera, non in jsdom.
+
+## E. Cosa è ancora inefficiente (invariato dal 4° audit)
+
+E1 chunk `react-three` 946 kB e `charts` 542 kB · E2 chiuso per la pagina File (vedi D3), resta la
+paginazione dell'elenco · E3 `download-all` costruisce lo ZIP in `/tmp` · E4 worker
+`--concurrency=1` · E5 polling run ogni 3 s senza guardare `document.hidden` · E6 chiuso a metà
+(`refetchInterval` spento a scheda nascosta, manca la sospensione del polling run) · E7
+`list_cases` legge ogni `case.json`.
+
+## F. Percentuale aggiornata
+
+| Area | Peso | 4° ciclo | **Oggi** | Perché |
+|---|---|---|---|---|
+| Motore dizionari + validazione | 15% | 96% | **96%** | invariato |
+| Pipeline meshing | 15% | 90% | **90%** | invariato (cfMesh mai eseguito qui) |
+| Esecuzione solver | 10% | 88% | **88%** | invariato |
+| Risultati / post-processing | 10% | 90% | **90%** | invariato |
+| API e sicurezza | 10% | 93% | **93%** | invariato |
+| UI (componenti, coerenza) | 10% | 85% | **93%** | D1–D8 chiusi e verificati: errori veri, nomi accessibili, toast annunciati, conferme coerenti |
+| UX / flusso utente | 15% | 86% | **89%** | il primo errore di rete ora si spiega e si ritenta; restano template decorativi e confronto run |
+| Design system / palette §0 | 5% | 90% | **92%** | errori e conferme usano gli stessi token e lo stesso Dialog |
+| Test e CI | 5% | 94% | **94%** | 330 test, copertura 94,7%, soglie invariate |
+| Documentazione | 3% | 88% | **89%** | questo ciclo documentato in `CHANGELOG.md` |
+| Operazioni / deploy | 2% | 86% | **86%** | invariato |
+
+**Stato complessivo: 92%** (era 90%). Letture: **motore ~95%**, **utente esperto ~95%**,
+**utente nuovo ~89%**.
+
+Le fasi che restano, in ordine: **Fase 3** (prestazioni misurate: `exclude` + paginazione, ZIP in
+streaming, chunk sotto 500 kB, polling a scheda nascosta), **Fase 4** (template reali, confronto run,
+report, pulizia casi, raffinamento 3D, i18n), **Fase 5** (Docker, cfMesh, OpenFOAM e GPU su una
+macchina vera). Il prossimo ciclo misura i bundle prima e dopo, non solo la copertura.

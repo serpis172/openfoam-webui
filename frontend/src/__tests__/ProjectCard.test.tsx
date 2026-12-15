@@ -103,38 +103,39 @@ describe('ProjectCard', () => {
     expect(screen.getByText('nome gia usato')).toBeTruthy()
   })
 
-  it('elimina solo dopo la conferma', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  it('chiede conferma nel dialogo prima di eliminare', async () => {
     renderCard()
     menu()
     fireEvent.click(screen.getByText('Elimina'))
 
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Ala A320'))
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+    expect(screen.getByText('Eliminare «Ala A320»?')).toBeTruthy()
+    expect(remove).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('Elimina progetto'))
     await waitFor(() => expect(remove).toHaveBeenCalledWith('p1'))
     expect(await screen.findByText('Progetto eliminato')).toBeTruthy()
-    confirm.mockRestore()
   })
 
   it('non elimina se la conferma viene annullata', () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     renderCard()
     menu()
     fireEvent.click(screen.getByText('Elimina'))
+    fireEvent.click(screen.getByText('Annulla'))
 
+    expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(remove).not.toHaveBeenCalled()
-    confirm.mockRestore()
   })
 
   it('segnala l eliminazione non riuscita', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     remove.mockRejectedValue(new Error('caso in uso'))
     renderCard()
     menu()
     fireEvent.click(screen.getByText('Elimina'))
+    fireEvent.click(screen.getByText('Elimina progetto'))
 
     expect(await screen.findByText('Eliminazione non riuscita')).toBeTruthy()
     expect(screen.getByText('caso in uso')).toBeTruthy()
-    confirm.mockRestore()
   })
 
   it('chiude il menu quando il mouse esce', () => {

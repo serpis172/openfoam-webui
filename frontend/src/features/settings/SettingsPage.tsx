@@ -1,7 +1,7 @@
 import React from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Moon, Sun, Server, Database, KeyRound, Loader2 } from 'lucide-react'
-import { get } from '@/api/client'
+import { Moon, Sun, Server, Database, KeyRound, Loader2, RefreshCw } from 'lucide-react'
+import { get, formatApiError } from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 
@@ -27,10 +27,13 @@ function Row({ icon, label, value }: { icon: React.ReactNode; label: string; val
 
 export function SettingsPage() {
   const { theme, setTheme } = useUIStore()
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['health'],
     queryFn: () => get<Health>('/health'),
-    refetchInterval: 30000,
+    refetchInterval: document.hidden ? false : 30000,
+    // un solo retry: con i 3 di default la pagina resta su «Lettura dello
+    // stato…» per secondi quando il server e' spento, senza dire nulla.
+    retry: 1,
   })
 
   return (
@@ -84,7 +87,20 @@ export function SettingsPage() {
             />
           </div>
         ) : (
-          <p className="text-sm text-destructive mt-3">Stato del server non disponibile.</p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm text-destructive">Stato del server non disponibile.</p>
+              {isError && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatApiError(error)} — controlla che il backend sia avviato.
+                </p>
+              )}
+            </div>
+            <Button variant="outline" size="sm" className="gap-2" onClick={() => refetch()}>
+              <RefreshCw className="w-4 h-4" />
+              Riprova
+            </Button>
+          </div>
         )}
       </section>
     </div>

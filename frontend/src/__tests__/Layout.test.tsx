@@ -51,6 +51,7 @@ import { Topbar } from '@/components/layout/Topbar'
 import { CommandPalette } from '@/components/layout/CommandPalette'
 import { ProjectLayout } from '@/components/layout/ProjectLayout'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { ToastProvider } from '@/hooks/useToast'
 import { ResidualsChart } from '@/components/charts/ResidualsChart'
 import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
@@ -277,14 +278,16 @@ describe('ProjectLayout', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     return render(
       <QueryClientProvider client={client}>
-        <MemoryRouter initialEntries={['/projects/c1/geometry']}>
-          <Routes>
-            <Route path="/projects" element={<div>lista progetti</div>} />
-            <Route path="/projects/:projectId" element={<ProjectLayout />}>
-              <Route path="geometry" element={<div>pannello geometria</div>} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/projects/c1/geometry']}>
+            <Routes>
+              <Route path="/projects" element={<div>lista progetti</div>} />
+              <Route path="/projects/:projectId" element={<ProjectLayout />}>
+                <Route path="geometry" element={<div>pannello geometria</div>} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </ToastProvider>
       </QueryClientProvider>,
     )
   }
@@ -353,5 +356,32 @@ describe('ProjectLayout', () => {
     fireEvent.mouseUp(window)
 
     expect(localStorage.getItem('ofw.propsWidth')).toBeTruthy()
+  })
+
+  it('segnala la rinomina non riuscita', async () => {
+    updateProject.mockRejectedValue(new Error('caso bloccato da un job'))
+    renderLayout()
+
+    fireEvent.click(await screen.findByTitle('Rinomina'))
+    const input = screen.getByDisplayValue('Caso uno') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'Nuovo nome' } })
+    fireEvent.blur(input)
+
+    expect(await screen.findByText('Rinomina non riuscita')).toBeTruthy()
+    expect(screen.getByText('caso bloccato da un job')).toBeTruthy()
+  })
+
+  it('aggiorna la larghezza del pannello quando la finestra cambia', async () => {
+    const { container } = renderLayout()
+    await screen.findByText('Caso uno')
+
+    const aside = container.querySelector('aside') as HTMLElement
+    expect(aside.style.width).toBe('460px')
+
+    window.innerWidth = 800
+    fireEvent(window, new Event('resize'))
+    expect(aside.style.width).toBe('')
+
+    window.innerWidth = 1024
   })
 })

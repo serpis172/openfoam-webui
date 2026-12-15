@@ -74,6 +74,15 @@ describe('formatApiError', () => {
     )
   })
 
+  it('traduce lo status HTTP in italiano', () => {
+    expect(
+      formatApiError({
+        message: 'Request failed with status code 502',
+        response: { status: 502 },
+      }),
+    ).toBe('Errore del server (502)')
+  })
+
   it('ripiega su "Errore API"', () => {
     expect(formatApiError({ message: 'Network Error' })).toBe('Errore API')
     expect(formatApiError(null)).toBe('Errore API')

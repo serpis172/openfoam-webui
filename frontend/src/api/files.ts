@@ -13,8 +13,13 @@ export const filesApi = {
   downloadUrl: (caseId: string, relPath: string) =>
     `/api/files/${caseId}/download/${relPath}`,
 
-  list: (caseId: string, prefix = '') =>
-    get<{ files: { path: string; size: number }[] }>(`/files/${caseId}/list`, prefix ? { prefix } : undefined),
+  // `exclude`: cartelle/percorsi separati da virgola, scartati dal backend.
+  // Senza, un caso con migliaia di file VTK li trasferiva tutti al browser.
+  list: (caseId: string, prefix = '', exclude = '') =>
+    get<{ files: { path: string; size: number }[] }>(
+      `/files/${caseId}/list`,
+      prefix || exclude ? { ...(prefix ? { prefix } : {}), ...(exclude ? { exclude } : {}) } : undefined,
+    ),
 
   readText: (caseId: string, relPath: string) =>
     get<{ path: string; content: string }>(`/files/${caseId}/text/${relPath}`),

@@ -24,6 +24,10 @@ export function formatApiError(err: unknown): string {
     if (typeof detail.message === 'string') return detail.message
     try { return JSON.stringify(detail) } catch { /* fallthrough */ }
   }
+  // Messaggio axios in inglese ("Request failed with status code 502"):
+  // l'interfaccia e' in italiano, quindi si traduce il caso.
+  const status = anyErr?.response?.status
+  if (typeof status === 'number') return `Errore del server (${status})`
   const msg = anyErr?.message
   if (typeof msg === 'string' && msg.trim() && msg !== 'Network Error') return msg
   return 'Errore API'

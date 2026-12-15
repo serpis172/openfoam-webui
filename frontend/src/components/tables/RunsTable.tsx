@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Card, CardContent } from '@/components/ui/Card'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { Square, Trash2, Loader } from 'lucide-react'
 import type { Run } from '@/types/run'
 import { formatDate, formatDuration } from '@/lib/utils'
@@ -20,6 +21,7 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
   const { toast } = useToast()
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<Run | null>(null)
 
   const handleCancel = async (runId: string) => {
     setCancellingId(runId)
@@ -35,7 +37,7 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
   }
 
   const handleDelete = async (run: Run) => {
-    if (!window.confirm('Eliminare questa run dallo storico? I file del caso restano.')) return
+    setPendingDelete(null)
     setDeletingId(run.id)
     try {
       await runsApi.remove(run.projectId, run.id)
@@ -97,7 +99,7 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => handleDelete(run)}
+                        onClick={() => setPendingDelete(run)}
                         disabled={cancellable || deletingId === run.id}
                         title={cancellable ? 'Run in corso: annullala prima' : 'Elimina dallo storico'}
                       >
@@ -120,6 +122,15 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
           </tbody>
         </table>
       </CardContent>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Eliminare questa run dallo storico?"
+        description="I file del caso restano. La voce sparisce dallo storico e non si recupera."
+        confirmLabel="Elimina run"
+        destructive
+        onConfirm={() => { if (pendingDelete) void handleDelete(pendingDelete) }}
+        onCancel={() => setPendingDelete(null)}
+      />
     </Card>
   )
 }

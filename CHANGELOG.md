@@ -37,13 +37,35 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   suggested turbulence model.
 - CI runs on every branch and publishes the failing OpenFOAM output as a `::error` annotation.
 
+### Added
+- **Stati di errore veri nella UI**: la Dashboard dice «Impossibile caricare i progetti» con il motivo e
+  un pulsante «Riprova» (prima mostrava «Nessun progetto» quando il server rispondeva 502); la pagina
+  File ha un ramo d'errore con «Riprova»; Impostazioni usa `retry: 1` e offre «Riprova» subito. La
+  rinomina del progetto avvisa con un toast quando il backend la rifiuta (409 job in corso, 500) e
+  ricarica il nome quando riesce.
+- **`ConfirmDialog`** (`components/ui/ConfirmDialog.tsx`): conferma in stile progetto, con
+  `role="alertdialog"`, Esc e «Annulla». Sostituisce `window.confirm` in `ProjectCard`, `FilesPage` e
+  `RunsTable`.
+
+### Fixed
+- I toast sono annunciati agli screen reader (`role="status"`, `aria-live="polite"`) e la X ha un nome
+  accessibile.
+- Nomi accessibili sui pulsanti con sola icona: vista griglia/elenco in Dashboard (con `aria-pressed`) e
+  collapse della sidebar (con `aria-expanded`).
+- La pagina File chiede al backend di escludere `VTK` e i processori MPI (`exclude=VTK,processor`)
+  invece di trasferire tutto e filtrarlo nel browser.
+- Il pannello proprietà del workspace segue il ridimensionamento della finestra (listener `resize`):
+  prima la larghezza restava quella misurata al primo render.
+- `formatApiError` traduce lo status HTTP in italiano (`Errore del server (502)`) invece di mostrare
+  «Request failed with status code 502» in mezzo a un'interfaccia italiana.
+
 ### Changed
 - **Frontend tests**: `src/api/` is at 99% (was 0%), and every file that was at 0% now has tests:
   mesh, physics, boundary conditions, geometry, files, login, simulation, results viewer, project
   creation, layout (shell, sidebar, top bar, command palette, project workspace), the 3D viewport,
   the `App` router and the `main` bootstrap, plus `ProjectCard` (34%→100%), `useCaseEvents`,
   `useToast` and `configMapping`. Total coverage goes from 26.5% to 94.8% of statements
-  (branches 85.8, functions 93.4, lines 95.5) in 42 files and 320 tests, and the Vitest thresholds
+  (branches 85.6, functions 93.1, lines 95.4) in 42 files and 330 tests, and the Vitest thresholds
   rise to 93 / 84 / 92 / 94 (`statements` / `branches` / `functions` / `lines`). `src/types/` is out
   of the report: it holds only types, so there is no code to run.
 - `mesh.dimension = "2d"` is accepted only with `mesh_type = "blockMesh"`. `snappyHexMesh` and

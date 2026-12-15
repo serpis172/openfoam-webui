@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle, ArrowLeft, BarChart3, Box, CheckCircle2, Circle, CloudOff, FolderOpen, Grid, Layers, Loader, Play, Wind,
 } from 'lucide-react'
@@ -11,6 +11,8 @@ import { useProjectStore } from '@/stores/projectStore'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useProjectPersistence } from '@/hooks/useProjectPersistence'
 import { ProjectViewport } from '@/components/viewport/ProjectViewport'
+import { formatApiError } from '@/api/client'
+import { useToast } from '@/hooks/useToast'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { cn } from '@/lib/utils'
 
@@ -35,6 +37,8 @@ const MAX_W = 760
 export function ProjectLayout() {
   const { projectId } = useParams<{ projectId: string }>()
   const setCurrentProject = useProjectStore((s) => s.setCurrentProject)
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
   const saveStatus = useProjectPersistence(projectId)
   const hydrated = useWizardStore((s) => s.hydrated)
   const geometryFileName = useWizardStore((s) => s.geometryFileName)
@@ -44,7 +48,16 @@ export function ProjectLayout() {
   const [nameDraft, setNameDraft] = useState('')
 
   const [width, setWidth] = useState(() => Number(localStorage.getItem('ofw.propsWidth')) || 460)
+  // La larghezza del pannello deve seguire la finestra: prima si leggeva
+  // window.innerWidth solo al render, quindi dopo un resize restava ferma.
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   const dragging = useRef(false)
+
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['project', projectId],
@@ -108,7 +121,19 @@ export function ProjectLayout() {
             onBlur={async () => {
               setEditingName(false)
               if (nameDraft.trim() && nameDraft !== data.meta.name) {
-                try { await projectsApi.update(projectId!, { name: nameDraft.trim() }) } catch { /* ignore */ }
+                try {
+                  await projectsApi.update(projectId!, { name: nameDraft.trim() })
+                  await queryClient.invalidateQueries({ queryKey: ['project', projectId] })
+                  await queryClient.invalidateQueries({ queryKey: ['projects'] })
+                } catch (e) {
+                  // 409 (job in corso) o 500: senza messaggio il nome tornava
+                  // vecchio al reload senza spiegazione.
+                  toast({
+                    title: 'Rinomina non riuscita',
+                    description: formatApiError(e),
+                    variant: 'destructive',
+                  })
+                }
               }
             }}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
@@ -153,7 +178,7 @@ export function ProjectLayout() {
           onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
           role="separator" aria-orientation="vertical" aria-label="Ridimensiona pannello proprietà"
         />
-        <aside className="dark panel-dark shrink-0 overflow-y-auto lg:h-auto flex-1 lg:flex-none" style={{ width: window.innerWidth >= 1024 ? width : undefined }}>
+        <aside className="dark panel-dark shrink-0 overflow-y-auto lg:h-auto flex-1 lg:flex-none" style={{ width: viewportWidth >= 1024 ? width : undefined }}>
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>

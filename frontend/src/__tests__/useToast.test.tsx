@@ -38,6 +38,17 @@ describe('useToast / ToastProvider', () => {
     expect(screen.getByText('config.json scritto')).toBeTruthy()
   })
 
+  it('annuncia i messaggi agli screen reader', () => {
+    renderWithProvider()
+    fireEvent.click(screen.getByText('Mostra'))
+
+    const region = screen.getByRole('status')
+    expect(region.getAttribute('aria-live')).toBe('polite')
+    expect(region.textContent).toContain('Salvato')
+    // la X ha un nome accessibile
+    expect(screen.getByLabelText('Chiudi il messaggio «Salvato»')).toBeTruthy()
+  })
+
   it('chiude il toast dal pulsante X', () => {
     const { container } = renderWithProvider()
     fireEvent.click(screen.getByText('Mostra'))

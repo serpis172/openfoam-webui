@@ -40,7 +40,14 @@ export function Sidebar({ collapsed }: SidebarProps) {
     >
       {/* Toggle button */}
       <div className="flex justify-end p-2">
-        <Button variant="ghost" size="icon" onClick={toggleSidebar}>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={toggleSidebar}
+          aria-label={collapsed ? 'Espandi la barra laterale' : 'Comprimi la barra laterale'}
+          aria-expanded={!collapsed}
+          title={collapsed ? 'Espandi la barra laterale' : 'Comprimi la barra laterale'}
+        >
           {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
         </Button>
       </div>

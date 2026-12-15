@@ -5,12 +5,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const get = vi.fn()
-vi.mock('@/api/client', () => ({ get: (...args: unknown[]) => get(...args), apiClient: {} }))
+vi.mock('@/api/client', () => ({
+  get: (...args: unknown[]) => get(...args),
+  apiClient: {},
+  formatApiError: (e: unknown) => (e as Error).message,
+}))
 
 import { SettingsPage } from '@/features/settings/SettingsPage'
 
 function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // il componente usa retry:1: senza ritardo il test resta veloce
+  const client = new QueryClient({ defaultOptions: { queries: { retry: 1, retryDelay: 0 } } })
   return render(
     <QueryClientProvider client={client}>
       <SettingsPage />
@@ -59,6 +64,24 @@ describe('SettingsPage', () => {
 
     await waitFor(() =>
       expect(screen.getByText('Stato del server non disponibile.')).toBeTruthy(),
+    { timeout: 3000 })
+  })
+
+  it('permette di riprovare dopo un errore', async () => {
+    get.mockRejectedValue(new Error('rete assente'))
+    renderPage()
+    await waitFor(
+      () => expect(screen.getByText('Stato del server non disponibile.')).toBeTruthy(),
+      { timeout: 3000 },
     )
+
+    // il server torna disponibile: Riprova ricarica i dati
+    get.mockResolvedValue({
+      status: 'ok', app: 'OpenFOAM Web UI', version: '5.1.0', redis: true, auth_required: true,
+    })
+    fireEvent.click(screen.getByText('Riprova'))
+
+    expect(await screen.findByText('OpenFOAM Web UI 5.1.0')).toBeTruthy()
+    expect(screen.queryByText('Stato del server non disponibile.')).toBeNull()
   })
 })

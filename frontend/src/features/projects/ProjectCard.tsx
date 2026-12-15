@@ -5,6 +5,7 @@ import { MoreVertical, Copy, Trash2, Clock, Box } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent } from '@/components/ui/Card'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { projectsApi } from '@/api/projects'
 import { useAuthedObjectUrl } from '@/hooks/useAuthedUrl'
 import { useToast } from '@/hooks/useToast'
@@ -18,6 +19,7 @@ interface ProjectCardProps {
 
 function CardMenu({ project }: { project: Project }) {
   const [open, setOpen] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['projects'] })
@@ -47,12 +49,21 @@ function CardMenu({ project }: { project: Project }) {
           </button>
           <button
             role="menuitem" className="flex w-full items-center gap-2 px-3 py-2 text-destructive hover:bg-accent"
-            onClick={(e) => { stop(e); setOpen(false); if (window.confirm(`Eliminare «${project.name}» e tutti i suoi file? L'operazione non è reversibile.`)) remove.mutate() }}
+            onClick={(e) => { stop(e); setOpen(false); setConfirmOpen(true) }}
           >
             <Trash2 className="w-4 h-4" /> Elimina
           </button>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmOpen}
+        title={`Eliminare «${project.name}»?`}
+        description="Il progetto e tutti i suoi file vengono rimossi. L'operazione non è reversibile."
+        confirmLabel="Elimina progetto"
+        destructive
+        onConfirm={() => { setConfirmOpen(false); remove.mutate() }}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </div>
   )
 }

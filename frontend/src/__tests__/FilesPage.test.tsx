@@ -8,7 +8,10 @@ vi.mock('react-router-dom', () => ({ useParams: () => ({ projectId: 'c1' }) }))
 vi.mock('@/api/files', () => ({
   filesApi: { list: vi.fn(), readText: vi.fn(), saveText: vi.fn(), downloadAll: vi.fn() },
 }))
-vi.mock('@/api/client', () => ({ downloadBlob: vi.fn() }))
+vi.mock('@/api/client', () => ({
+  downloadBlob: vi.fn(),
+  formatApiError: (e: unknown) => (e as Error).message,
+}))
 
 import { filesApi } from '@/api/files'
 import { downloadBlob } from '@/api/client'
@@ -89,22 +92,41 @@ describe('FilesPage', () => {
     expect(screen.queryByLabelText('Contenuto di constant/triSurface/wing.stl')).toBeNull()
   })
 
-  it('chiede conferma prima di scartare le modifiche non salvate', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  it('chiede conferma nel dialogo prima di scartare le modifiche', async () => {
     renderPage()
 
     fireEvent.click(await screen.findByText('system/controlDict'))
     const editor = (await screen.findByLabelText('Contenuto di system/controlDict')) as HTMLTextAreaElement
     fireEvent.change(editor, { target: { value: 'non salvato' } })
 
+    // primo clic: si apre il dialogo e non succede altro
     fireEvent.click(screen.getByText('constant/triSurface/wing.stl'))
-    expect(confirmSpy).toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
     expect(screen.queryByLabelText('Contenuto di constant/triSurface/wing.stl')).toBeNull()
 
-    confirmSpy.mockReturnValue(true)
+    fireEvent.click(screen.getByText('Annulla'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect((screen.getByLabelText('Contenuto di system/controlDict') as HTMLTextAreaElement).value).toBe('non salvato')
+
     fireEvent.click(screen.getByText('constant/triSurface/wing.stl'))
+    fireEvent.click(screen.getByText('Scarta e apri'))
     expect(await screen.findByText('File non modificabile qui')).toBeTruthy()
-    confirmSpy.mockRestore()
+    expect(screen.queryByLabelText('Contenuto di system/controlDict')).toBeNull()
+  })
+
+  it('chiede al backend di escludere le cartelle pesanti', async () => {
+    renderPage()
+    await screen.findByText('system/controlDict')
+
+    expect(list).toHaveBeenCalledWith('c1', '', 'VTK,processor')
+  })
+
+  it('spiega quando l elenco non arriva', async () => {
+    list.mockRejectedValue(new Error('rete assente'))
+    renderPage()
+
+    expect(await screen.findByText(/Impossibile leggere l'elenco file/)).toBeTruthy()
+    expect(screen.getByText('Riprova')).toBeTruthy()
   })
 
   it('mostra l\'errore di lettura del file', async () => {

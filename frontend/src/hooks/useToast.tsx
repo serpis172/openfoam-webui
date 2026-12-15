@@ -44,7 +44,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       
       {/* Toast Container */}
-      <div className="fixed bottom-4 right-4 z-50 space-y-2">
+      <div className="fixed bottom-4 right-4 z-50 space-y-2" role="status" aria-live="polite">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -61,6 +61,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             </div>
             <button
               onClick={() => dismiss(t.id)}
+              aria-label={`Chiudi il messaggio «${t.title}»`}
               className="text-muted-foreground hover:text-foreground"
             >
               <X className="w-4 h-4" />

@@ -82,7 +82,6 @@ describe('RunsTable', () => {
 
   it('elimina una run conclusa dopo la conferma', async () => {
     const onDeleted = vi.fn()
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { container } = render(
       <ToastProvider>
         <RunsTable runs={[run({ id: 'finita', status: 'completed' })]} onDeleted={onDeleted} />
@@ -92,9 +91,23 @@ describe('RunsTable', () => {
     const button = container.querySelector<HTMLButtonElement>('button[title="Elimina dallo storico"]')!
     fireEvent.click(button)
 
+    // il clic apre il dialogo, non elimina
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+    expect(remove).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByText('Elimina run'))
     await waitFor(() => expect(remove).toHaveBeenCalledWith('p1', 'finita'))
     await waitFor(() => expect(onDeleted).toHaveBeenCalled())
-    confirmSpy.mockRestore()
+  })
+
+  it('non elimina se il dialogo viene annullato', async () => {
+    const { container } = renderTable([run({ id: 'finita', status: 'completed' })])
+
+    fireEvent.click(container.querySelector<HTMLButtonElement>('button[title="Elimina dallo storico"]')!)
+    fireEvent.click(screen.getByText('Annulla'))
+
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(remove).not.toHaveBeenCalled()
   })
 
   it('non elimina una run in corso', () => {

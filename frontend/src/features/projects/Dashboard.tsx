@@ -1,8 +1,9 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Search, Filter, Grid, List } from 'lucide-react'
+import { Plus, Search, Filter, Grid, List, RefreshCw } from 'lucide-react'
 import { projectsApi } from '@/api/projects'
+import { formatApiError } from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { ProjectCard } from './ProjectCard'
 import { CreateProjectModal } from './CreateProjectModal'
@@ -44,7 +45,7 @@ export function Dashboard() {
 
   const activeFilters = [solver, status].filter(Boolean).length
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['projects', q, solver, status, page],
     queryFn: () => projectsApi.list({ q, solver, status, page, size: SIZE }),
   })
@@ -106,6 +107,9 @@ export function Dashboard() {
             variant={viewMode === 'grid' ? 'default' : 'ghost'}
             size="icon"
             onClick={() => setViewMode('grid')}
+            aria-label="Vista a griglia"
+            aria-pressed={viewMode === 'grid'}
+            title="Vista a griglia"
           >
             <Grid className="w-4 h-4" />
           </Button>
@@ -113,6 +117,9 @@ export function Dashboard() {
             variant={viewMode === 'list' ? 'default' : 'ghost'}
             size="icon"
             onClick={() => setViewMode('list')}
+            aria-label="Vista a elenco"
+            aria-pressed={viewMode === 'list'}
+            title="Vista a elenco"
           >
             <List className="w-4 h-4" />
           </Button>
@@ -168,6 +175,17 @@ export function Dashboard() {
             <SkeletonLoader key={i} className="h-48" />
           ))}
         </div>
+      ) : isError ? (
+        <EmptyState
+          title="Impossibile caricare i progetti"
+          description={formatApiError(error)}
+          action={
+            <Button onClick={() => refetch()} className="gap-2">
+              <RefreshCw className="w-4 h-4" />
+              Riprova
+            </Button>
+          }
+        />
       ) : projects.length === 0 ? (
         <EmptyState
           title="Nessun progetto"

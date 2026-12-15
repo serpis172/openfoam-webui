@@ -74,4 +74,23 @@ describe('Dashboard', () => {
       await screen.findByText('Crea il tuo primo progetto di simulazione CFD per iniziare.'),
     ).toBeTruthy()
   })
+
+  it('distingue l errore di rete dal caso senza progetti', async () => {
+    list.mockRejectedValue(new Error('rete assente'))
+    renderDashboard()
+
+    expect(await screen.findByText('Impossibile caricare i progetti')).toBeTruthy()
+    expect(screen.getByText('rete assente')).toBeTruthy()
+    // non deve sembrare che i progetti siano spariti
+    expect(screen.queryByText('Nessun progetto')).toBeNull()
+  })
+
+  it('ricarica i progetti dal pulsante Riprova', async () => {
+    list.mockRejectedValueOnce(new Error('502'))
+    renderDashboard()
+
+    fireEvent.click(await screen.findByText('Riprova'))
+    expect(await screen.findByText('Caso uno')).toBeTruthy()
+    expect(list).toHaveBeenCalledTimes(2)
+  })
 })
