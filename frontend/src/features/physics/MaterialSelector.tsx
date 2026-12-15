@@ -3,9 +3,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Search } from 'lucide-react'
 import { useWizardStore } from '@/stores/wizardStore'
 import { MATERIALS } from '@/lib/materials'
+import { useI18n } from '@/i18n'
 
 export function MaterialSelector() {
   const { physicsConfig, setPhysicsConfig } = useWizardStore()
+  const { t } = useI18n()
   const [search, setSearch] = useState('')
 
   const filteredMaterials = MATERIALS.filter((m) =>
@@ -15,14 +17,14 @@ export function MaterialSelector() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Materiale</CardTitle>
+        <CardTitle>{t('Materiale')}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="relative mb-4">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Cerca materiale..."
+            placeholder={t('Cerca materiale...')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2 rounded-lg border bg-background focus:outline-none focus:ring-2 focus:ring-primary"
@@ -46,11 +48,11 @@ export function MaterialSelector() {
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                 <div>
-                  <span>Densità: </span>
+                  <span>{t('Densità: ')}</span>
                   <span className="font-mono">{material.density} kg/m³</span>
                 </div>
                 <div>
-                  <span>ν: </span>
+                  <span>{t('ν: ')}</span>
                   <span className="font-mono">{material.kinematicViscosity} m²/s</span>
                 </div>
               </div>

@@ -8,8 +8,10 @@ import { Plus } from 'lucide-react'
 import { useWizardStore } from '@/stores/wizardStore'
 import { availablePatches } from '@/lib/availablePatches'
 import type { BoundaryCondition, BCType } from '@/types/boundaryConditions'
+import { useI18n } from '@/i18n'
 
 export function BoundaryConditionsPage() {
+  const { t } = useI18n()
   const { boundaryConditions, setBoundaryConditions, meshSettings, geometryFileName } = useWizardStore()
   const patches = availablePatches(meshSettings, geometryFileName)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -38,21 +40,21 @@ export function BoundaryConditionsPage() {
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold mb-2">Boundary Conditions</h2>
+          <h2 className="text-2xl font-bold mb-2">{t('Boundary Conditions')}</h2>
           <p className="text-muted-foreground">
-            Definisci le condizioni al contorno
+            {t('Definisci le condizioni al contorno')}
           </p>
         </div>
 
         <Button className="gap-2" onClick={() => openCreate()}>
           <Plus className="w-4 h-4" />
-          Aggiungi BC
+          {t('Aggiungi BC')}
         </Button>
       </div>
 
       {boundaryConditions.length === 0 && (
         <div role="alert" className="rounded-md bg-bad/15 text-bad p-3 text-sm">
-          Nessuna condizione al contorno: aggiungine almeno una (inlet, outlet, pareti) prima di generare la mesh, altrimenti 0/U resta senza patch e il solver non parte.
+          {t('Nessuna condizione al contorno: aggiungine almeno una (inlet, outlet, pareti) prima di generare la mesh, altrimenti 0/U resta senza patch e il solver non parte.')}
         </div>
       )}
 

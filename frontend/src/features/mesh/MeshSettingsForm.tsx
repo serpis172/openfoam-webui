@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Plus, Trash2, AlertTriangle } from 'lucide-react'
 import type { MeshSettings } from '@/types/mesh'
 import { baseCellSize, cellSizeAtLevel, estimateCellCount } from '@/lib/meshEstimate'
+import { useI18n } from '@/i18n'
 
 interface MeshSettingsFormProps {
   settings: MeshSettings
@@ -16,6 +17,7 @@ function round(n: number, decimals = 4): number {
 }
 
 export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) {
+  const { t } = useI18n()
   const base = baseCellSize(settings)
   const avgBase = (base[0] + base[1] + base[2]) / 3
   const estimate = estimateCellCount(settings)
@@ -81,11 +83,11 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Parametri Mesh</CardTitle>
+        <CardTitle>{t('Parametri Mesh')}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
         <div>
-          <label className="block text-sm font-medium mb-2">Tipo Mesh</label>
+          <label className="block text-sm font-medium mb-2">{t('Tipo Mesh')}</label>
           <div className="grid grid-cols-3 gap-3">
             <button
               onClick={() => onChange({ meshType: 'blockMesh' })}
@@ -94,7 +96,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               }`}
             >
               <h3 className="font-medium text-sm mb-1">blockMesh</h3>
-              <p className="text-xs text-muted-foreground">Mesh strutturata uniforme, per domini semplici</p>
+              <p className="text-xs text-muted-foreground">{t('Mesh strutturata uniforme, per domini semplici')}</p>
             </button>
             <button
               onClick={() => onChange({ meshType: 'snappyHexMesh', dimension: '3d' })}
@@ -103,7 +105,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               }`}
             >
               <h3 className="font-medium text-sm mb-1">snappyHexMesh</h3>
-              <p className="text-xs text-muted-foreground">Mesh automatica da STL, con raffinamento locale</p>
+              <p className="text-xs text-muted-foreground">{t('Mesh automatica da STL, con raffinamento locale')}</p>
             </button>
             <button
               onClick={() => onChange({ meshType: 'cfMesh', dimension: '3d' })}
@@ -112,13 +114,13 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               }`}
             >
               <h3 className="font-medium text-sm mb-1">cfMesh</h3>
-              <p className="text-xs text-muted-foreground">cartesianMesh: robusta su STL “sporchi” e geometrie complesse</p>
+              <p className="text-xs text-muted-foreground">{t('cartesianMesh: robusta su STL “sporchi” e geometrie complesse')}</p>
             </button>
           </div>
 
           {settings.meshType === 'blockMesh' && (
             <div className="mt-3 space-y-2">
-              <label className="block text-sm font-medium">Dimensioni del caso</label>
+              <label className="block text-sm font-medium">{t('Dimensioni del caso')}</label>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => onChange({ dimension: '3d' })}
@@ -129,7 +131,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                   }`}
                 >
                   <h3 className="font-medium text-sm mb-1">3D</h3>
-                  <p className="text-xs text-muted-foreground">Volume completo</p>
+                  <p className="text-xs text-muted-foreground">{t('Volume completo')}</p>
                 </button>
                 <button
                   onClick={() => onChange({ dimension: '2d' })}
@@ -140,20 +142,18 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                   }`}
                 >
                   <h3 className="font-medium text-sm mb-1">2D</h3>
-                  <p className="text-xs text-muted-foreground">Un solo strato di celle lungo z</p>
+                  <p className="text-xs text-muted-foreground">{t('Un solo strato di celle lungo z')}</p>
                 </button>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                Con 2D la mesh ha i patch `front` e `back` di tipo empty: le boundary condition su
-                quelle facce vengono create in automatico. Lo spessore del caso è l'estensione z del dominio.
-                Il 2D è disponibile solo con blockMesh: snappyHexMesh e cfMesh non generano quei patch.
+                {t('Con 2D la mesh ha i patch `front` e `back` di tipo empty: le boundary condition su quelle facce vengono create in automatico. Lo spessore del caso è l\'estensione z del dominio. Il 2D è disponibile solo con blockMesh: snappyHexMesh e cfMesh non generano quei patch.')}
               </p>
             </div>
           )}
 
           {settings.meshType === 'cfMesh' && (
             <div className="mt-3 space-y-2">
-              <label className="block text-sm font-medium">Dominio cfMesh</label>
+              <label className="block text-sm font-medium">{t('Dominio cfMesh')}</label>
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => onChange({ cfmeshDomain: 'internal' })}
@@ -163,8 +163,8 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                       : 'border-border hover:border-primary/50'
                   }`}
                 >
-                  <h3 className="font-medium text-sm mb-1">Interno</h3>
-                  <p className="text-xs text-muted-foreground">Il volume racchiuso dallo STL (es. dentro un condotto)</p>
+                  <h3 className="font-medium text-sm mb-1">{t('Interno')}</h3>
+                  <p className="text-xs text-muted-foreground">{t('Il volume racchiuso dallo STL (es. dentro un condotto)')}</p>
                 </button>
                 <button
                   onClick={() => onChange({ cfmeshDomain: 'external' })}
@@ -174,13 +174,12 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                       : 'border-border hover:border-primary/50'
                   }`}
                 >
-                  <h3 className="font-medium text-sm mb-1">Esterno</h3>
-                  <p className="text-xs text-muted-foreground">Il fluido attorno all'oggetto (aerodinamica)</p>
+                  <h3 className="font-medium text-sm mb-1">{t('Esterno')}</h3>
+                  <p className="text-xs text-muted-foreground">{t('Il fluido attorno all\'oggetto (aerodinamica)')}</p>
                 </button>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                `cartesianMesh` mescola il volume racchiuso dalla superficie. Con l'esterno il
-                backend costruisce un dominio box con l'oggetto in cavità e le patch inlet/outlet/walls.
+                {t('`cartesianMesh` mescola il volume racchiuso dalla superficie. Con l\'esterno il backend costruisce un dominio box con l\'oggetto in cavità e le patch inlet/outlet/walls.')}
               </p>
             </div>
           )}
@@ -188,7 +187,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
 
         <div>
           <label className="block text-sm font-medium mb-2">
-            Dimensione Cella Base: {settings.globalSize} m
+            {t('Dimensione Cella Base: {value} m', { value: settings.globalSize })}
           </label>
           <input
             type="range"
@@ -200,17 +199,17 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             className="w-full"
           />
           <div className="flex justify-between text-xs text-muted-foreground mt-1">
-            <span>Fine (0.01m)</span>
-            <span>Grossolana (1m)</span>
+            <span>{t('Fine (0.01m)')}</span>
+            <span>{t('Grossolana (1m)')}</span>
           </div>
           <p className="text-xs text-muted-foreground mt-2">
-            Celle calcolate sul dominio attuale: {settings.cells.join(' × ')} = {(settings.cells[0] * settings.cells[1] * settings.cells[2]).toLocaleString()} celle base
+            {t('Celle calcolate sul dominio attuale: {cells} = {count} celle base', { cells: settings.cells.join(' × '), count: (settings.cells[0] * settings.cells[1] * settings.cells[2]).toLocaleString() })}
           </p>
         </div>
 
         {settings.meshType === 'snappyHexMesh' && (
           <div className="space-y-2">
-            <label className="block text-sm font-medium">Punto di seed nel fluido (location in mesh)</label>
+            <label className="block text-sm font-medium">{t('Punto di seed nel fluido (location in mesh)')}</label>
             <input
               type="text"
               value={settings.locationInMesh.join(' ')}
@@ -226,8 +225,8 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               return (
                 <p id="seed-help" className={`text-xs ${inside ? 'text-muted-foreground' : 'text-bad'}`}>
                   {inside
-                    ? 'Deve stare nel fluido, FUORI dalla geometria (pallino verde nel viewport). Se cade dentro il solido la mesh ha 0 celle. "Analizza" in Geometria ne propone uno sicuro.'
-                    : 'Il punto è fuori dal dominio: snappyHexMesh fallirebbe.'}
+                    ? t('Deve stare nel fluido, FUORI dalla geometria (pallino verde nel viewport). Se cade dentro il solido la mesh ha 0 celle. "Analizza" in Geometria ne propone uno sicuro.')
+                    : t('Il punto è fuori dal dominio: snappyHexMesh fallirebbe.')}
                 </p>
               )
             })()}
@@ -238,7 +237,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
           <>
             <div>
               <label className="block text-sm font-medium mb-2">
-                Raffinamento Superficiale: Livello {settings.surfaceRefinement}
+                {t('Raffinamento Superficiale: Livello {level}', { level: settings.surfaceRefinement })}
                 {' '}<span className="text-muted-foreground font-normal">(~{round(cellSizeAtLevel(avgBase, settings.surfaceRefinement) * 1000, 2)} mm sulla superficie)</span>
               </label>
               <input
@@ -251,26 +250,26 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
 
             <div className="border rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-medium text-sm">Raffinamento graduato per distanza</h3>
+                <h3 className="font-medium text-sm">{t('Raffinamento graduato per distanza')}</h3>
                 <Button variant="outline" size="sm" onClick={addRefinementDistance} className="gap-1">
                   <Plus className="w-3.5 h-3.5" />
-                  Aggiungi fascia
+                  {t('Aggiungi fascia')}
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Ogni fascia dice "entro questa distanza dal modello, usa questo livello". Livelli più alti = celle più piccole. Oltre l'ultima fascia si torna alla cella base.
+                {t('Ogni fascia dice "entro questa distanza dal modello, usa questo livello". Livelli più alti = celle più piccole. Oltre l\'ultima fascia si torna alla cella base.')}
               </p>
 
               {settings.refinementDistances.length === 0 && (
                 <p className="text-xs text-muted-foreground italic">
-                  Nessuna fascia definita: tutta la superficie usa il livello {settings.surfaceRefinement} sopra, senza transizione graduale verso l'esterno.
+                  {t('Nessuna fascia definita: tutta la superficie usa il livello {level} sopra, senza transizione graduale verso l\'esterno.', { level: settings.surfaceRefinement })}
                 </p>
               )}
 
               {settings.refinementDistances.map((d, i) => (
                 <div key={i} className="flex items-center gap-2">
                   <div className="flex-1">
-                    <label className="block text-[10px] text-muted-foreground">Distanza dal modello (m)</label>
+                    <label className="block text-[10px] text-muted-foreground">{t('Distanza dal modello (m)')}</label>
                     <input
                       type="number" step="0.01" min="0.001"
                       value={d.distance}
@@ -279,7 +278,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                     />
                   </div>
                   <div className="flex-1">
-                    <label className="block text-[10px] text-muted-foreground">Livello</label>
+                    <label className="block text-[10px] text-muted-foreground">{t('Livello')}</label>
                     <input
                       type="number" step="1" min="0" max="10"
                       value={d.level}
@@ -299,14 +298,14 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
 
             <div className="border rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-medium text-sm">Regioni di raffinamento (es. scia)</h3>
+                <h3 className="font-medium text-sm">{t('Regioni di raffinamento (es. scia)')}</h3>
                 <Button variant="outline" size="sm" onClick={addRefinementBox} className="gap-1">
                   <Plus className="w-3.5 h-3.5" />
-                  Aggiungi box
+                  {t('Aggiungi box')}
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Box indipendenti dalla geometria: utile per raffinare una zona (la scia dietro un'auto o un'ala) senza legarla alla superficie. Visibili nel pannello Mesh a fianco.
+                {t('Box indipendenti dalla geometria: utile per raffinare una zona (la scia dietro un\'auto o un\'ala) senza legarla alla superficie. Visibili nel pannello Mesh a fianco.')}
               </p>
 
               {settings.refinementBoxes.map((box, i) => (
@@ -324,7 +323,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                         value={box.level}
                         onChange={(e) => updateRefinementBox(i, { level: parseInt(e.target.value) || 0 })}
                         className="w-full px-2 py-1.5 rounded-lg border bg-background text-sm"
-                        title="Livello"
+                        title={t('Livello')}
                       />
                     </div>
                     <Button variant="ghost" size="icon" onClick={() => removeRefinementBox(i)}>
@@ -333,7 +332,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10px] text-muted-foreground">Min (x y z)</label>
+                      <label className="block text-[10px] text-muted-foreground">{t('Min (x y z)')}</label>
                       <input
                         type="text"
                         value={box.min.join(' ')}
@@ -345,7 +344,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                       />
                     </div>
                     <div>
-                      <label className="block text-[10px] text-muted-foreground">Max (x y z)</label>
+                      <label className="block text-[10px] text-muted-foreground">{t('Max (x y z)')}</label>
                       <input
                         type="text"
                         value={box.max.join(' ')}
@@ -362,7 +361,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">Boundary Layers: {settings.boundaryLayers}</label>
+              <label className="block text-sm font-medium mb-2">{t('Boundary Layers: {value}', { value: settings.boundaryLayers })}</label>
               <input
                 type="range" min="0" max="20" step="1"
                 value={settings.boundaryLayers}
@@ -372,7 +371,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">Spessore Primo Layer (m)</label>
+              <label className="block text-sm font-medium mb-2">{t('Spessore Primo Layer (m)')}</label>
               <input
                 type="number" value={settings.firstLayerThickness}
                 onChange={(e) => onChange({ firstLayerThickness: parseFloat(e.target.value) })}
@@ -382,7 +381,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">Growth Ratio: {settings.growthRatio}</label>
+              <label className="block text-sm font-medium mb-2">{t('Growth Ratio: {value}', { value: settings.growthRatio })}</label>
               <input
                 type="range" min="1.0" max="2.0" step="0.05"
                 value={settings.growthRatio}
@@ -394,10 +393,10 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
         )}
 
         <div className="space-y-4">
-          <h3 className="font-medium">Dominio Computazionale</h3>
+          <h3 className="font-medium">{t('Dominio Computazionale')}</h3>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs text-muted-foreground mb-1">Min (x y z)</label>
+              <label className="block text-xs text-muted-foreground mb-1">{t('Min (x y z)')}</label>
               <input
                 type="text"
                 value={settings.domainMin.join(' ')}
@@ -409,7 +408,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               />
             </div>
             <div>
-              <label className="block text-xs text-muted-foreground mb-1">Max (x y z)</label>
+              <label className="block text-xs text-muted-foreground mb-1">{t('Max (x y z)')}</label>
               <input
                 type="text"
                 value={settings.domainMax.join(' ')}
@@ -424,7 +423,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Processori: {settings.processors}</label>
+          <label className="block text-sm font-medium mb-2">{t('Processori: {value}', { value: settings.processors })}</label>
           <input
             type="range" min="1" max="64" step="1"
             value={settings.processors}
@@ -435,13 +434,13 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
 
         <div className="border-t pt-4">
           <div className="flex items-center justify-between text-sm">
-            <span className="text-muted-foreground">Stima celle finali (approssimata)</span>
+            <span className="text-muted-foreground">{t('Stima celle finali (approssimata)')}</span>
             <span className="font-semibold">{estimate.withRefinement.toLocaleString()}</span>
           </div>
           {estimate.withRefinement > 15_000_000 && (
             <div className="flex items-start gap-2 text-amber-600 text-xs mt-2 bg-amber-50 rounded-lg p-2">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
-              <span>Mesh molto grande: il meshing può richiedere parecchia RAM e tempo. Considera di alzare la dimensione cella base o ridurre i livelli di raffinamento.</span>
+              <span>{t('Mesh molto grande: il meshing può richiedere parecchia RAM e tempo. Considera di alzare la dimensione cella base o ridurre i livelli di raffinamento.')}</span>
             </div>
           )}
         </div>

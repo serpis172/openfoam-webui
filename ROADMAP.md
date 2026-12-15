@@ -1176,5 +1176,58 @@ RunCompare, NamedSelectionsCard); i test salgono da 334 a 345.
 **Stato complessivo: 94%** (calcolo pesato 93,9; era 93%). Letture: **motore ~96%**,
 **utente esperto ~96%**, **utente nuovo ~93%**.
 
-Restano l'i18n dei pannelli di dettaglio, i punti D9/D10/D11 e **Fase 5** (Docker, cfMesh,
+L'i18n IT/EN è ora completo anche sui pannelli di dettaglio (PhysicsWizard, MaterialSelector,
+SolverRecommendation, MeshSettingsForm, BoundaryConditionsPage/BCEditDialog/BCSelector/BCPresets,
+pannelli Geometria, RunsTable, LogViewer, NamedSelectionsCard, CommandPalette): 235 nuove voci
+nel dizionario, `i18n.test.ts` verde. Restano i punti D9/D10/D11 e **Fase 5** (Docker, cfMesh,
 OpenFOAM e GPU su una macchina vera).
+
+
+# Correzioni — 2026-12-15 (8° ciclo: i18n completo)
+
+Questo ciclo chiude la voce **4.6 i18n IT/EN** del 4° audit: il passaggio `t('...')` è stato
+esteso a tutti i pannelli di dettaglio che restavano in italiano.
+
+## A. Misure eseguite oggi
+
+| Controllo | Comando | Esito |
+|---|---|---|
+| Typecheck frontend | `npx tsc --noEmit` | ✅ 0 errori |
+| Lint frontend | `npx eslint . --ext ts,tsx` | ✅ 0 errori, 0 warning |
+| Test frontend | `npx vitest run` | ✅ **46 file, 345 test** |
+| Copertura frontend | `npx vitest run --coverage` | ✅ **94,22 / 84,65 / 92,24 / 94,98**, soglie 93/84/92/94 |
+| Build frontend | `npx vite build` | ✅ 2,63 s, nessun chunk oltre 500 kB |
+| Test i18n | `npx vitest run src/__tests__/i18n.test.ts` | ✅ 4 test passati (235 chiavi mancanti → 0) |
+
+## B. Cosa è stato chiuso
+
+| # | Task | Fix | Test |
+|---|---|---|---|
+| 4.6b | i18n pannelli di dettaglio | passaggio `t('...')` in `PhysicsWizard`, `MaterialSelector`, `SolverRecommendation`, `MeshSettingsForm`, `BoundaryConditionsPage`/`BCEditDialog`/`BCSelector`/`BCPresets`, pannelli Geometria (`GeometryPage`, `GeometryStats`, `GeometryValidation`, `GeometryUpload`, `GeometryAnalysis`), `NamedSelectionsCard`, `RunsTable`, `LogViewer`, `CommandPalette`; 235 nuove voci IT→EN in `src/i18n/index.ts`; correzione escape `\\'` → `\'` nelle stringhe con apostrofo | `i18n.test.ts` verde: ogni `t('...')` del codice ha la voce EN; suite completa verde (345 test) |
+
+Il default lingua resta l'italiano: il testo renderizzato non cambia, quindi i test esistenti
+restano verdi. I commenti del codice restano in italiano (non sono UI).
+
+## C. Cosa manca ancora
+
+* Resta il §C del 4° audit per il resto: un solo account, `API_KEY` build-time nel bundle, LES/DES
+  bloccati, mesh `wedge` non generata, GPU non misurata.
+* **Fase 5**: build Docker, cfMesh reale, OpenFOAM e GPU mai eseguiti qui; Playwright non gira in CI.
+* **D9/D11**: file sotto il 90% (`BoundaryConditionsPage.tsx` 70,6%, `PhysicsWizard.tsx` 77,8%,
+  `MeshSettingsForm.tsx` 85,3%, `Dashboard.tsx` 82,2%, `SettingsPage.tsx` 81,8%, `RunsPage.tsx`
+  88,5%); contrasto non rimisurato con axe.
+* **UI non guardata in browser**: toggle lingua e nuove traduzioni verificati con test jsdom, non a schermo.
+
+## D. Percentuale aggiornata
+
+L'i18n (4.6) passa da parziale a completo. Le altre aree restano invariate.
+
+| Area | Peso | 7° ciclo | **Oggi** | Perché |
+|---|---|---|---|---|
+| UI (componenti, coerenza) | 10% | 96% | **97%** | i18n completo su tutti i pannelli |
+| UX / flusso utente | 15% | 95% | **96%** | UI multilingua completa |
+| Documentazione | 3% | 91% | **92%** | CHANGELOG/ROADMAP aggiornati |
+
+**Stato complessivo: 94%** (invariato: l'i18n era già pesato nel 7° ciclo; il completamento non
+sposta la media pesata oltre il punto decimale). Letture: **motore ~96%**, **utente esperto ~96%**,
+**utente nuovo ~93%**.

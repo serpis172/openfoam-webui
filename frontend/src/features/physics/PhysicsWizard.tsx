@@ -1,20 +1,22 @@
 import React from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { useWizardStore } from '@/stores/wizardStore'
+import { useI18n } from '@/i18n'
 
 export function PhysicsWizard() {
   const { physicsConfig, setPhysicsConfig } = useWizardStore()
+  const { t } = useI18n()
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Configurazione Fisica</CardTitle>
+        <CardTitle>{t('Configurazione Fisica')}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Analysis Type */}
         <div>
           <label className="block text-sm font-medium mb-2">
-            Tipo Analisi
+            {t('Tipo Analisi')}
           </label>
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -27,7 +29,7 @@ export function PhysicsWizard() {
             >
               <h3 className="font-medium text-sm mb-1">Steady</h3>
               <p className="text-xs text-muted-foreground">
-                Stato stazionario
+                {t('Stato stazionario')}
               </p>
             </button>
             <button
@@ -40,7 +42,7 @@ export function PhysicsWizard() {
             >
               <h3 className="font-medium text-sm mb-1">Transient</h3>
               <p className="text-xs text-muted-foreground">
-                Tempo-dipendente
+                {t('Tempo-dipendente')}
               </p>
             </button>
           </div>
@@ -49,7 +51,7 @@ export function PhysicsWizard() {
         {/* Compressibility */}
         <div>
           <label className="block text-sm font-medium mb-2">
-            Comprimibilità
+            {t('Comprimibilità')}
           </label>
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -60,9 +62,9 @@ export function PhysicsWizard() {
                   : 'border-border hover:border-primary/50'
               }`}
             >
-              <h3 className="font-medium text-sm mb-1">Incomprimibile</h3>
+              <h3 className="font-medium text-sm mb-1">{t('Incomprimibile')}</h3>
               <p className="text-xs text-muted-foreground">
-                Densità costante (liquidi, gas a bassa velocità)
+                {t('Densità costante (liquidi, gas a bassa velocità)')}
               </p>
             </button>
             <button
@@ -73,9 +75,9 @@ export function PhysicsWizard() {
                   : 'border-border hover:border-primary/50'
               }`}
             >
-              <h3 className="font-medium text-sm mb-1">Comprimibile</h3>
+              <h3 className="font-medium text-sm mb-1">{t('Comprimibile')}</h3>
               <p className="text-xs text-muted-foreground">
-                Densità variabile (gas ad alta velocità)
+                {t('Densità variabile (gas ad alta velocità)')}
               </p>
             </button>
           </div>
@@ -83,7 +85,7 @@ export function PhysicsWizard() {
           {physicsConfig.compressibility === 'compressible' && (
             <div className="mt-3 p-3 border rounded-lg bg-muted/30">
               <label className="block text-xs font-medium mb-1">
-                Pressione di riferimento (sovrapressione) [Pa]
+                {t('Pressione di riferimento (sovrapressione) [Pa]')}
               </label>
               <div className="flex items-center gap-2">
                 <input
@@ -93,12 +95,11 @@ export function PhysicsWizard() {
                   onChange={e => setPhysicsConfig({ pressure: Number(e.target.value) })}
                 />
                 <span className="text-xs text-muted-foreground">
-                  sovrapressione rispetto a 1 atm
+                  {t('sovrapressione rispetto a 1 atm')}
                 </span>
               </div>
               <p className="text-[10px] text-muted-foreground mt-1">
-                0 = atmosfera. In 0/p (e 0/p_rgh per i buoyant) OpenFOAM riceve la
-                pressione assoluta: {round((physicsConfig.pressure ?? 0) + ATMOSPHERIC_PRESSURE, 0)} Pa.
+                {t('0 = atmosfera. In 0/p (e 0/p_rgh per i buoyant) OpenFOAM riceve la pressione assoluta: {value} Pa.', { value: round((physicsConfig.pressure ?? 0) + ATMOSPHERIC_PRESSURE, 0) })}
               </p>
             </div>
           )}
@@ -107,7 +108,7 @@ export function PhysicsWizard() {
         {/* Thermal */}
         <div>
           <label className="block text-sm font-medium mb-2">
-            Trasferimento Termico
+            {t('Trasferimento Termico')}
           </label>
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -118,9 +119,9 @@ export function PhysicsWizard() {
                   : 'border-border hover:border-primary/50'
               }`}
             >
-              <h3 className="font-medium text-sm mb-1">Isotermo</h3>
+              <h3 className="font-medium text-sm mb-1">{t('Isotermo')}</h3>
               <p className="text-xs text-muted-foreground">
-                Temperatura costante
+                {t('Temperatura costante')}
               </p>
             </button>
             <button
@@ -133,7 +134,7 @@ export function PhysicsWizard() {
             >
               <h3 className="font-medium text-sm mb-1">Heat Transfer</h3>
               <p className="text-xs text-muted-foreground">
-                Con trasferimento di calore
+                {t('Con trasferimento di calore')}
               </p>
             </button>
           </div>
@@ -142,11 +143,11 @@ export function PhysicsWizard() {
             <div className="mt-3 p-3 border rounded-lg space-y-3 bg-muted/30">
               {physicsConfig.materialId !== 'air' && (
                 <p className="text-xs text-amber-600">
-                  Il fluido selezionato è "{physicsConfig.materialId}": lo scambio termico qui è supportato solo con Aria (richiede un modello a gas perfetto). Cambia fluido nel passo Materiale.
+                  {t('Il fluido selezionato è "{material}": lo scambio termico qui è supportato solo con Aria (richiede un modello a gas perfetto). Cambia fluido nel passo Materiale.', { material: physicsConfig.materialId })}
                 </p>
               )}
               <div>
-                <label className="block text-xs font-medium mb-1">Temperatura ambiente/riferimento</label>
+                <label className="block text-xs font-medium mb-1">{t('Temperatura ambiente/riferimento')}</label>
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
@@ -155,26 +156,26 @@ export function PhysicsWizard() {
                     onChange={e => setPhysicsConfig({ temperature: Number(e.target.value) })}
                   />
                   <span className="text-xs text-muted-foreground">
-                    K ({round((physicsConfig.temperature ?? 300) - 273.15)} °C)
+                    {t('K ({value} °C)', { value: round((physicsConfig.temperature ?? 300) - 273.15) })}
                   </span>
                 </div>
                 <p className="text-[10px] text-muted-foreground mt-1">
-                  Temperatura del fluido in ingresso, se non impostata diversamente nella boundary condition.
+                  {t('Temperatura del fluido in ingresso, se non impostata diversamente nella boundary condition.')}
                 </p>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Direzione gravità</label>
+                <label className="block text-xs font-medium mb-1">{t('Direzione gravità')}</label>
                 <select
                   className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
                   value={(physicsConfig.gravity ?? [0, 0, -9.81]).join(',')}
                   onChange={e => setPhysicsConfig({ gravity: e.target.value.split(',').map(Number) as [number, number, number] })}
                 >
-                  <option value="0,0,-9.81">-Z (convenzione ingegneristica standard)</option>
+                  <option value="0,0,-9.81">{t('-Z (convenzione ingegneristica standard)')}</option>
                   <option value="0,-9.81,0">-Y</option>
-                  <option value="0,0,9.81">+Z (capovolto)</option>
+                  <option value="0,0,9.81">{t('+Z (capovolto)')}</option>
                 </select>
                 <p className="text-[10px] text-muted-foreground mt-1">
-                  Rilevante per convezione naturale: determina dove "sale" l'aria calda.
+                  {t('Rilevante per convezione naturale: determina dove "sale" l\'aria calda.')}
                 </p>
               </div>
             </div>
@@ -184,7 +185,7 @@ export function PhysicsWizard() {
         {/* Turbulence Model */}
         <div>
           <label className="block text-sm font-medium mb-2">
-            Modello Turbolenza
+            {t('Modello Turbolenza')}
           </label>
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -195,9 +196,9 @@ export function PhysicsWizard() {
                   : 'border-border hover:border-primary/50'
               }`}
             >
-              <h3 className="font-medium text-sm mb-1">Laminare</h3>
+              <h3 className="font-medium text-sm mb-1">{t('Laminare')}</h3>
               <p className="text-xs text-muted-foreground">
-                Flusso ordinato, basso Reynolds
+                {t('Flusso ordinato, basso Reynolds')}
               </p>
             </button>
             <button
@@ -210,7 +211,7 @@ export function PhysicsWizard() {
             >
               <h3 className="font-medium text-sm mb-1">k-ω SST</h3>
               <p className="text-xs text-muted-foreground">
-                Robusto e accurato, consigliato
+                {t('Robusto e accurato, consigliato')}
               </p>
             </button>
             <button
@@ -223,7 +224,7 @@ export function PhysicsWizard() {
             >
               <h3 className="font-medium text-sm mb-1">k-ε</h3>
               <p className="text-xs text-muted-foreground">
-                Standard industriale
+                {t('Standard industriale')}
               </p>
             </button>
             <button
@@ -236,7 +237,7 @@ export function PhysicsWizard() {
             >
               <h3 className="font-medium text-sm mb-1">Spalart-Allmaras</h3>
               <p className="text-xs text-muted-foreground">
-                Ottimo per aerodinamica
+                {t('Ottimo per aerodinamica')}
               </p>
             </button>
           </div>

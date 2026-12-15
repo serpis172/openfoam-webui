@@ -8,6 +8,7 @@ import type { Run } from '@/types/run'
 import { formatDate, formatDuration } from '@/lib/utils'
 import { runsApi } from '@/api/runs'
 import { useToast } from '@/hooks/useToast'
+import { useI18n } from '@/i18n'
 
 interface RunsTableProps {
   runs: Run[]
@@ -18,6 +19,7 @@ interface RunsTableProps {
 const CANCELLABLE_STATUSES = new Set(['queued', 'preparing', 'meshing', 'running', 'postprocessing'])
 
 export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
+  const { t } = useI18n()
   const { toast } = useToast()
   const [cancellingId, setCancellingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -27,10 +29,10 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
     setCancellingId(runId)
     try {
       await runsApi.cancel(runId)
-      toast({ title: 'Annullamento richiesto', description: 'La simulazione si fermerà a breve.' })
+      toast({ title: t('Annullamento richiesto'), description: t('La simulazione si fermerà a breve.') })
       onCancelled?.()
     } catch (err: any) {
-      toast({ title: 'Impossibile annullare', description: err?.message || 'Errore sconosciuto', variant: 'destructive' })
+      toast({ title: t('Impossibile annullare'), description: err?.message || t('Errore sconosciuto'), variant: 'destructive' })
     } finally {
       setCancellingId(null)
     }
@@ -41,10 +43,10 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
     setDeletingId(run.id)
     try {
       await runsApi.remove(run.projectId, run.id)
-      toast({ title: 'Run eliminata', description: 'La voce è stata rimossa dallo storico.' })
+      toast({ title: t('Run eliminata'), description: t('La voce è stata rimossa dallo storico.') })
       onDeleted?.()
     } catch (err: any) {
-      toast({ title: 'Impossibile eliminare', description: err?.message || 'Errore sconosciuto', variant: 'destructive' })
+      toast({ title: t('Impossibile eliminare'), description: err?.message || t('Errore sconosciuto'), variant: 'destructive' })
     } finally {
       setDeletingId(null)
     }
@@ -56,13 +58,13 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b">
-              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">ID</th>
-              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Stato</th>
-              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Step</th>
-              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Cores</th>
-              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Iniziato</th>
-              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Durata</th>
-              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">Azioni</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">{t('ID')}</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">{t('Stato')}</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">{t('Step')}</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">{t('Cores')}</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">{t('Iniziato')}</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">{t('Durata')}</th>
+              <th className="text-left p-2.5 text-xs font-medium text-muted-foreground">{t('Azioni')}</th>
             </tr>
           </thead>
           <tbody>
@@ -89,7 +91,7 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
                         size="icon"
                         onClick={() => handleCancel(run.id)}
                         disabled={!cancellable || cancellingId === run.id}
-                        title={cancellable ? 'Annulla simulazione' : 'Non annullabile: già conclusa'}
+                        title={cancellable ? t('Annulla simulazione') : t('Non annullabile: già conclusa')}
                       >
                         {cancellingId === run.id ? <Loader className="w-4 h-4 animate-spin" /> : <Square className="w-4 h-4" />}
                       </Button>
@@ -101,7 +103,7 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
                         size="icon"
                         onClick={() => setPendingDelete(run)}
                         disabled={cancellable || deletingId === run.id}
-                        title={cancellable ? 'Run in corso: annullala prima' : 'Elimina dallo storico'}
+                        title={cancellable ? t('Run in corso: annullala prima') : t('Elimina dallo storico')}
                       >
                         {deletingId === run.id
                           ? <Loader className="w-4 h-4 animate-spin" />
@@ -115,7 +117,7 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
             {runs.length === 0 && (
               <tr>
                 <td colSpan={7} className="p-8 text-center text-muted-foreground">
-                  Nessuna simulazione. Avvia una nuova simulazione.
+                  {t('Nessuna simulazione. Avvia una nuova simulazione.')}
                 </td>
               </tr>
             )}
@@ -124,9 +126,9 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
       </CardContent>
       <ConfirmDialog
         open={pendingDelete !== null}
-        title="Eliminare questa run dallo storico?"
-        description="I file del caso restano. La voce sparisce dallo storico e non si recupera."
-        confirmLabel="Elimina run"
+        title={t('Eliminare questa run dallo storico?')}
+        description={t('I file del caso restano. La voce sparisce dallo storico e non si recupera.')}
+        confirmLabel={t('Elimina run')}
         destructive
         onConfirm={() => { if (pendingDelete) void handleDelete(pendingDelete) }}
         onCancel={() => setPendingDelete(null)}

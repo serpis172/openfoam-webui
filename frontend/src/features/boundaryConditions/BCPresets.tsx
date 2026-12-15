@@ -5,6 +5,7 @@ import type { MeshSettings } from '@/types/mesh'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
 import { emptyBC } from './BCEditDialog'
 import { availablePatches } from '@/lib/availablePatches'
+import { useI18n } from '@/i18n'
 
 function makeBc(overrides: Partial<BoundaryCondition>): BoundaryCondition {
   return { ...emptyBC(), ...overrides }
@@ -73,13 +74,14 @@ export function BCPresets({
   meshSettings?: MeshSettings
   geometryFileName?: string | null
 }) {
+  const { t } = useI18n()
   const patches = meshSettings ? availablePatches(meshSettings, geometryFileName) : ['inlet', 'outlet', 'walls']
   const patchSet = new Set(patches)
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Preset</CardTitle>
+        <CardTitle>{t('Preset')}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="space-y-2">
@@ -93,15 +95,15 @@ export function BCPresets({
                 onClick={() => applicable && onApply(conds)}
                 disabled={!applicable}
                 className={`w-full p-4 rounded-lg border text-left transition-all ${applicable ? 'hover:border-primary/50' : 'opacity-50 cursor-not-allowed'}`}
-                title={applicable ? 'Sostituisce le BC correnti con questo set' : `Patch mancanti: ${missing.join(', ')}. Disponibili: ${patches.join(', ')}`}
+                title={applicable ? t('Sostituisce le BC correnti con questo set') : t('Patch mancanti: {missing}. Disponibili: {patches}.', { missing: missing.join(', '), patches: patches.join(', ') })}
               >
                 <div className="flex items-center gap-3">
                   <preset.icon className="w-5 h-5 text-primary" />
                   <div>
-                    <h3 className="font-medium text-sm mb-1">{preset.name}</h3>
-                    <p className="text-xs text-muted-foreground">{preset.description}</p>
+                    <h3 className="font-medium text-sm mb-1">{t(preset.name)}</h3>
+                    <p className="text-xs text-muted-foreground">{t(preset.description)}</p>
                     {!applicable && (
-                      <p className="text-xs text-bad mt-1">Non applicabile: mancano {missing.join(', ')}</p>
+                      <p className="text-xs text-bad mt-1">{t('Non applicabile: mancano {missing}', { missing: missing.join(', ') })}</p>
                     )}
                   </div>
                 </div>

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/Button'
 import { Crosshair, Trash2, Box } from 'lucide-react'
 import { useViewportStore } from '@/stores/viewportStore'
 import { useWizardStore } from '@/stores/wizardStore'
+import { useI18n } from '@/i18n'
 
 function fmt(point: [number, number, number]): string {
   return point.map((v) => v.toFixed(4)).join(', ')
@@ -12,6 +13,7 @@ function fmt(point: [number, number, number]): string {
  * Da qui si rinominano, si cancellano e si mandano alle sonde: un punto
  * cliccato senza nome non serviva a niente. */
 export function NamedSelectionsCard() {
+  const { t } = useI18n()
   const { selections, renameSelection, removeSelection, clearSelections, pickMode, togglePickMode } =
     useViewportStore()
   const { functionObjects, setFunctionObjects, meshSettings, setMeshSettings } = useWizardStore()
@@ -69,41 +71,41 @@ export function NamedSelectionsCard() {
 
   return (
     <Card>
-      <CardHeader><CardTitle>Selezioni con nome</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{t('Selezioni con nome')}</CardTitle></CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2">
           <Button variant={pickMode ? 'default' : 'outline'} size="sm" className="gap-1" onClick={togglePickMode}>
             <Crosshair className="w-3.5 h-3.5" />
-            {pickMode ? 'Selezione attiva' : 'Seleziona nel viewport'}
+            {pickMode ? t('Selezione attiva') : t('Seleziona nel viewport')}
           </Button>
           <Button variant="outline" size="sm" className="gap-1" onClick={addRefinementFromSelection} disabled={selections.length === 0}>
             <Box className="w-3.5 h-3.5" />
-            Regione di raffinamento
+            {t('Regione di raffinamento')}
           </Button>
           <Button variant="outline" size="sm" onClick={sendToProbes} disabled={selections.length === 0}>
-            Usa come sonde
+            {t('Usa come sonde')}
           </Button>
           <Button variant="ghost" size="sm" onClick={clearSelections} disabled={selections.length === 0}>
-            Svuota
+            {t('Svuota')}
           </Button>
         </div>
 
         {selections.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            Nessuna selezione. Attiva «Seleziona nel viewport» e clicca un punto sulla geometria.
+            {t('Nessuna selezione. Attiva «Seleziona nel viewport» e clicca un punto sulla geometria.')}
           </p>
         ) : (
           <ul className="space-y-2">
             {selections.map((sel) => (
               <li key={sel.id} className="flex items-center gap-2">
                 <input
-                  aria-label="Nome della selezione"
+                  aria-label={t('Nome della selezione')}
                   value={sel.name}
                   onChange={(e) => renameSelection(sel.id, e.target.value)}
                   className="flex-1 px-2 py-1.5 rounded-md border bg-background text-sm"
                 />
                 <span className="font-mono text-[11px] text-muted-foreground">({fmt(sel.point)})</span>
-                <Button variant="ghost" size="icon" onClick={() => removeSelection(sel.id)} title="Rimuovi">
+                <Button variant="ghost" size="icon" onClick={() => removeSelection(sel.id)} title={t('Rimuovi')}>
                   <Trash2 className="w-4 h-4 text-destructive" />
                 </Button>
               </li>
@@ -113,9 +115,7 @@ export function NamedSelectionsCard() {
 
         {selections.length > 0 && (
           <p className="text-[11px] text-muted-foreground">
-            «Usa come sonde» crea la funzione <span className="font-mono">probes</span> con una sonda per ogni
-            selezione: i valori di U e p in quei punti finiscono in <span className="font-mono">postProcessing</span>.
-            «Regione di raffinamento» crea un box attorno alle selezioni (usato da snappyHexMesh e cfMesh).
+            {t('«Usa come sonde» crea la funzione probes con una sonda per ogni selezione: i valori di U e p in quei punti finiscono in postProcessing. «Regione di raffinamento» crea un box attorno alle selezioni (usato da snappyHexMesh e cfMesh).')}
           </p>
         )}
       </CardContent>

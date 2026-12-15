@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { useWizardStore } from '@/stores/wizardStore'
 import { AERO_ASSUMPTIONS, estimateAero } from '@/lib/aeroEstimates'
+import { useI18n } from '@/i18n'
 
 const REGIME_LABEL = {
   laminar: 'Laminare',
@@ -38,6 +39,7 @@ function formatLength(meters: number): string {
 
 export function SolverRecommendation() {
   const { physicsConfig, setPhysicsConfig } = useWizardStore()
+  const { t } = useI18n()
   const solver = getRecommendedSolver(physicsConfig)
 
   const reference = { ...DEFAULT_REFERENCE, ...(physicsConfig.referenceValues ?? {}) }
@@ -69,38 +71,38 @@ export function SolverRecommendation() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Solver Raccomandato</CardTitle>
+        <CardTitle>{t('Solver Raccomandato')}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="p-4 rounded-lg bg-primary/5 border-2 border-primary">
           <div className="flex items-center justify-between mb-2">
             <h3 className="font-mono font-semibold text-lg">{solver}</h3>
-            <Badge variant="success">Raccomandato</Badge>
+            <Badge variant="success">{t('Raccomandato')}</Badge>
           </div>
           <p className="text-sm text-muted-foreground mb-4">
-            {solver === 'simpleFoam' && 'Solver steady-state per flussi incomprimibili turbolenti'}
-            {solver === 'pimpleFoam' && 'Solver transient per flussi incomprimibili'}
-            {solver === 'rhoSimpleFoam' && 'Solver steady-state per flussi comprimibili'}
-            {solver === 'rhoPimpleFoam' && 'Solver transient per flussi comprimibili'}
-            {solver === 'buoyantSimpleFoam' && 'Solver steady-state con trasferimento di calore e buoyancy'}
-            {solver === 'buoyantPimpleFoam' && 'Solver transient con trasferimento di calore e buoyancy'}
+            {solver === 'simpleFoam' && t('Solver steady-state per flussi incomprimibili turbolenti')}
+            {solver === 'pimpleFoam' && t('Solver transient per flussi incomprimibili')}
+            {solver === 'rhoSimpleFoam' && t('Solver steady-state per flussi comprimibili')}
+            {solver === 'rhoPimpleFoam' && t('Solver transient per flussi comprimibili')}
+            {solver === 'buoyantSimpleFoam' && t('Solver steady-state con trasferimento di calore e buoyancy')}
+            {solver === 'buoyantPimpleFoam' && t('Solver transient con trasferimento di calore e buoyancy')}
           </p>
 
           <div className="space-y-2 text-sm">
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Tipo:</span>
+              <span className="text-muted-foreground">{t('Tipo:')}</span>
               <span>{physicsConfig.analysisType}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Comprimibilità:</span>
+              <span className="text-muted-foreground">{t('Comprimibilità:')}</span>
               <span>{physicsConfig.compressibility}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Termico:</span>
+              <span className="text-muted-foreground">{t('Termico:')}</span>
               <span>{physicsConfig.thermal}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-muted-foreground">Turbolenza:</span>
+              <span className="text-muted-foreground">{t('Turbolenza:')}</span>
               <span>{physicsConfig.turbulenceModel}</span>
             </div>
           </div>
@@ -109,10 +111,10 @@ export function SolverRecommendation() {
               modificabili, quindi la stima parlava di un caso che non era
               quello dell'utente. */}
           <div className="mt-4 border-t pt-3">
-            <p className="text-xs font-medium mb-2">Valori di riferimento</p>
+            <p className="text-xs font-medium mb-2">{t('Valori di riferimento')}</p>
             <div className="grid grid-cols-3 gap-2 text-xs">
               <label className="block">
-                <span className="text-muted-foreground">Velocità [m/s]</span>
+                <span className="text-muted-foreground">{t('Velocità [m/s]')}</span>
                 <input
                   type="number"
                   min={0}
@@ -123,7 +125,7 @@ export function SolverRecommendation() {
                 />
               </label>
               <label className="block">
-                <span className="text-muted-foreground">Lunghezza [m]</span>
+                <span className="text-muted-foreground">{t('Lunghezza [m]')}</span>
                 <input
                   type="number"
                   min={0}
@@ -134,7 +136,7 @@ export function SolverRecommendation() {
                 />
               </label>
               <label className="block">
-                <span className="text-muted-foreground">ν [m²/s]</span>
+                <span className="text-muted-foreground">{t('ν [m²/s]')}</span>
                 <input
                   type="number"
                   min={0}
@@ -146,46 +148,44 @@ export function SolverRecommendation() {
               </label>
             </div>
             <p className="text-[10px] text-muted-foreground mt-1">
-              La lunghezza è quella caratteristica del caso (corda, diametro o lunghezza del dominio), non
-              sempre 1 m.
+              {t('La lunghezza è quella caratteristica del caso (corda, diametro o lunghezza del dominio), non sempre 1 m.')}
             </p>
           </div>
 
           {aero ? (
             <div className="mt-4 border-t pt-3 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Reynolds stimato:</span>
+                <span className="text-muted-foreground">{t('Reynolds stimato:')}</span>
                 <span className="font-mono">
                   {aero.reynolds.toExponential(2)} (U·L/ν)
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Regime:</span>
-                <span>{REGIME_LABEL[aero.regime]}</span>
+                <span className="text-muted-foreground">{t('Regime:')}</span>
+                <span>{t(REGIME_LABEL[aero.regime])}</span>
               </div>
 
               {aero.wallEstimateApplicable && aero.firstLayerYPlus1 !== null && aero.firstLayerYPlus30 !== null ? (
                 <>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Prima cella (y+ = 1):</span>
+                    <span className="text-muted-foreground">{t('Prima cella (y+ = 1):')}</span>
                     <span className="font-mono">{formatLength(aero.firstLayerYPlus1)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Prima cella (y+ = 30):</span>
+                    <span className="text-muted-foreground">{t('Prima cella (y+ = 30):')}</span>
                     <span className="font-mono">{formatLength(aero.firstLayerYPlus30)}</span>
                   </div>
                 </>
               ) : (
                 <p className="text-[10px] text-muted-foreground">
-                  Stima della prima cella non mostrata: la correlazione usata descrive uno strato limite
-                  turbolento e in regime laminare non è applicabile.
+                  {t('Stima della prima cella non mostrata: la correlazione usata descrive uno strato limite turbolento e in regime laminare non è applicabile.')}
                 </p>
               )}
 
               <p className="text-[10px] text-muted-foreground pt-1">{aero.advice}</p>
 
               <div className="pt-1">
-                <p className="text-[10px] font-medium text-muted-foreground">Ipotesi:</p>
+                <p className="text-[10px] font-medium text-muted-foreground">{t('Ipotesi:')}</p>
                 <ul className="list-disc pl-4 text-[10px] text-muted-foreground space-y-0.5">
                   {AERO_ASSUMPTIONS.map(line => (
                     <li key={line}>{line}</li>
@@ -195,7 +195,7 @@ export function SolverRecommendation() {
             </div>
           ) : (
             <p className="mt-4 border-t pt-3 text-[10px] text-muted-foreground">
-              Stima non disponibile: servono velocità, lunghezza e viscosità maggiori di zero.
+              {t('Stima non disponibile: servono velocità, lunghezza e viscosità maggiori di zero.')}
             </p>
           )}
         </div>

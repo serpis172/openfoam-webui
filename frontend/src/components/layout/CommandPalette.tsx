@@ -11,8 +11,10 @@ import {
 import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
+import { useI18n } from '@/i18n'
 
 export function CommandPalette() {
+  const { t } = useI18n()
   const { commandPaletteOpen, setCommandPalette } = useUIStore()
   const { currentProject } = useProjectStore()
   const navigate = useNavigate()
@@ -33,14 +35,14 @@ export function CommandPalette() {
 
   const commands = [
     {
-      group: 'Navigazione',
+      group: t('Navigazione'),
       items: [
-        { icon: Home, label: 'Dashboard', action: () => navigate('/') },
-        { icon: FolderOpen, label: 'Progetti', action: () => navigate('/projects') },
+        { icon: Home, label: t('Dashboard'), action: () => navigate('/') },
+        { icon: FolderOpen, label: t('Progetti'), action: () => navigate('/projects') },
       ],
     },
     {
-      group: 'Azioni',
+      group: t('Azioni'),
       items: [
         // ponytail: prima portava a /projects/new, una rotta che non
         // esiste (rimbalzava subito indietro via il redirect su 404
@@ -48,12 +50,12 @@ export function CommandPalette() {
         // Dashboard.tsx come stato locale - non ancora sollevato a
         // uno store condiviso, quindi qui si può solo portare l'utente
         // dove il bottone "Nuovo Progetto" reale esiste.
-        { icon: Plus, label: 'Nuovo Progetto', action: () => navigate('/projects') },
+        { icon: Plus, label: t('Nuovo Progetto'), action: () => navigate('/projects') },
         // "Avvia Simulazione" prima faceva solo console.log('Run') - non
         // succedeva nulla di visibile. Ora porta davvero alla pagina
         // Runs del progetto aperto, se ce n'è uno.
         ...(currentProject
-          ? [{ icon: Play, label: `Avvia Simulazione (${currentProject.name})`, action: () => navigate(`/projects/${currentProject.id}/runs`) }]
+          ? [{ icon: Play, label: t('Avvia Simulazione ({name})', { name: currentProject.name }), action: () => navigate(`/projects/${currentProject.id}/runs`) }]
           : []),
       ],
     },
@@ -68,16 +70,16 @@ export function CommandPalette() {
             <Command.Input
               value={search}
               onValueChange={setSearch}
-              placeholder="Cerca comandi..."
+              placeholder={t('Cerca comandi...')}
               className="flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 px-3"
             />
           </div>
-          
+
           <Command.List className="max-h-96 overflow-y-auto p-2">
             <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
-              Nessun risultato trovato.
+              {t('Nessun risultato trovato.')}
             </Command.Empty>
-            
+
             {commands.map((group) => (
               <Command.Group key={group.group} heading={group.group}>
                 {group.items.map((item) => (

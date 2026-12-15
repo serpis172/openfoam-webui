@@ -8,6 +8,7 @@ import { filesApi } from '@/api/files'
 import { formatBytes } from '@/lib/utils'
 import { useToast } from '@/hooks/useToast'
 import { useWizardStore } from '@/stores/wizardStore'
+import { useI18n } from '@/i18n'
 
 interface GeometryUploadProps {
   projectId: string
@@ -21,6 +22,7 @@ const ACCEPTED_FORMATS = {
 }
 
 export function GeometryUpload({ projectId }: GeometryUploadProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const setGeometryFile = useWizardStore(s => s.setGeometryFile)
@@ -46,21 +48,21 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
 
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
-      if (!projectId) throw new Error('Nessun progetto selezionato: apri o crea un progetto prima di caricare la geometria')
+      if (!projectId) throw new Error(t('Nessun progetto selezionato: apri o crea un progetto prima di caricare la geometria'))
       return filesApi.uploadGeometry(projectId, file)
     },
     onSuccess: (_data, file) => {
       if (file.name.toLowerCase().endsWith('.stl')) setGeometryFileName(file.name)
       queryClient.invalidateQueries({ queryKey: ['project', projectId] })
       toast({
-        title: 'Upload completato',
-        description: 'Geometria caricata con successo.',
+        title: t('Upload completato'),
+        description: t('Geometria caricata con successo.'),
       })
       setFiles([])
     },
     onError: (error: Error) => {
       toast({
-        title: 'Errore upload',
+        title: t('Errore upload'),
         description: error.message,
         variant: 'destructive',
       })
@@ -69,11 +71,11 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
 
   const handleUploadAll = async () => {
     setUploading(true)
-    
+
     for (const file of files) {
       await uploadMutation.mutateAsync(file)
     }
-    
+
     setUploading(false)
   }
 
@@ -84,7 +86,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Upload Geometria</CardTitle>
+        <CardTitle>{t('Upload Geometria')}</CardTitle>
       </CardHeader>
       <CardContent>
         {/* Dropzone */}
@@ -101,11 +103,11 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
           <UploadCloud className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
           <p className="font-medium mb-2">
             {isDragActive
-              ? 'Rilascia i file qui...'
-              : 'Trascina i file qui o clicca per selezionare'}
+              ? t('Rilascia i file qui...')
+              : t('Trascina i file qui o clicca per selezionare')}
           </p>
           <p className="text-sm text-muted-foreground">
-            Formati supportati: STL, OBJ, STEP, VTK
+            {t('Formati supportati: STL, OBJ, STEP, VTK')}
           </p>
         </div>
 
@@ -142,7 +144,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
               className="w-full mt-4"
             >
               {uploading && <Loader className="w-4 h-4 mr-2 animate-spin" />}
-              Carica {files.length} file
+              {t('Carica {n} file', { n: files.length })}
             </Button>
           </div>
         )}

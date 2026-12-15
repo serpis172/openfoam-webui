@@ -3,6 +3,7 @@ import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import type { BoundaryCondition, BCType } from '@/types/boundaryConditions'
 import { useWizardStore } from '@/stores/wizardStore'
+import { useI18n } from '@/i18n'
 
 // I solver comprimibili leggono p in pascal assoluti, quelli incomprimibili
 // in pressione cinematica (p/rho). La UI mostra la convenzione del caso
@@ -47,6 +48,7 @@ function emptyBC(type: BCType = 'velocityInlet'): BoundaryCondition {
 }
 
 export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePatches }: BCEditDialogProps) {
+  const { t } = useI18n()
   const [bc, setBc] = useState<BoundaryCondition>(initial ?? emptyBC())
   const compressible = useWizardStore(
     state => state.physicsConfig.compressibility === 'compressible'
@@ -74,28 +76,28 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="w-[480px] p-6 space-y-4">
         <h3 className="text-lg font-semibold">
-          {initial ? 'Modifica Boundary Condition' : 'Nuova Boundary Condition'}
+          {initial ? t('Modifica Boundary Condition') : t('Nuova Boundary Condition')}
         </h3>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium mb-1">Nome</label>
+            <label className="block text-xs font-medium mb-1">{t('Nome')}</label>
             <input
               className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
               value={bc.name}
               onChange={e => setBc({ ...bc, name: e.target.value })}
-              placeholder="es. Inlet principale"
+              placeholder={t('es. Inlet principale')}
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Patch (nome OpenFOAM)</label>
+            <label className="block text-xs font-medium mb-1">{t('Patch (nome OpenFOAM)')}</label>
             {availablePatches && availablePatches.length > 0 ? (
               <select
                 className="w-full px-3 py-2 rounded-lg border bg-background text-sm font-mono"
                 value={bc.patchName}
                 onChange={e => setBc({ ...bc, patchName: e.target.value })}
               >
-                <option value="">— scegli patch —</option>
+                <option value="">{t('— scegli patch —')}</option>
                 {availablePatches.map((p) => (
                   <option key={p} value={p}>{p}</option>
                 ))}
@@ -105,40 +107,38 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
                 className="w-full px-3 py-2 rounded-lg border bg-background text-sm font-mono"
                 value={bc.patchName}
                 onChange={e => setBc({ ...bc, patchName: e.target.value })}
-                placeholder="es. inlet"
+                placeholder={t('es. inlet')}
               />
             )}
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium mb-1">Tipo</label>
+          <label className="block text-xs font-medium mb-1">{t('Tipo')}</label>
           <select
             className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
             value={bc.type}
             onChange={e => setBc({ ...bc, type: e.target.value as BCType })}
           >
-            {BC_TYPE_OPTIONS.map(t => (
-              <option key={t.id} value={t.id}>{t.name}</option>
+            {BC_TYPE_OPTIONS.map(option => (
+              <option key={option.id} value={option.id}>{t(option.name)}</option>
             ))}
           </select>
           {bc.type === 'empty' && !['front', 'back'].includes(bc.patchName) && (
             <p className="text-[10px] text-bad mt-1">
-              Empty serve solo sulle facce di un caso 2D (patch front/back). Su un altro patch
-              OpenFOAM si ferma all'avvio.
+              {t('Empty serve solo sulle facce di un caso 2D (patch front/back). Su un altro patch OpenFOAM si ferma all\'avvio.')}
             </p>
           )}
           {bc.type === 'wedge' && (
             <p className="text-[10px] text-muted-foreground mt-1">
-              Wedge vuole una mesh assialsimmetrica a cuneo: questa UI non la genera ancora, quindi
-              il tipo resta disponibile solo per casi preparati a mano.
+              {t('Wedge vuole una mesh assialsimmetrica a cuneo: questa UI non la genera ancora, quindi il tipo resta disponibile solo per casi preparati a mano.')}
             </p>
           )}
         </div>
 
         {typeInfo?.needsVelocity && (
           <div>
-            <label className="block text-xs font-medium mb-1">Velocità (x y z) [m/s]</label>
+            <label className="block text-xs font-medium mb-1">{t('Velocità (x y z) [m/s]')}</label>
             <div className="grid grid-cols-3 gap-2">
               {[0, 1, 2].map(i => (
                 <input
@@ -161,8 +161,8 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
           <div>
             <label className="block text-xs font-medium mb-1">
               {compressible
-                ? 'Pressione relativa [Pa] (0 = 1 atm)'
-                : 'Pressione cinematica [m²/s²] (p/ρ)'}
+                ? t('Pressione relativa [Pa] (0 = 1 atm)')
+                : t('Pressione cinematica [m²/s²] (p/ρ)')}
             </label>
             <input
               type="number"
@@ -172,8 +172,8 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
             />
             <p className="text-[10px] text-muted-foreground mt-1">
               {compressible
-                ? `Caso comprimibile: nel dict finisce la pressione assoluta, ${pressure} + ${ATMOSPHERIC_PRESSURE} = ${round(pressure + ATMOSPHERIC_PRESSURE, 0)} Pa.`
-                : 'Caso incomprimibile: il valore è la pressione cinematica p/ρ, non pascal. Un outlet a 0 è la scelta abituale.'}
+                ? t('Caso comprimibile: nel dict finisce la pressione assoluta, {p} + {atm} = {total} Pa.', { p: pressure, atm: ATMOSPHERIC_PRESSURE, total: round(pressure + ATMOSPHERIC_PRESSURE, 0) })
+                : t('Caso incomprimibile: il valore è la pressione cinematica p/ρ, non pascal. Un outlet a 0 è la scelta abituale.')}
             </p>
           </div>
         )}
@@ -182,16 +182,16 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
          * caso ha scambio termico attivo. zeroGradient (default) = nessuno
          * scambio (parete adiabatica / temperatura non imposta). */}
         <div className="border-t pt-3">
-          <label className="block text-xs font-medium mb-1">Temperatura (solo se il caso ha scambio termico attivo)</label>
+          <label className="block text-xs font-medium mb-1">{t('Temperatura (solo se il caso ha scambio termico attivo)')}</label>
           <div className="flex gap-2">
             <select
               className="px-3 py-2 rounded-lg border bg-background text-sm"
               value={temperatureType}
               onChange={e => setBc({ ...bc, parameters: { ...bc.parameters, temperatureType: e.target.value } })}
             >
-              <option value="zeroGradient">Adiabatica (nessuno scambio)</option>
-              <option value="fixedValue">Temperatura imposta</option>
-              <option value="inletOutlet">Temperatura di ingresso flusso</option>
+              <option value="zeroGradient">{t('Adiabatica (nessuno scambio)')}</option>
+              <option value="fixedValue">{t('Temperatura imposta')}</option>
+              <option value="inletOutlet">{t('Temperatura di ingresso flusso')}</option>
             </select>
             {temperatureType !== 'zeroGradient' && (
               <input
@@ -199,20 +199,20 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
                 className="flex-1 px-3 py-2 rounded-lg border bg-background text-sm"
                 value={temperature}
                 onChange={e => setBc({ ...bc, parameters: { ...bc.parameters, temperature: Number(e.target.value) } })}
-                placeholder="Kelvin"
+                placeholder={t('Kelvin')}
               />
             )}
           </div>
           {temperatureType !== 'zeroGradient' && (
             <p className="text-[10px] text-muted-foreground mt-1">
-              {temperature} K ≈ {round(temperature - 273.15)} °C
+              {t('{value} K ≈ {celsius} °C', { value: temperature, celsius: round(temperature - 273.15) })}
             </p>
           )}
         </div>
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Annulla</Button>
-          <Button onClick={handleSave} disabled={!canSave}>Salva</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{t('Annulla')}</Button>
+          <Button onClick={handleSave} disabled={!canSave}>{t('Salva')}</Button>
         </div>
       </DialogContent>
     </Dialog>

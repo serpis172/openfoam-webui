@@ -7,12 +7,14 @@ import { geometryApi, type GeometryAnalysis as Analysis } from '@/api/geometry'
 import { useWizardStore } from '@/stores/wizardStore'
 import { getMaterial } from '@/lib/materials'
 import { useToast } from '@/hooks/useToast'
+import { useI18n } from '@/i18n'
 
 const fmt = (n: number, d = 3) => (Math.abs(n) >= 1e4 || (Math.abs(n) < 1e-2 && n !== 0) ? n.toExponential(2) : n.toFixed(d))
 
 /** Analisi CAD + suggerimenti automatici (ROADMAP 3.1): Reynolds, modello di
  * turbolenza, altezza prima cella (y+), dominio e punto di seed sicuri. */
 export function GeometryAnalysis({ projectId }: { projectId: string }) {
+  const { t } = useI18n()
   const { toast } = useToast()
   const { geometryFileName, physicsConfig, runSettings, setMeshSettings, setPhysicsConfig, setRunSettings } = useWizardStore()
   const [result, setResult] = useState<Analysis | null>(null)
@@ -26,9 +28,9 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
       geometryApi.analyze(projectId, { stl_file: geometryFileName!, velocity, nu, repair }),
     onSuccess: (r, repair) => {
       setResult(r)
-      if (repair && r.repair.applied) toast({ title: 'Geometria riparata', description: r.repair.actions.join(', ') })
+      if (repair && r.repair.applied) toast({ title: t('Geometria riparata'), description: r.repair.actions.join(', ') })
     },
-    onError: (e: Error) => toast({ title: 'Analisi non riuscita', description: e.message, variant: 'destructive' }),
+    onError: (e: Error) => toast({ title: t('Analisi non riuscita'), description: e.message, variant: 'destructive' }),
   })
 
   const apply = () => {
@@ -41,19 +43,19 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
     })
     setRunSettings({ velocity })
     setPhysicsConfig({ turbulenceModel: result.flow.laminar ? 'laminar' : (result.flow.turbulence_model as any) })
-    toast({ title: 'Suggerimenti applicati', description: 'Dominio, punto di seed, celle, prima cella e turbolenza aggiornati.' })
+    toast({ title: t('Suggerimenti applicati'), description: t('Dominio, punto di seed, celle, prima cella e turbolenza aggiornati.') })
   }
 
   return (
     <Card>
-      <CardHeader><CardTitle className="flex items-center gap-2"><Sparkles className="w-4 h-4 text-ok" /> Analisi e suggerimenti</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2"><Sparkles className="w-4 h-4 text-ok" /> {t('Analisi e suggerimenti')}</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         {!geometryFileName ? (
-          <p className="text-sm text-muted-foreground">Carica un file STL per analizzarlo.</p>
+          <p className="text-sm text-muted-foreground">{t('Carica un file STL per analizzarlo.')}</p>
         ) : (
           <>
             <label className="block text-sm">
-              Velocità del flusso lungo +X (m/s)
+              {t('Velocità del flusso lungo +X (m/s)')}
               <input
                 type="number" min={0.001} step="any" value={velocity}
                 onChange={(e) => setVelocity(Number(e.target.value))}
@@ -62,10 +64,10 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
             </label>
             <div className="flex gap-2">
               <Button onClick={() => analyze.mutate(false)} disabled={analyze.isPending || !(velocity > 0)} className="flex-1 gap-2">
-                {analyze.isPending ? <Loader className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} Analizza
+                {analyze.isPending ? <Loader className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />} {t('Analizza')}
               </Button>
-              <Button variant="outline" onClick={() => analyze.mutate(true)} disabled={analyze.isPending} className="gap-2" title="Chiude buchi, riallinea le normali; l'originale resta in constant/triSurface/.original/">
-                <Wrench className="w-4 h-4" /> Ripara
+              <Button variant="outline" onClick={() => analyze.mutate(true)} disabled={analyze.isPending} className="gap-2" title={t('Chiude buchi, riallinea le normali; l\'originale resta in constant/triSurface/.original/')}>
+                <Wrench className="w-4 h-4" /> {t('Ripara')}
               </Button>
             </div>
           </>
@@ -77,24 +79,24 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
               <div key={w} className="flex gap-2 rounded-md bg-bad/15 p-2 text-bad"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{w}</span></div>
             ))}
             {result.warnings.length === 0 && (
-              <div className="flex gap-2 text-ok-strong"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> Nessun problema rilevato nella geometria.</div>
+              <div className="flex gap-2 text-ok-strong"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> {t('Nessun problema rilevato nella geometria.')}</div>
             )}
 
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
-              <dt className="text-muted-foreground">Lunghezza (X)</dt><dd className="text-right font-mono">{fmt(result.metrics.characteristic_length)} m</dd>
-              <dt className="text-muted-foreground">Area frontale</dt><dd className="text-right font-mono">{fmt(result.metrics.frontal_area)} m²</dd>
-              <dt className="text-muted-foreground">Superficie chiusa</dt><dd className="text-right">{result.metrics.watertight ? 'sì' : 'no'}</dd>
-              <dt className="text-muted-foreground">Reynolds</dt><dd className="text-right font-mono">{fmt(result.flow.reynolds, 0)}</dd>
-              <dt className="text-muted-foreground">Regime</dt><dd className="text-right">{result.flow.regime === 'turbulent' ? 'turbolento' : 'laminare'}</dd>
-              <dt className="text-muted-foreground">Modello</dt><dd className="text-right">{result.flow.laminar ? 'laminare' : result.flow.turbulence_model}</dd>
-              <dt className="text-muted-foreground">Prima cella y⁺=1</dt><dd className="text-right font-mono">{fmt(result.flow.first_cell_height_yplus1)} m</dd>
-              <dt className="text-muted-foreground">Prima cella y⁺=30</dt><dd className="text-right font-mono">{fmt(result.flow.first_cell_height_yplus30)} m</dd>
-              <dt className="text-muted-foreground">Bloccaggio dominio</dt><dd className="text-right font-mono">{(result.suggested.blockage_ratio * 100).toFixed(1)} %</dd>
+              <dt className="text-muted-foreground">{t('Lunghezza (X)')}</dt><dd className="text-right font-mono">{fmt(result.metrics.characteristic_length)} m</dd>
+              <dt className="text-muted-foreground">{t('Area frontale')}</dt><dd className="text-right font-mono">{fmt(result.metrics.frontal_area)} m²</dd>
+              <dt className="text-muted-foreground">{t('Superficie chiusa')}</dt><dd className="text-right">{result.metrics.watertight ? t('sì') : t('no')}</dd>
+              <dt className="text-muted-foreground">{t('Reynolds')}</dt><dd className="text-right font-mono">{fmt(result.flow.reynolds, 0)}</dd>
+              <dt className="text-muted-foreground">{t('Regime')}</dt><dd className="text-right">{result.flow.regime === 'turbulent' ? t('turbolento') : t('laminare')}</dd>
+              <dt className="text-muted-foreground">{t('Modello')}</dt><dd className="text-right">{result.flow.laminar ? t('laminare') : result.flow.turbulence_model}</dd>
+              <dt className="text-muted-foreground">{t('Prima cella y⁺=1')}</dt><dd className="text-right font-mono">{fmt(result.flow.first_cell_height_yplus1)} m</dd>
+              <dt className="text-muted-foreground">{t('Prima cella y⁺=30')}</dt><dd className="text-right font-mono">{fmt(result.flow.first_cell_height_yplus30)} m</dd>
+              <dt className="text-muted-foreground">{t('Bloccaggio dominio')}</dt><dd className="text-right font-mono">{(result.suggested.blockage_ratio * 100).toFixed(1)} %</dd>
             </dl>
             <ul className="list-disc pl-4 text-xs text-muted-foreground space-y-0.5">{result.flow.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-            {result.repair.applied && <p className="text-xs text-ok-strong">Riparata: {result.repair.actions.join(', ')}.</p>}
+            {result.repair.applied && <p className="text-xs text-ok-strong">{t('Riparata: {actions}.', { actions: result.repair.actions.join(', ') })}</p>}
 
-            <Button onClick={apply} className="w-full">Applica suggerimenti a mesh e fisica</Button>
+            <Button onClick={apply} className="w-full">{t('Applica suggerimenti a mesh e fisica')}</Button>
           </div>
         )}
       </CardContent>

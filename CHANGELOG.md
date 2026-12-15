@@ -27,8 +27,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   - **i18n IT/EN (parziale)**: `src/i18n/index.ts` con dizionario italiano→inglese, `useI18n()` e
     scelta lingua in Topbar e Impostazioni (salvata in `localStorage`, aggiorna `<html lang>`).
     Tradotte shell, dashboard, creazione progetto, workspace, File, Simulazione, Risultati,
-    Impostazioni, login e pagina Fisica; i form di dettaglio (wizard mesh/BC, pannelli geometria)
-    restano in italiano.
+    Impostazioni, login e pagina Fisica. I form di dettaglio (wizard Fisica, MaterialSelector,
+    SolverRecommendation, MeshSettingsForm, BoundaryConditionsPage/BCEditDialog/BCSelector/BCPresets,
+    pannelli Geometria, RunsTable, LogViewer, NamedSelectionsCard, CommandPalette) restavano in
+    italiano fino a questo ciclo.
+- **i18n completo (4.6)**: passaggio `t('...')` su tutti i pannelli di dettaglio
+  (`PhysicsWizard`, `MaterialSelector`, `SolverRecommendation`, `MeshSettingsForm`,
+  `BoundaryConditionsPage`/`BCEditDialog`/`BCSelector`/`BCPresets`, pannelli Geometria,
+  `RunsTable`, `LogViewer`, `NamedSelectionsCard`, `CommandPalette`); 235 nuove voci IT→EN nel
+  dizionario. `i18n.test.ts` (4 test) garantisce che ogni `t('...')` del codice abbia la voce EN.
+  Default lingua resta l'italiano: il testo renderizzato non cambia.
+
 - **Fase 3 del 4° audit — prestazioni misurate**:
   - l'elenco file del caso si mostra a pagine da 50 con «Mostra altri» (`FilesPage.tsx`);
   - `GET /api/files/{id}/list` pota le cartelle di `exclude` durante `os.walk`, senza leggerle;
