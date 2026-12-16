@@ -135,7 +135,7 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
           )}
           {bc.type === 'wedge' && (
             <p className="text-[10px] text-muted-foreground mt-1">
-              {t('Wedge vuole una mesh assialsimmetrica a cuneo: questa UI non la genera ancora, quindi il tipo resta disponibile solo per casi preparati a mano.')}
+              {t('Wedge richiede la mesh assialsimmetrica: in Mesh scegli blockMesh con dimensione Wedge e usa questo tipo solo sui patch front e back.')}
             </p>
           )}
         </div>

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import redis
 import redis.asyncio as aioredis
-from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Request, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
@@ -22,7 +22,7 @@ from app.fsutil import read_json_or_500, write_text_atomic
 from app.logs import tail_lines
 from app.models import CaseConfig
 from app.residuals import parse_latest_residuals
-from app.security import safe_join, validate_case_id
+from app.security import check_case_access, safe_join, validate_case_id
 
 router = APIRouter(tags=["jobs"])
 
@@ -350,7 +350,9 @@ def enforce_job_rate_limit(case_id: str) -> None:
         )
 
 
-def _dispatch(task_name: str, kind: str, payload: RunRequest) -> dict:
+def _dispatch(task_name: str, kind: str, payload: RunRequest, conn=None) -> dict:
+    if conn is not None:
+        check_case_access(conn, payload.case_id)
     case_dir = case_dir_or_404(payload.case_id)
     enforce_job_rate_limit(payload.case_id)
     # lock tenuto dal controllo fino alla registrazione della run: due POST
@@ -365,16 +367,16 @@ def _dispatch(task_name: str, kind: str, payload: RunRequest) -> dict:
 
 
 @router.post("/run")
-def run_case(payload: RunRequest):
-    return _dispatch("tasks.run_openfoam_case", "run", payload)
+def run_case(payload: RunRequest, request: Request):
+    return _dispatch("tasks.run_openfoam_case", "run", payload, request)
 
 
 @router.post("/mesh")
-def run_mesh_only(payload: RunRequest):
+def run_mesh_only(payload: RunRequest, request: Request):
     """Job leggero: solo mesh + checkMesh + preview WebGL, niente solve.
     Usato dal wizard/workspace per far vedere la mesh prima che l'utente
     si impegni in una run che può durare ore."""
-    return _dispatch("tasks.generate_mesh_only", "mesh", payload)
+    return _dispatch("tasks.generate_mesh_only", "mesh", payload, request)
 
 
 @router.get("/{job_id}")
@@ -881,16 +883,29 @@ async def case_ws(websocket: WebSocket, case_id: str):
         # Sessione a cookie (login) oppure, per script e CI, la chiave API
         # come primo messaggio: il browser manda il cookie da solo su una
         # WebSocket stessa-origine, un header custom no.
-        session_ok = sessions.get_session(websocket.cookies.get(sessions.SESSION_COOKIE)) is not None
-        if not session_ok and settings.api_key:
+        session_record = sessions.get_session(websocket.cookies.get(sessions.SESSION_COOKIE))
+        if session_record is not None:
+            from app import security as security_mod
+            try:
+                identity = security_mod._session_identity(session_record["username"])
+            except HTTPException:
+                await websocket.close(code=4401)
+                return
+        elif settings.api_key:
             first = await asyncio.wait_for(websocket.receive_json(), timeout=5)
             key = str(first.get("api_key", "")) if isinstance(first, dict) else ""
             if not hmac.compare_digest(key, settings.api_key):
                 await websocket.close(code=4401)
                 return
-        elif not session_ok and sessions.auth_enabled():
+            identity = {"username": "api-key", "role": "admin", "source": "api_key"}
+        elif sessions.auth_enabled():
             await websocket.close(code=4401)
             return
+        else:
+            identity = {"username": "anonymous", "role": "admin", "source": "anonymous"}
+
+        websocket.state.identity = identity
+        check_case_access(websocket, case_id)
 
         # snapshot iniziale: chi si connette a run in corso (o dopo un
         # reload) vede subito residui e coda log, senza aspettare eventi

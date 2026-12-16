@@ -230,26 +230,48 @@ def _boundary_condition_turbulence(bc: BoundaryCondition, field: str) -> dict:
 
 
 def write_turbulence_fields(case_dir: Path, config: CaseConfig) -> None:
-    """0/k e 0/omega, solo per i modelli di turbolenza che li usano
-    davvero (kOmegaSST, kEpsilon - altri modelli RAS useranno altre
-    variabili in futuro, stesso guard del generatore f-string
-    originale)."""
-    if config.physics.turbulence not in ("kOmegaSST", "kEpsilon"):
-        return
+    """Campi iniziali di turbolenza richiesti dal modello scelto:
 
-    k_boundary = {
-        bc.name: _boundary_condition_turbulence(bc, "k") for bc in config.boundaries
-    }
-    _write_scalar_field(
-        case_dir / "0" / "k", DimensionSet(length=2, time=-2), 0.1, k_boundary
-    )
+    - k/omega: kOmegaSST, kEpsilon e kOmegaSSTDES;
+    - nuTilda: SpalartAllmaras e SpalartAllmarasDES;
+    - WALE/Smagorinsky (LES puro): nessun campo di trasporto, solo nut.
+    """
+    model = config.physics.turbulence
+    if model in ("kOmegaSST", "kEpsilon", "kOmegaSSTDES"):
+        k_boundary = {
+            bc.name: _boundary_condition_turbulence(bc, "k") for bc in config.boundaries
+        }
+        _write_scalar_field(
+            case_dir / "0" / "k", DimensionSet(length=2, time=-2), 0.1, k_boundary
+        )
 
-    omega_boundary = {
-        bc.name: _boundary_condition_turbulence(bc, "omega") for bc in config.boundaries
-    }
-    _write_scalar_field(
-        case_dir / "0" / "omega", DimensionSet(time=-1), 1.0, omega_boundary
-    )
+        omega_boundary = {
+            bc.name: _boundary_condition_turbulence(bc, "omega") for bc in config.boundaries
+        }
+        _write_scalar_field(
+            case_dir / "0" / "omega", DimensionSet(time=-1), 1.0, omega_boundary
+        )
+    elif model in ("SpalartAllmaras", "SpalartAllmarasDES"):
+        nu_tilda_boundary = {
+            bc.name: (
+                {"type": "fixedValue", "value": 0}
+                if bc.patch_type == "wall"
+                else _boundary_condition_turbulence(bc, "nuTilda")
+            )
+            for bc in config.boundaries
+        }
+        # sui patch non-wall _boundary_condition_turbulence restituisce
+        # zeroGradient (non gestisce nuTilda): un fixedValue 0.1 coerente
+        # con il valore interno evita un campo fermo a zero.
+        for bc in config.boundaries:
+            if bc.patch_type != "wall":
+                nu_tilda_boundary[bc.name] = {"type": "fixedValue", "value": 0.1}
+        _write_scalar_field(
+            case_dir / "0" / "nuTilda",
+            DimensionSet(length=2, time=-1),
+            0.1,
+            nu_tilda_boundary,
+        )
 
 
 def write_U(case_dir: Path, config: CaseConfig) -> None:

@@ -13,7 +13,7 @@ import { useI18n } from '@/i18n'
 export function LoginPage() {
   const { login, busy, error, sessionStore } = useAuthStore()
   const { t } = useI18n()
-  const [username, setUsername] = useState('admin')
+  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
 
   useEffect(() => {
@@ -46,6 +46,7 @@ export function LoginPage() {
             <input
               type="text"
               autoComplete="username"
+              placeholder="admin"
               className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
               value={username}
               onChange={e => setUsername(e.target.value)}
@@ -77,7 +78,7 @@ export function LoginPage() {
         </form>
 
         <p className="text-[11px] text-muted-foreground mt-6">
-          {t('Utente e password si configurano nel backend con AUTH_USERNAME e AUTH_PASSWORD (oppure AUTH_PASSWORD_HASH).')}{' '}
+          {t('Usa un account locale (gestito in Impostazioni) oppure AUTH_USERNAME e AUTH_PASSWORD del backend.')}{' '}
           {sessionStore && `Sessione: ${sessionStore}.`}
         </p>
       </div>

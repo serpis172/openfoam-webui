@@ -5,6 +5,31 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ## [Unreleased]
 
 ### Added
+- **10° ciclo — multiutente, ruoli e condivisione**: utenti locali in `DATA_ROOT/users.json`
+  (hash scrypt, ruoli `admin`/`user`), API `/api/users` (solo admin, protezione dell'ultimo admin),
+  `owner`/`shared_with` nei casi, elenco casi filtrato per accesso, `PUT /api/cases/{id}/share`,
+  controllo accessi su job, WebSocket, terminale e file. UI: pannello Utenti in Impostazioni e
+  dialogo Condividi nel progetto. `AUTH_USERNAME`/`AUTH_PASSWORD` restano come admin di bootstrap.
+- **10° ciclo — API_KEY fuori dal bundle**: rimossi `VITE_API_KEY` da codice, Dockerfile,
+  `docker-compose.yml`, setup e `.env.example`; il browser usa solo il cookie di sessione HttpOnly.
+  `API_KEY` resta per script/CI (`X-API-Key`, primo messaggio WebSocket). Con `API_KEY` impostata la
+  UI richiede un account.
+- **10° ciclo — LES/DES**: modelli `WALE`, `Smagorinsky` (LES) e `kOmegaSSTDES`,
+  `SpalartAllmarasDES` (DES) in whitelist, configurazione `simulationType LES`/`LESModel` e campi
+  `0/nut`, `k`/`omega` o `nuTilda`; pulsanti nella UI Fisica.
+- **10° ciclo — mesh wedge**: `dimension: "wedge"` (solo blockMesh), settore di 5° attorno all'asse
+  x, 6 vertici, patch `front`/`back` di tipo `wedge`; UI e BC automatiche.
+- **10° ciclo — GPU benchmark harness**: `scripts/gpu_benchmark.py` (executor `none`/`omp`/`cuda`
+  via API, tempi e speedup). Non eseguito in questa VM (niente GPU/Docker): va lanciato su macchina
+  GPU con `docker-compose.gpu.yml`.
+
+### Changed
+- Documentazione IT/EN aggiornata (API, DEPLOY, README, SECURITY) per account locali, ruoli,
+  condivisione, API key non più nel bundle, LES/DES e wedge.
+- Test: backend 282 passati/5 saltati (nuovi `test_users_roles.py`, `test_les_wedge.py`); worker
+  102/1; frontend 50 file/384 test, copertura 97,21/88,97/96,87/97,88; nuovi test `UsersCard` e
+  `ShareDialog`.
+
 - **D9 — copertura sotto il 90%**: test aggiunti in `BoundaryConditions.test.tsx`, `Physics.test.tsx`,
   `MeshPage.test.tsx`, `Dashboard.test.tsx`, `SettingsPage.test.tsx`, `Simulation.test.tsx`,
   `Viewport.test.tsx` (con `VITE_API_KEY` stubbato e lettura della chiave dentro il loader),

@@ -2,7 +2,7 @@
 
 > 🇬🇧 [English version](../en/API.md) · documentazione interattiva su `/docs` (Swagger) quando l'API è attiva.
 
-URL base `http://localhost:8000/api`. Se `API_KEY` è impostata, invia `X-API-Key: <chiave>` a ogni richiesta HTTP.
+URL base `http://localhost:8000/api`. Per script e client esterni, se `API_KEY` è impostata invia `X-API-Key: <chiave>` a ogni richiesta HTTP (la WebSocket accetta `{"type":"auth","api_key":"…"}` come primo messaggio). Il browser non usa l'header: fa login con cookie di sessione HttpOnly; con `API_KEY` impostata serve un account (`AUTH_PASSWORD` o utenti creati da `/api/users`).
 Gli errori sono JSON `{"detail": "…"}`; gli errori di validazione (422) elencano i campi errati.
 
 ## Health
@@ -15,22 +15,27 @@ Gli errori sono JSON `{"detail": "…"}`; gli errori di validazione (422) elenca
 
 | | |
 |---|---|
-| `GET /auth/mode` | `{mode: "single"}` (il deploy usa un solo account). |
+| `GET /auth/mode` | `{required, username, session_ttl_hours, store}`: se serve il login (account locale o `API_KEY`). |
 | `POST /auth/login` | `{username, password}` → imposta il cookie `ofw_session` HttpOnly. Rate limit (10 tentativi / 5 min per IP). |
 | `POST /auth/logout` | Revoca la sessione. |
-| `GET /auth/session` | `{authenticated, username}` per il cookie corrente. |
+| `GET /auth/session` | `{authenticated, username, role, expires_at, required}` per il cookie corrente. |
+| `GET /users/` | Elenco utenti (solo admin): `{users:[{username, role, disabled, created_at}]}`. |
+| `POST /users/` | `{username, password, role}` (admin). Password ≥ 8 caratteri; **409** se esiste, **422** se non valido. |
+| `PATCH /users/{username}` | `{password?, role?, disabled?}` (admin). Non si può disattivare/eliminare l'ultimo admin attivo. |
+| `DELETE /users/{username}` | Elimina un utente (admin). |
 
 ## Casi
 
 | Method & path | Notes |
 |---|---|
-| `POST /cases/` | `{name, description?, solver}` → meta del caso (`id`). |
-| `GET /cases/` | Elenco con meta. Query: `q`, `solver`, `status` (`draft` = mai eseguito, `ready` = ha una run), `updated_after` (ISO 8601), `page`, `size`. `has_thumbnail` indica se esiste `postProcessing/thumb_p.png`. |
+| `POST /cases/` | `{name, description?, solver}` → meta del caso (`id`, `owner`, `shared_with`). |
+| `GET /cases/` | Elenco con meta, filtrato per utente (admin: tutti; utente: propri e condivisi; casi legacy senza `owner`: tutti). Query: `q`, `solver`, `status`, `updated_after`, `page`, `size`. |
 | `GET /cases/{id}` | Meta + `config`. |
 | `PATCH /cases/{id}` | `{name?, description?}`. **409** se un job è in corso. |
 | `GET /cases/{id}/patches` | Patch della mesh disponibili per questo caso (usate dalla UI per la scelta delle BC). |
 | `POST /cases/{id}/config` | Body `CaseConfig`. Genera tutti i dizionari. **409** se un job è in corso, **422** se non valido. |
-| `POST /cases/{id}/clone?new_name=` | Copia senza storico run. |
+| `PUT /cases/{id}/share` | `{users:[username]}`: sostituisce gli utenti con cui il caso è condiviso (solo proprietario/admin). Un utente condiviso vede e usa il caso; solo il proprietario/admin rinomina, elimina e condivide. |
+| `POST /cases/{id}/clone?new_name=` | Copia senza storico run (il clone appartiene a chi lo crea). |
 | `DELETE /cases/{id}` | 409 se un job è in corso. |
 
 ## File
@@ -78,7 +83,7 @@ Risposta (abbreviata):
 
 ### WebSocket `/jobs/case/{id}/ws`
 
-1. Connettiti. Se `API_KEY` è impostata, invia **per primo** `{"type":"auth","api_key":"…"}` (altrimenti chiusura con 4401).
+1. Connettiti. Il browser manda il cookie di sessione; per script, se `API_KEY` è impostata, invia **per primo** `{"type":"auth","api_key":"…"}` (altrimenti chiusura con 4401). Un utente senza accesso al caso viene chiuso con 4400.
 2. Ricevi `{"type":"snapshot","residuals":{…},"logs":[{name,tail}]}` poi gli eventi:
 
 | `type` | Payload |
@@ -120,3 +125,9 @@ Buffer: `positions` (f32 ×3), `indices` (u32; triangoli o segmenti), `f:<campo>
 ## Terminale (disattivato di default)
 
 `GET /terminal/commands`, `POST /terminal/exec` — solo comandi in whitelist; richiede `ENABLE_TERMINAL=true`.
+
+
+## Turbolenza e mesh
+
+- `physics.turbulence` accetta `kOmegaSST`, `kEpsilon`, `SpalartAllmaras`, `realizableKE`, `RNGkEpsilon`, `WALE`, `Smagorinsky` (LES), `kOmegaSSTDES`, `SpalartAllmarasDES` (DES). LES e DES generano `simulationType LES` con `LESModel` e i campi richiesti (`nut`, più `k`/`omega` o `nuTilda`).
+- `mesh.dimension` accetta `3d`, `2d` (solo blockMesh, patch `front`/`back` empty) e `wedge` (solo blockMesh, settore assialsimmetrico di 5° attorno all'asse x, patch `front`/`back` di tipo wedge).

@@ -87,9 +87,14 @@ describe('mapPhysicsConfig', () => {
     ).toThrow(/solo Aria come fluido/)
   })
 
-  it('rifiuta un modello di turbolenza non ancora supportato', () => {
+  it('mappa LES su WALE e DES su kOmegaSSTDES', () => {
+    expect(mapPhysicsConfig({ ...defaultPhysicsConfig, turbulenceModel: 'LES' } as any).turbulence).toBe('WALE')
+    expect(mapPhysicsConfig({ ...defaultPhysicsConfig, turbulenceModel: 'DES' } as any).turbulence).toBe('kOmegaSSTDES')
+  })
+
+  it('rifiuta un modello di turbolenza sconosciuto', () => {
     expect(() =>
-      mapPhysicsConfig({ ...defaultPhysicsConfig, turbulenceModel: 'LES' } as any),
+      mapPhysicsConfig({ ...defaultPhysicsConfig, turbulenceModel: 'bogus' } as any),
     ).toThrow(ConfigMappingError)
   })
 })
@@ -121,6 +126,13 @@ describe('mapMeshSettings', () => {
   it('rifiuta il 2D senza blockMesh', () => {
     expect(() =>
       mapMeshSettings({ ...defaultMeshSettings, dimension: '2d', meshType: 'cfMesh' } as any),
+    ).toThrow(/solo con blockMesh/)
+  })
+
+  it('accetta wedge con blockMesh e rifiuta wedge con cfMesh', () => {
+    expect(mapMeshSettings({ ...defaultMeshSettings, dimension: 'wedge', meshType: 'blockMesh' } as any).dimension).toBe('wedge')
+    expect(() =>
+      mapMeshSettings({ ...defaultMeshSettings, dimension: 'wedge', meshType: 'cfMesh' } as any),
     ).toThrow(/solo con blockMesh/)
   })
 })
@@ -197,6 +209,20 @@ describe('buildCaseConfig function objects', () => {
     })
     expect(cfg.function_objects).toHaveLength(1)
     expect(cfg.function_objects[0]).toMatchObject({ type: 'probes', name: 'sonde' })
+  })
+
+  it('nel caso wedge aggiunge front/back di tipo wedge', () => {
+    const cfg: any = buildCaseConfig({
+      ...base,
+      mesh: { ...base.mesh, meshType: 'blockMesh', dimension: 'wedge' },
+      boundaries: [bc('velocityInlet'), bc('wall', {}, 'walls')],
+    })
+    const front = cfg.boundaries.find((b: any) => b.name === 'front')
+    const back = cfg.boundaries.find((b: any) => b.name === 'back')
+    expect(front.patch_type).toBe('wedge')
+    expect(front.U_type).toBe('wedge')
+    expect(front.p_type).toBe('wedge')
+    expect(back.k_type).toBe('wedge')
   })
 
   it('nel caso 2D non duplica front/back se ci sono gia', () => {

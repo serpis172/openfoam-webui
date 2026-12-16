@@ -1,9 +1,9 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from app.celery_app import celery_app
 from app.config import settings
-from app.security import safe_join, validate_case_id
+from app.security import check_case_access, safe_join, validate_case_id
 
 router = APIRouter(tags=["terminal"])
 
@@ -32,7 +32,7 @@ def list_commands():
 
 
 @router.post("/exec")
-def exec_command(payload: TerminalRequest):
+def exec_command(payload: TerminalRequest, request: Request):
     if not settings.enable_terminal:
         raise HTTPException(
             status_code=403,
@@ -46,6 +46,7 @@ def exec_command(payload: TerminalRequest):
         )
 
     case_id = validate_case_id(payload.case_id)
+    check_case_access(request, case_id)
     case_dir = safe_join(settings.cases_root, case_id)
 
     if not case_dir.exists():

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, ArrowLeft, BarChart3, Box, CheckCircle2, Circle, CloudOff, FolderOpen, Grid, Layers, Loader, Play, Wind,
+  AlertTriangle, ArrowLeft, BarChart3, Box, CheckCircle2, Circle, CloudOff, FolderOpen, Grid, Layers, Loader, Play, Share2, Wind,
 } from 'lucide-react'
 import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
@@ -17,6 +17,8 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { pollWhileVisible } from '@/lib/polling'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n'
+import { useAuthStore } from '@/stores/authStore'
+import { ShareDialog } from './ShareDialog'
 
 type StepState = 'done' | 'warn' | 'todo' | 'busy'
 
@@ -41,6 +43,8 @@ export function ProjectLayout() {
   const setCurrentProject = useProjectStore((s) => s.setCurrentProject)
   const { toast } = useToast()
   const { t } = useI18n()
+  const { role, username } = useAuthStore()
+  const [shareOpen, setShareOpen] = useState(false)
   const queryClient = useQueryClient()
   const saveStatus = useProjectPersistence(projectId)
   const hydrated = useWizardStore((s) => s.hydrated)
@@ -144,6 +148,16 @@ export function ProjectLayout() {
         ) : (
           <button className="font-medium truncate hover:underline" onClick={() => { setNameDraft(data.meta.name); setEditingName(true) }} title={t('Rinomina')}>{data.meta.name}</button>
         )}
+        {(role === 'admin' || (!!username && data.meta.owner === username)) && (
+          <button
+            className="p-1 rounded hover:bg-white/10 text-slate-300"
+            onClick={() => setShareOpen(true)}
+            title={t('Condividi progetto')}
+            aria-label={t('Condividi progetto')}
+          >
+            <Share2 className="w-3.5 h-3.5" />
+          </button>
+        )}
         <span className="text-xs text-slate-400">{data.meta.solver}</span>
         <div className="flex-1" />
         <span className={cn('flex items-center gap-1 text-xs', saveStatus === 'error' ? 'text-bad' : 'text-slate-400')}>
@@ -152,6 +166,15 @@ export function ProjectLayout() {
           {saveStatus === 'error' && <><CloudOff className="w-3 h-3" /> {t('Salvataggio non riuscito')}</>}
         </span>
       </div>
+
+      <ShareDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        projectId={projectId!}
+        owner={data.meta.owner}
+        sharedWith={data.meta.sharedWith ?? []}
+        onSaved={() => { void queryClient.invalidateQueries({ queryKey: ['project', projectId] }) }}
+      />
 
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
         <nav className="dark panel-dark lg:w-56 shrink-0 border-b lg:border-b-0 lg:border-r border-white/10 flex lg:flex-col overflow-x-auto p-2 gap-1" aria-label={t('Passi del progetto')}>

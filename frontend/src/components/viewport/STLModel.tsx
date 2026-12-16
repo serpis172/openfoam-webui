@@ -4,8 +4,6 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import * as THREE from 'three'
 import type { GeometryStats, GeometryValidation } from '@/types/geometry'
 
-const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
-
 /** Calcola le statistiche reali da una BufferGeometry three.js: nessun
  * dato inventato, se qualcosa non è calcolabile (es. il volume su una
  * mesh non manifold) semplicemente non lo includiamo. */
@@ -183,12 +181,9 @@ function STLGeometryLoader({
   onValidation?: (validation: GeometryValidation) => void
   onPick?: (point: [number, number, number]) => void
 }) {
-  const geometry = useLoader(STLLoader, url, loader => {
-    // ponytail: header inutile per i blob: locali (File caricato dal
-    // wizard, niente auth in gioco), ma necessario per gli URL server
-    // (STL gia' caricato, servito da /api/files/.../download/...).
-    if (API_KEY && url.startsWith('/api')) loader.setRequestHeader({ 'X-API-Key': API_KEY })
-  })
+  // Il cookie di sessione HttpOnly viaggia da solo sulla stessa origine:
+  // nessun header X-API-Key da aggiungere al loader.
+  const geometry = useLoader(STLLoader, url)
   const { camera, controls } = useThree() as any
 
   const stats = useMemo(() => computeGeometryStats(geometry), [geometry])

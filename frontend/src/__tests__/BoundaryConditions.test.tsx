@@ -190,7 +190,7 @@ describe('BCEditDialog', () => {
 
     cleanup()
     renderDialog({ initial: bc({ type: 'wedge', patchName: 'walls' }) })
-    expect(screen.getByText(/Wedge vuole una mesh assialsimmetrica/)).toBeTruthy()
+    expect(screen.getByText(/Wedge richiede la mesh assialsimmetrica/)).toBeTruthy()
   })
 
   it('mostra la temperatura solo quando non è adiabatica', () => {

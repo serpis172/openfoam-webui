@@ -12,6 +12,7 @@ Garanzie, in ordine di importanza:
 I campi 0/* stanno in ``fields.py`` (foamlib nativo).
 """
 import json
+import math
 from pathlib import Path
 
 from foamlib import FoamFile
@@ -35,7 +36,7 @@ from app.foam_templates.solver_info import (
     solver_algorithm,
 )
 from app.fsutil import write_text_atomic
-from app.models import CaseConfig
+from app.models import DES_TURBULENCE_MODELS, LES_TURBULENCE_MODELS, CaseConfig
 
 
 class FoamGenerationError(RuntimeError):
@@ -330,6 +331,7 @@ divSchemes
     div(phi,k)      bounded Gauss upwind;
     div(phi,omega)  bounded Gauss upwind;
     div(phi,epsilon) bounded Gauss upwind;
+    div(phi,nuTilda) bounded Gauss upwind;
 {energy_div}    div((nuEff*dev2(T(grad(U))))) Gauss linear;
 }}
 
@@ -558,6 +560,96 @@ def generate_block_mesh_dict(case_dir: Path, config: CaseConfig):
     xmin, ymin, zmin = config.mesh.domain_min
     xmax, ymax, zmax = config.mesh.domain_max
     nx, ny, nz = config.mesh.cells
+
+    if config.mesh.dimension == "wedge":
+        # Settore assialsimmetrico di 5 gradi attorno all'asse x (come i
+        # tutorial wedge di OpenFOAM): 6 vertici unici, i due vertici
+        # sull'asse sono ripetuti nella hex. Le facce front/back hanno tipo
+        # wedge e devono essere definite wedge anche nelle BC; inlet/outlet
+        # sono i piani x=xmin/x=xmax, walls la superficie cilindrica esterna.
+        radius = max(abs(ymin), abs(ymax), abs(zmin), abs(zmax), 1e-6)
+        half = math.radians(2.5)
+        cy = radius * math.cos(half)
+        cz = radius * math.sin(half)
+        wedge_vertices = [
+            (xmin, 0.0, 0.0),
+            (xmin, cy, cz),
+            (xmin, cy, -cz),
+            (xmax, 0.0, 0.0),
+            (xmax, cy, cz),
+            (xmax, cy, -cz),
+        ]
+        vlines = "\n".join(f"    ({x:.8g} {y:.8g} {z:.8g})" for x, y, z in wedge_vertices)
+        content = f"""convertToMeters 1;
+
+vertices
+(
+{vlines}
+);
+
+blocks
+(
+    hex (0 3 5 2 0 3 4 1) ({nx} {max(1, ny)} 1) simpleGrading (1 1 1)
+);
+
+edges
+(
+);
+
+boundary
+(
+    inlet
+    {{
+        type patch;
+        faces
+        (
+            (0 1 2 0)
+        );
+    }}
+
+    outlet
+    {{
+        type patch;
+        faces
+        (
+            (3 5 4 3)
+        );
+    }}
+
+    walls
+    {{
+        type wall;
+        faces
+        (
+            (1 4 5 2)
+        );
+    }}
+
+    front
+    {{
+        type wedge;
+        faces
+        (
+            (0 3 4 1)
+        );
+    }}
+
+    back
+    {{
+        type wedge;
+        faces
+        (
+            (0 2 5 3)
+        );
+    }}
+);
+
+mergePatchPairs
+(
+);
+"""
+        write_file(case_dir / "system/blockMeshDict", content, "dictionary")
+        return
 
     vertices = [
         (xmin, ymin, zmin),
@@ -1060,14 +1152,29 @@ mixture
 
 
 def generate_turbulence_properties(case_dir: Path, config: CaseConfig):
+    model = config.physics.turbulence
     if config.physics.laminar:
         simulation = "laminar"
         block = ""
+    elif model in LES_TURBULENCE_MODELS or model in DES_TURBULENCE_MODELS:
+        # OpenFOAM implementa LES e DES come simulationType LES con
+        # sotto-dizionario LES: LESModel e' il modello SGS (WALE,
+        # Smagorinsky) oppure il modello DES ibrido (kOmegaSSTDES,
+        # SpalartAllmarasDES); delta cubeRootVol e' il filtro di griglia.
+        simulation = "LES"
+        block = f"""LES
+{{
+    LESModel        {model};
+    turbulence      on;
+    printCoeffs     on;
+    delta           cubeRootVol;
+}}
+"""
     else:
         simulation = "RAS"
         block = f"""RAS
 {{
-    RASModel        {config.physics.turbulence};
+    RASModel        {model};
     turbulence      on;
     printCoeffs     on;
 }}

@@ -38,7 +38,7 @@ incompressible and compressible, isothermal and buoyant).
 | Monitoring | Live log + initial-residual chart over WebSocket (polling fallback). |
 | Results | Server-side slice, clip, streamlines, iso-surface, colormaps, time slider, screenshot, CSV export, automatic thumbnails on the dashboard. **Forces** panel with Cd/Cl/Cm over time, centre of pressure and balance. |
 | Files | File browser, plain-text editor for any dictionary (offline, no CDN), ZIP download of a case, CSV export of forces and residuals. |
-| Access | Optional password login: HttpOnly session cookie, session stored in Redis (in-memory fallback), scrypt hash, rate-limited login, logout in the top bar. A shared `API_KEY` header is the alternative. |
+| Access | Local accounts with `admin`/`user` roles, login with HttpOnly session cookie, session stored in Redis (in-memory fallback), scrypt hash, rate-limited login, logout in the top bar. Own and shared cases. Scripts and CI can still use the `API_KEY` header (not in the JS bundle). |
 
 ## Requirements
 
@@ -98,7 +98,7 @@ All settings are environment variables read from `.env`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `REDIS_PASSWORD` | — (required) | Redis password. Alphanumeric only (it is embedded in a URL). |
-| `API_KEY` | empty | If set, every `/api` call needs the `X-API-Key` header; the WebSocket authenticates with its first message. **Set it before exposing the service.** |
+| `API_KEY` | empty | For scripts and CI: if set, every `/api` call needs the `X-API-Key` header; the WebSocket authenticates with its first message. The UI uses session-cookie login; with `API_KEY` set an account is required. **Set it before exposing the service.** |
 | `AUTH_MODE` | `auto` | `auto` turns the login on as soon as a password is set, `password` forces it, `off` disables it. |
 | `AUTH_USERNAME` | `admin` | Login user name. |
 | `AUTH_PASSWORD` | empty | Login password. Leave empty and no login page appears. |
@@ -112,8 +112,7 @@ All settings are environment variables read from `.env`.
 | `JOB_TIMEOUT_SECONDS` | `86400` | Total budget of a job. The solver may use all of it; short steps have their own shorter limit (`blockMesh` 15 min, `checkMesh` 10 min, `snappyHexMesh`/`reconstructPar`/`foamToVTK` 1 h). |
 | `DEFAULT_PROCESSORS` | `4` | Default MPI ranks. |
 
-Frontend build-time variable: `VITE_API_KEY` — `docker compose` passes your `API_KEY` to the image build automatically (`--build-arg VITE_API_KEY=…` if you build the image by hand).
-Note that the key ends up in the JavaScript bundle: it is a padlock on the port, not per-user authentication. For a browser login use `AUTH_PASSWORD` instead: the UI then shows a login page and every request carries a session cookie. Both are one account, not user management. Put a reverse proxy with real authentication in front for multi-user or Internet exposure.
+`VITE_API_KEY` was removed: no API key is embedded in the JavaScript bundle any more. The browser uses session-cookie login (`AUTH_PASSWORD` as bootstrap admin, then more accounts from Settings → Users). Admins see all cases and manage users; standard users see their own cases and those shared with them (Share button in the project). For Internet exposure still put a TLS reverse proxy in front.
 
 ## The workspace
 
@@ -235,7 +234,7 @@ with a clear OpenFOAM error.
 |---|---|
 | `Authentication required` in jobs | `REDIS_PASSWORD` contains characters that need URL escaping. Use alphanumerics only. |
 | Jobs never start | `docker compose ps`; check the `redis` and `worker` logs. `GET /api/health` reports `"redis": false` when Redis is unreachable. |
-| 401 on every request | `API_KEY` changed after the image was built (the key is baked into the bundle): `docker compose up -d --build`. |
+| 401 on every request | Session expired: log in again. Scripts using `API_KEY` should check the `X-API-Key` header; the browser uses the session cookie, not the API key. |
 | Blank page after update | Old image still running or browser cache: `docker compose up -d --build`, then hard-refresh. |
 
 ### Meshing
@@ -305,7 +304,7 @@ docs/      en/ it/ images/
   (fork ported to OpenFOAM v2406) and installs `cartesianMesh` into the image.
 * No named selections / per-region refinement from the 3D view.
   See [`ROADMAP.md`](../../ROADMAP.md) for status and rationale.
-* The login is one account. There is no user list, no per-user case ownership.
+* Local accounts are managed in Settings → Users (admins only); SSO/LDAP or fine-grained per-file permissions need an authenticating reverse proxy.
 * One worker process runs up to two jobs at a time (`--concurrency=2`,
   `--prefetch-multiplier=1`): two different cases run in parallel, while two jobs on the
   same case are still rejected by the per-case Redis lock. MPI jobs share the container's

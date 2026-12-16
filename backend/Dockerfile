@@ -15,12 +15,8 @@ RUN npm ci --no-audit --no-fund
 
 COPY frontend/ ./
 
-# La chiave API del backend va incorporata nel bundle (vedi
-# frontend/src/api/client.ts), altrimenti con API_KEY impostata ogni
-# richiesta della UI riceve 401. docker-compose la passa come build arg
-# dall'API_KEY del .env.
-ARG VITE_API_KEY=""
-ENV VITE_API_KEY=${VITE_API_KEY}
+# Nessuna chiave API nel bundle: la UI usa il login con cookie di sessione
+# HttpOnly (vedi frontend/src/api/client.ts).
 RUN npm run build
 
 # --- API -----------------------------------------------------------------

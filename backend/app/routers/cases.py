@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from app.cfmesh_domain import read_stl
@@ -16,7 +16,8 @@ from app.foam_templates.templates import apply_template
 from app.fsutil import read_json_or_500, write_text_atomic
 from app.models import CaseConfig, CaseCreate, CaseUpdate
 from app.routers.jobs import case_write_lock, ensure_case_free
-from app.security import safe_join, validate_case_id
+from app import users
+from app.security import current_identity, require_case_owner, safe_join, validate_case_id
 from app.stl_geometry import analyse, analyse_stl, write_ascii_stl
 from app.stl_geometry import repair as repair_geometry
 
@@ -56,7 +57,7 @@ def count_cases() -> int:
 
 
 @router.post("/")
-def create_case(payload: CaseCreate):
+def create_case(payload: CaseCreate, request: Request):
     if count_cases() >= settings.max_cases:
         raise HTTPException(status_code=400, detail="Numero massimo di casi raggiunto")
 
@@ -69,6 +70,8 @@ def create_case(payload: CaseCreate):
     case_dir.mkdir(parents=True)
 
     now = datetime.now(timezone.utc).isoformat()
+    identity = current_identity(request)
+    owner = None if identity.get("source") == "anonymous" else identity.get("username")
 
     meta = {
         "id": case_id,
@@ -76,6 +79,8 @@ def create_case(payload: CaseCreate):
         "solver": payload.solver,
         "description": payload.description,
         "template": payload.template,
+        "owner": owner,
+        "shared_with": [],
         "created_at": now,
         "updated_at": now,
         "last_job_id": None,
@@ -107,6 +112,7 @@ def create_case(payload: CaseCreate):
 
 @router.get("/")
 def list_cases(
+    request: Request,
     q: str = Query("", description="Cerca per nome"),
     solver: str = Query("", description="Filtra per solver"),
     status: str = Query("", description="Filtra per stato: draft (mai eseguito) o ready (ha una run)"),
@@ -149,6 +155,14 @@ def list_cases(
             # created_at/updated_at sono ISO 8601 UTC: il confronto
             # lessicografico coincide con quello cronologico.
             if meta.get("updated_at", "") < updated_after:
+                continue
+
+        identity = current_identity(request)
+        if identity.get("role") != "admin":
+            username = identity.get("username")
+            owner = meta.get("owner")
+            shared = meta.get("shared_with") or []
+            if owner is not None and owner != username and username not in shared:
                 continue
 
         meta["status"] = project_status
@@ -209,7 +223,8 @@ def get_case(case_id: str):
 
 
 @router.patch("/{case_id}")
-def update_case(case_id: str, payload: CaseUpdate):
+def update_case(case_id: str, payload: CaseUpdate, request: Request):
+    require_case_owner(request, case_id)
     case_dir = case_dir_or_404(case_id)
     ensure_case_free(case_id)
     meta = read_meta(case_dir)
@@ -273,7 +288,8 @@ def cleanup_cases(ttl_days: int | None = Query(None, ge=1, description="Eta' min
 
 
 @router.delete("/{case_id}")
-def delete_case(case_id: str):
+def delete_case(case_id: str, request: Request):
+    require_case_owner(request, case_id)
     case_dir = case_dir_or_404(case_id)
     ensure_case_free(case_id)
     shutil.rmtree(case_dir)
@@ -281,7 +297,7 @@ def delete_case(case_id: str):
 
 
 @router.post("/{case_id}/clone")
-def clone_case(case_id: str, new_name: str = Query(..., min_length=1, max_length=120)):
+def clone_case(case_id: str, request: Request, new_name: str = Query(..., min_length=1, max_length=120)):
     source = case_dir_or_404(case_id)
 
     new_id = uuid.uuid4().hex[:12]
@@ -296,8 +312,11 @@ def clone_case(case_id: str, new_name: str = Query(..., min_length=1, max_length
     shutil.copytree(source, target, ignore=shutil.ignore_patterns("VTK", "processor*"))
 
     meta = read_meta(target)
+    identity = current_identity(request)
     meta["id"] = new_id
     meta["name"] = new_name
+    meta["owner"] = None if identity.get("source") == "anonymous" else identity.get("username")
+    meta["shared_with"] = []
     meta["created_at"] = datetime.now(timezone.utc).isoformat()
     meta["last_job_id"] = None
     # lo storico run appartiene al caso originale: nel clone i job_id
@@ -307,6 +326,38 @@ def clone_case(case_id: str, new_name: str = Query(..., min_length=1, max_length
 
     write_meta(target, meta)
 
+    return meta
+
+
+class ShareRequest(BaseModel):
+    users: list[str] = Field(default_factory=list, max_length=100)
+
+
+@router.put("/{case_id}/share")
+def share_case(case_id: str, payload: ShareRequest, request: Request):
+    """Sostituisce l'elenco degli utenti con cui il caso e' condiviso.
+
+    Solo proprietario o admin. I nomi devono corrispondere a utenti reali
+    (o all'account di bootstrap), cosi' un refuso non crea una condivisione
+    fantasma.
+    """
+    require_case_owner(request, case_id)
+    case_dir = case_dir_or_404(case_id)
+    meta = read_meta(case_dir)
+    owner = meta.get("owner")
+    known = {u["username"] for u in users.list_users()}
+    known.add((settings.auth_username or "").strip().lower())
+    names: list[str] = []
+    for raw in payload.users:
+        name = users.normalize_username(raw)
+        if not name:
+            continue
+        if name not in known:
+            raise HTTPException(status_code=404, detail=f"Utente non trovato: {name}")
+        if name != owner and name not in names:
+            names.append(name)
+    meta["shared_with"] = sorted(names)
+    write_meta(case_dir, meta)
     return meta
 
 

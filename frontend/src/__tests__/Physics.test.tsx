@@ -45,6 +45,11 @@ describe('PhysicsWizard', () => {
 
     fireEvent.click(screen.getByText('Laminare'))
     expect(useWizardStore.getState().physicsConfig.turbulenceModel).toBe('laminar')
+
+    fireEvent.click(screen.getByText('LES (WALE)'))
+    expect(useWizardStore.getState().physicsConfig.turbulenceModel).toBe('LES')
+    fireEvent.click(screen.getByText('DES (k-ω SST)'))
+    expect(useWizardStore.getState().physicsConfig.turbulenceModel).toBe('DES')
   })
 
   it('accetta pressione e temperatura come numeri', () => {

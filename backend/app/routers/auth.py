@@ -32,7 +32,7 @@ def auth_mode():
     """
 
     return {
-        "required": sessions.auth_enabled(),
+        "required": sessions.auth_enabled() or bool(settings.api_key),
         "username": settings.auth_username if sessions.auth_enabled() else None,
         "session_ttl_hours": settings.session_ttl_hours,
         "store": sessions.store_kind(),
@@ -58,12 +58,13 @@ def login(payload: LoginRequest, request: Request, response: Response):
             detail="Troppi tentativi di accesso: riprova tra qualche minuto.",
         )
 
-    if not sessions.authenticate(payload.username, payload.password):
+    username = sessions.authenticate_user(payload.username, payload.password)
+    if not username:
         sessions.register_failed_attempt(client_key)
         raise HTTPException(status_code=401, detail="Utente o password non corretti")
 
     sessions.reset_attempts(client_key)
-    session = sessions.create_session(settings.auth_username)
+    session = sessions.create_session(username)
 
     response.set_cookie(
         sessions.SESSION_COOKIE,
@@ -78,6 +79,7 @@ def login(payload: LoginRequest, request: Request, response: Response):
     return {
         "authenticated": True,
         "username": session["username"],
+        "role": sessions.role_for(session["username"]),
         "expires_at": session["expires_at"],
     }
 
@@ -98,10 +100,12 @@ def current_session(request: Request):
 
     record = sessions.get_session(request.cookies.get(sessions.SESSION_COOKIE))
 
+    role = sessions.role_for(record["username"]) if record else None
     return {
         "authenticated": record is not None,
         "username": record["username"] if record else None,
+        "role": role,
         "expires_at": record["expires_at"] if record else None,
-        "required": sessions.auth_enabled(),
+        "required": sessions.auth_enabled() or bool(settings.api_key),
         "now": int(time.time()),
     }

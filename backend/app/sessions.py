@@ -81,7 +81,9 @@ def auth_enabled() -> bool:
     if mode == "password":
         return True
 
-    return bool(settings.auth_password or settings.auth_password_hash)
+    from app import users
+
+    return bool(settings.auth_password or settings.auth_password_hash or users.has_any_user())
 
 
 def hash_password(password: str, salt: bytes | None = None) -> str:
@@ -146,24 +148,40 @@ def has_credentials() -> bool:
     chi installa il servizio cerca l'errore nel posto sbagliato.
     """
 
-    return _configured_password_hash() is not None
+    from app import users
+
+    return _configured_password_hash() is not None or users.has_any_enabled_user()
+
+
+def authenticate_user(username: str, password: str) -> str | None:
+    """Username canonico se le credenziali sono valide, altrimenti None.
+
+    Controlla prima gli utenti in ``users.json`` e poi l'account di
+    bootstrap da ``AUTH_USERNAME``/``AUTH_PASSWORD`` (compatibilità con i
+    deploy esistenti).
+    """
+
+    from app import users
+
+    return users.authenticate_user(username, password)
 
 
 def authenticate(username: str, password: str) -> bool:
-    stored = _configured_password_hash()
-    if not stored:
-        return False
+    return authenticate_user(username, password) is not None
 
-    # Confronto su entrambi i campi senza uscite anticipate: un tempo di
-    # risposta diverso per "utente sbagliato" e "password sbagliata"
-    # rivelerebbe quale dei due e' corretto.
-    user_ok = hmac.compare_digest(
-        (username or "").strip().lower().encode("utf-8"),
-        (settings.auth_username or "").strip().lower().encode("utf-8"),
-    )
-    password_ok = verify_password(password or "", stored)
 
-    return user_ok and password_ok
+def role_for(username: str | None) -> str:
+    if not username:
+        return "user"
+
+    from app import users
+
+    record = users.get_user(username)
+    if record is not None:
+        return record.get("role", "user")
+    if username.strip().lower() == (settings.auth_username or "").strip().lower():
+        return "admin"
+    return "user"
 
 
 def create_session(username: str) -> dict:

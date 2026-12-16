@@ -35,9 +35,9 @@ if grep -q '^REDIS_PASSWORD=cambia-questa-password' .env; then
 fi
 
 # Il frontend non si costruisce piu' qui: lo costruisce l'immagine dell'API
-# (backend/Dockerfile, stage "frontend") e docker-compose le passa API_KEY
-# come VITE_API_KEY. Serviva Node sul host solo per questo, e un dist/
-# rimasto indietro rispetto al codice veniva servito comunque.
+# (backend/Dockerfile, stage "frontend"). Serviva Node sul host solo per
+# questo, e un dist/ rimasto indietro rispetto al codice veniva servito
+# comunque.
 
 echo "Build immagini Docker (API + frontend + worker, puo' richiedere minuti)..."
 docker compose build

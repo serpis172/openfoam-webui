@@ -24,7 +24,7 @@ export function availablePatches(mesh: MeshSettings, stlFileName?: string | null
   // Caso 2D: blockMesh aggiunge le due facce lungo z, che vanno dichiarate
   // `empty` (altrimenti il solver tratta il caso come 3D con una sola cella
   // di spessore). Sincronizzato con backend/app/models.py.
-  if (mesh.dimension === '2d') {
+  if (mesh.dimension === '2d' || mesh.dimension === 'wedge') {
     patches.add('front')
     patches.add('back')
   }
@@ -58,8 +58,9 @@ export function defaultBoundaryConditions(mesh: MeshSettings, stlFileName?: stri
   for (const p of patches) {
     if (p === 'inlet' || p === 'outlet' || p === 'walls') continue
     if (p === 'front' || p === 'back') {
-      // 2D: facce di tipo empty, mai pareti
-      conds.push(makeBc('empty', { name: p, patchName: p }))
+      // 2D: facce empty; wedge: facce del settore assialsimmetrico
+      const type: BCType = mesh.dimension === 'wedge' ? 'wedge' : 'empty'
+      conds.push(makeBc(type, { name: p, patchName: p }))
       continue
     }
     conds.push(makeBc('wall', { name: p, patchName: p }))

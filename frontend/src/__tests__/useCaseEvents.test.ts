@@ -101,7 +101,7 @@ describe('useCaseEvents', () => {
   })
 
   it.each([
-    [4401, 'API key mancante o non valida'],
+    [4401, 'sessione mancante o non valida'],
     [4404, 'caso non trovato'],
   ])('non ritenta piu\' dopo la chiusura fatale %i', (code, reason) => {
     const { result } = renderHook(() => useCaseEvents('case-1'))
@@ -184,21 +184,15 @@ describe('useCaseEvents', () => {
     expect(result.current.connected).toBe(true)
   })
 
-  it('manda la API key come primo messaggio quando e configurata', async () => {
+  it('non manda nessuna chiave API nel messaggio di apertura (usa il cookie di sessione)', () => {
     vi.stubEnv('VITE_API_KEY', 'chiave-di-prova')
-    vi.resetModules()
-    const fresh = await import('@/hooks/useCaseEvents')
-
-    renderHook(() => fresh.useCaseEvents('case-7'))
-    // la socket e' la prima creata dopo il reset del modulo
+    renderHook(() => useCaseEvents('case-7'))
     const last = FakeWebSocket.instances[FakeWebSocket.instances.length - 1]
     expect(last.url).toContain('/api/jobs/case/case-7/ws')
 
     last.open()
-    expect(last.sent).toEqual([JSON.stringify({ type: 'auth', api_key: 'chiave-di-prova' })])
-
+    expect(last.sent).toEqual([])
     vi.unstubAllEnvs()
-    vi.resetModules()
   })
 
   it('chiude la socket e annulla il retry allo smontaggio', () => {

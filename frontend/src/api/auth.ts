@@ -10,6 +10,7 @@ export interface AuthMode {
 export interface SessionInfo {
   authenticated: boolean
   username: string | null
+  role?: 'admin' | 'user' | null
   expires_at: number | null
   required: boolean
 }
@@ -20,7 +21,7 @@ export const authApi = {
   session: () => get<SessionInfo>('/auth/session'),
 
   login: (username: string, password: string) =>
-    post<{ authenticated: boolean; username: string; expires_at: number }>(
+    post<{ authenticated: boolean; username: string; role?: 'admin' | 'user'; expires_at: number }>(
       '/auth/login',
       { username, password },
     ),

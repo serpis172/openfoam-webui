@@ -1265,9 +1265,25 @@ Playwright in CI: Docker, cfMesh reale, OpenFOAM e GPU non sono disponibili in q
 
 * **Fase 5**: build Docker, cfMesh reale, OpenFOAM e GPU non eseguibili in questa VM (niente
   `docker`, `simpleFoam`/`blockMesh`, `nvidia-smi`). Il job e2e in CI copre Playwright e axe.
-* Resta il §C del 4° audit: un solo account, `API_KEY` build-time nel bundle, LES/DES bloccati,
-  mesh `wedge` non generata, GPU non misurata.
+* **GPU non misurata**: `scripts/gpu_benchmark.py` è pronto, ma il confronto GAMG vs OGL
+  (`none`/`omp`/`cuda`) richiede una macchina con GPU e va eseguito là.
 * Il job `e2e` è stato provato in locale ma non ancora su GitHub Actions.
+
+## 10° ciclo — chiusura del §C del 4° audit (16/12/2026)
+
+| # | Task | Esito | Verifica |
+|---|---|---|---|
+| 1 | Account locali e ruoli | `backend/app/users.py`, `/api/users`, UI Utenti (admin/user, ultimo admin protetto) | `test_users_roles.py`; backend 282/5; UI `UsersCard.test.tsx` |
+| 2 | Casi per utente e condivisione | `owner`/`shared_with`, filtro elenco, accessi su job/WS/terminal/file, `PUT /cases/{id}/share`, dialogo Condividi | `test_users_roles.py`; `ShareDialog.test.tsx` |
+| 3 | API_KEY fuori dal bundle | rimossa da frontend, Dockerfile, compose, setup e `.env.example`; cookie di sessione per il browser; `API_KEY` solo per script/CI | `Viewport.test.tsx`, `useCaseEvents.test.ts`, `tsc`, build |
+| 4 | LES/DES | WALE, Smagorinsky, kOmegaSSTDES, SpalartAllmarasDES; `simulationType LES`, campi `nut`/`k`/`omega`/`nuTilda`; pulsanti Fisica | `test_les_wedge.py`; frontend `configMapping`/`Physics` |
+| 5 | Mesh wedge | `dimension: wedge` solo blockMesh, 5° attorno a x, `front`/`back` wedge; UI e BC | `test_les_wedge.py`; frontend `availablePatches`/`BoundaryConditions` |
+| 6 | GPU benchmark | `scripts/gpu_benchmark.py` (`none`/`omp`/`cuda`, tempi e speedup) | script compilato; **non eseguito** (VM senza GPU/Docker) |
+| 7 | Documentazione | README IT/EN, API IT/EN, DEPLOY IT/EN, SECURITY, CHANGELOG | lettura e coerenza con il codice |
+
+**Stato**: backend 282 passati/5 saltati, worker 102/1, frontend 50 file/384 test con copertura
+97,21/88,97/96,87/97,88 (soglie 96/87/96/97), `tsc`, ESLint e `vite build` verdi. Restano non
+verificabili in VM: build Docker, OpenFOAM/cfMesh reali e misura GPU.
 
 ## D. Percentuale aggiornata
 

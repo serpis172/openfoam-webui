@@ -1,10 +1,9 @@
 import axios from 'axios'
 
 const API_BASE = '/api'
-// ponytail: chiave letta da env a build-time. Se non impostata, il
-// backend gira senza auth (vedi API_KEY in config.py) e l'header viene
-// ignorato lato server.
-const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
+// Nessuna chiave API nel bundle: il browser usa il cookie di sessione
+// HttpOnly (login) emesso da /api/auth/login. L'header X-API-Key resta
+// solo per script e client esterni.
 
 export function formatApiError(err: unknown): string {
   const anyErr = err as any
@@ -52,7 +51,6 @@ export const apiClient = axios.create({
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
-    ...(API_KEY ? { 'X-API-Key': API_KEY } : {}),
   },
 })
 
@@ -114,10 +112,9 @@ export async function upload<T>(url: string, formData: FormData): Promise<T> {
   return response.data
 }
 
-// ponytail: un <a href> nativo non porta l'header X-API-Key (lo aggiunge
-// solo axios/fetch via JS), quindi se API_KEY e' configurata un link
-// diretto a /api/files/.../download-all darebbe 401. Scarico via axios
-// (header incluso) e forzo il download lato client con un blob URL.
+// Un link <a href> nativo non gestisce gli errori in modo utile (es. 401
+// con sessione scaduta): scarico via axios (cookie di sessione incluso) e
+// forzo il download lato client con un blob URL.
 export async function downloadBlob(url: string, filename: string): Promise<void> {
   const response = await apiClient.get(url, { responseType: 'blob' })
   const blobUrl = URL.createObjectURL(response.data)

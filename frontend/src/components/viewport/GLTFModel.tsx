@@ -10,10 +10,9 @@ interface GLTFModelProps {
 }
 
 export function GLTFModel({ url, wireframe = false, color = '#34d399' }: GLTFModelProps) {
-  const gltf = useLoader(GLTFLoader, url, loader => {
-    const apiKey = import.meta.env.VITE_API_KEY as string | undefined
-    if (apiKey) loader.setRequestHeader({ 'X-API-Key': apiKey })
-  })
+  // Il GLB è sulla stessa origine dell'API: il browser manda da solo il
+  // cookie di sessione HttpOnly, nessuna chiave API nel bundle.
+  const gltf = useLoader(GLTFLoader, url)
   const { camera, controls } = useThree() as any
 
   useEffect(() => {

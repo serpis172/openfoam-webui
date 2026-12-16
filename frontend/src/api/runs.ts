@@ -126,7 +126,7 @@ export const runsApi = {
     get<LogContent>(`/jobs/case/${caseId}/log/${encodeURIComponent(logName)}`, params),
 
   /** Scarica il log intero via axios: un <a href> non manderebbe l'header
-   *  X-API-Key quando l'auth a chiave è attiva. */
+   *  cookie di sessione HttpOnly; nessuna header API key nel browser. */
   downloadLog: (caseId: string, logName: string) =>
     downloadBlob(`/jobs/case/${caseId}/log/${encodeURIComponent(logName)}/download`, logName),
 

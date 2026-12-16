@@ -135,15 +135,16 @@ describe('GLTFModel', () => {
     return rendered
   }
 
-  it('invia la API key al loader quando è configurata', () => {
+  it('non legge nessuna chiave API dal bundle per il loader', () => {
     vi.stubEnv('VITE_API_KEY', 'segreta')
-    const setRequestHeader = vi.fn()
     h.useLoader.mockImplementationOnce((_loader: unknown, _url: unknown, init?: (l: unknown) => void) => {
+      // il loader non deve ricevere header con chiavi API: usa il cookie di sessione
+      const setRequestHeader = vi.fn()
       init?.({ setRequestHeader })
+      expect(setRequestHeader).not.toHaveBeenCalled()
       return { scene: new THREE.Group() }
     })
     render(<GLTFModel url="/api/model.glb" />)
-    expect(setRequestHeader).toHaveBeenCalledWith({ 'X-API-Key': 'segreta' })
     vi.unstubAllEnvs()
   })
 

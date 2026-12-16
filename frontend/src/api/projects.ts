@@ -1,4 +1,4 @@
-import { get, post, patch, del } from './client'
+import { get, post, patch, put, del } from './client'
 import type { Project, ProjectListResponse, CreateProjectRequest } from '@/types/project'
 
 interface RawCaseMeta {
@@ -11,6 +11,8 @@ interface RawCaseMeta {
   updated_at: string
   last_job_id?: string | null
   has_thumbnail?: boolean
+  owner?: string | null
+  shared_with?: string[]
 }
 
 // ponytail: il backend (CaseMeta in models.py) non ha mai avuto un
@@ -37,6 +39,8 @@ function normalizeProject(raw: RawCaseMeta): Project {
     tags: [],
     lastRunId: raw.last_job_id ?? undefined,
     hasThumbnail: raw.has_thumbnail ?? false,
+    owner: raw.owner ?? null,
+    sharedWith: raw.shared_with ?? [],
   }
 }
 
@@ -74,4 +78,9 @@ export const projectsApi = {
 
   validate: (id: string) =>
     post<{ valid: boolean; errors: string[]; warnings: string[] }>(`/validation/${id}/validate`),
+
+  share: async (id: string, users: string[]): Promise<Project> => {
+    const res = await put<RawCaseMeta>(`/cases/${id}/share`, { users })
+    return normalizeProject(res)
+  },
 }

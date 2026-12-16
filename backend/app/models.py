@@ -21,7 +21,11 @@ ALLOWED_SOLVERS = {
 }
 ALLOWED_TURBULENCE_MODELS = {
     "kOmegaSST", "kEpsilon", "SpalartAllmaras", "realizableKE", "RNGkEpsilon",
+    # LES (subgrid model WALE/Smagorinsky) e DES ibrido (simulationType LES in OpenFOAM)
+    "WALE", "Smagorinsky", "kOmegaSSTDES", "SpalartAllmarasDES",
 }
+LES_TURBULENCE_MODELS = {"WALE", "Smagorinsky"}
+DES_TURBULENCE_MODELS = {"kOmegaSSTDES", "SpalartAllmarasDES"}
 
 
 class CaseCreate(BaseModel):
@@ -247,7 +251,7 @@ class MeshSettings(BaseModel):
     @field_validator("dimension")
     @classmethod
     def known_dimension(cls, v: str) -> str:
-        allowed = {"2d", "3d"}
+        allowed = {"2d", "3d", "wedge"}
         if v not in allowed:
             raise ValueError(
                 f"dimension non supportata: {v!r} (ammesse: {', '.join(sorted(allowed))})"
@@ -303,9 +307,9 @@ class MeshSettings(BaseModel):
         # lungo z, vedi generate_block_mesh_dict). snappyHexMesh e cfMesh non
         # li generano: con dimension="2d" la config passava la validazione e
         # il solver falliva dopo, con un errore OpenFOAM poco leggibile.
-        if self.dimension == "2d" and self.mesh_type != "blockMesh":
+        if self.dimension != "3d" and self.mesh_type != "blockMesh":
             raise ValueError(
-                "dimension '2d' e' supportata solo con mesh_type 'blockMesh': "
+                f"dimension {self.dimension!r} e' supportata solo con mesh_type 'blockMesh': "
                 f"{self.mesh_type} non genera i patch 'front' e 'back', quindi il "
                 "solver fallirebbe subito. Usa la mesh 3D oppure blockMesh."
             )
@@ -439,7 +443,7 @@ class CaseConfig(BaseModel):
         # Caso 2D: generate_block_mesh_dict aggiunge i due patch di faccia,
         # che devono essere di tipo `empty` (altrimenti il solver tratta il
         # caso come 3D con una sola cella di spessore).
-        if self.mesh.dimension == "2d":
+        if self.mesh.dimension in ("2d", "wedge"):
             patches.update({"front", "back"})
 
         if self.mesh.mesh_type == "cfMesh" and self.mesh.cfmesh_domain == "external":

@@ -112,7 +112,8 @@ The volumes stay. Check `GET /api/health`: the version must change.
   volume permissions.
 - The API keeps one results mesh in memory. Very large cases need enough RAM
   and `mem_limit` (the compose file uses 8 GB for the API).
-- `API_KEY` is embedded in the JavaScript bundle: it is a padlock on the port,
-  not per-user authentication. `AUTH_PASSWORD` adds a real login page and a
-  session cookie, but it is still one account. For more users, use proxy
-  authentication.
+- `API_KEY` is no longer embedded in the JavaScript bundle: it is for scripts
+  and CI. The browser uses session-cookie login; local accounts (admin/user
+  roles, case sharing) are managed in Settings. With `API_KEY` set the UI still
+  needs an account or `AUTH_PASSWORD`. For Internet-facing cases keep a TLS
+  reverse proxy in front.

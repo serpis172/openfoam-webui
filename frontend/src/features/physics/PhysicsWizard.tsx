@@ -243,6 +243,32 @@ export function PhysicsWizard() {
                 {t('Ottimo per aerodinamica')}
               </p>
             </button>
+            <button
+              onClick={() => setPhysicsConfig({ turbulenceModel: 'LES' })}
+              className={`p-4 rounded-lg border-2 text-left transition-all ${
+                physicsConfig.turbulenceModel === 'LES'
+                  ? 'border-primary bg-primary/5'
+                  : 'border-border hover:border-primary/50'
+              }`}
+            >
+              <h3 className="font-medium text-sm mb-1">LES (WALE)</h3>
+              <p className="text-xs text-muted-foreground">
+                {t('Simulazione delle grandi vortici, transient consigliato')}
+              </p>
+            </button>
+            <button
+              onClick={() => setPhysicsConfig({ turbulenceModel: 'DES' })}
+              className={`p-4 rounded-lg border-2 text-left transition-all ${
+                physicsConfig.turbulenceModel === 'DES'
+                  ? 'border-primary bg-primary/5'
+                  : 'border-border hover:border-primary/50'
+              }`}
+            >
+              <h3 className="font-medium text-sm mb-1">DES (k-ω SST)</h3>
+              <p className="text-xs text-muted-foreground">
+                {t('Ibrido RAS/LES per flussi separati')}
+              </p>
+            </button>
           </div>
         </div>
       </CardContent>

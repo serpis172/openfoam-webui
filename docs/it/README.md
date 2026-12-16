@@ -38,7 +38,7 @@ comprimibili, isotermi e con galleggiamento).
 | Monitoraggio | Log e grafico dei residui *iniziali* in tempo reale via WebSocket (fallback a polling). |
 | Risultati | Piano di taglio, clip, linee di flusso, isosuperfici lato server, colormap, slider del tempo, screenshot, export CSV, miniature automatiche in dashboard. Pannello **forze** con Cd/Cl/Cm nel tempo, centro di pressione e bilanciamento. |
 | File | Esplora file, editor di testo per qualunque dizionario, download ZIP del caso, export CSV di forze e residui. |
-| Accesso | Login con password opzionale: cookie di sessione HttpOnly, sessione in Redis (fallback in memoria), hash scrypt, limite di tentativi. In alternativa l'header condiviso `API_KEY`. |
+| Accesso | Account locali con ruoli `admin`/`user`, login con cookie HttpOnly, sessione in Redis (fallback in memoria), hash scrypt, limite di tentativi. Casi propri e condivisi. Per script e CI resta l'header `API_KEY` (non nel bundle JS). |
 
 ## Requisiti
 
@@ -96,7 +96,7 @@ Tutte le impostazioni sono variabili d'ambiente lette da `.env`.
 | Variabile | Default | Significato |
 |---|---|---|
 | `REDIS_PASSWORD` | — (obbligatoria) | Password di Redis. Solo alfanumerica (finisce in un URL). |
-| `API_KEY` | vuota | Se impostata, ogni chiamata `/api` richiede l'header `X-API-Key`; la WebSocket si autentica col primo messaggio. **Impostala prima di esporre il servizio.** |
+| `API_KEY` | vuota | Per script e CI: se impostata, ogni chiamata `/api` richiede l'header `X-API-Key`; la WebSocket si autentica col primo messaggio. La UI usa il login con cookie; con `API_KEY` impostata serve un account. **Impostala prima di esporre il servizio.** |
 | `AUTH_MODE` | `auto` | `auto` attiva il login appena c'è una password, `password` lo impone, `off` lo disattiva. |
 | `AUTH_USERNAME` | `admin` | Nome utente del login. |
 | `AUTH_PASSWORD` | vuota | Password del login. Se resta vuota non compare nessuna pagina di login. |
@@ -110,8 +110,7 @@ Tutte le impostazioni sono variabili d'ambiente lette da `.env`.
 | `JOB_TIMEOUT_SECONDS` | `86400` | Budget totale di un job. Il solver puo' usarlo tutto; gli step brevi hanno un limite proprio piu' corto (`blockMesh` 15 min, `checkMesh` 10 min, `snappyHexMesh`/`reconstructPar`/`foamToVTK` 1 h). |
 | `DEFAULT_PROCESSORS` | `4` | Rank MPI di default. |
 
-Variabile di build del frontend: `VITE_API_KEY` — `docker compose` passa automaticamente la tua `API_KEY` al build dell'immagine (`--build-arg VITE_API_KEY=…` se costruisci l'immagine a mano).
-Attenzione: la chiave finisce nel bundle JavaScript, è un lucchetto sulla porta e non un'autenticazione per utente. Per il login dal browser usa `AUTH_PASSWORD`: la UI mostra la pagina di login e ogni richiesta porta il cookie di sessione. Resta comunque un solo account, non una gestione utenti. Per uso multi-utente o esposto su Internet metti davanti un reverse proxy con autenticazione vera.
+`VITE_API_KEY` è stato rimosso: nessuna chiave API finisce più nel bundle JavaScript. Per il browser si usa il login con cookie di sessione (`AUTH_PASSWORD` come admin di bootstrap, poi altri account da Impostazioni → Utenti). Gli amministratori vedono tutti i casi e gestiscono utenti; gli utenti standard vedono i propri casi e quelli condivisi (pulsante Condividi nel progetto). Per uso esposto su Internet metti comunque davanti un reverse proxy con TLS.
 
 ## Il workspace
 
@@ -228,7 +227,7 @@ fidarti di un numero. Se manca `libOGL.so` il solver si ferma con un errore Open
 |---|---|
 | `Authentication required` nei job | `REDIS_PASSWORD` contiene caratteri da codificare in URL. Usa solo alfanumerici. |
 | I job non partono | `docker compose ps`; controlla i log di `redis` e `worker`. `GET /api/health` riporta `"redis": false` se Redis non è raggiungibile. |
-| 401 su ogni richiesta | `API_KEY` cambiata dopo la build dell'immagine (la chiave è incorporata nel bundle): `docker compose up -d --build`. |
+| 401 su ogni richiesta | Sessione scaduta: rifai login. Se usi `API_KEY` da script, controlla l'header `X-API-Key`; il browser usa il cookie di sessione, non la chiave API. |
 | Pagina bianca dopo l'aggiornamento | Immagine vecchia ancora in esecuzione o cache del browser: `docker compose up -d --build`, poi hard refresh. |
 
 ### Meshing
@@ -295,7 +294,7 @@ docs/      en/ it/ images/
   (fork portato a OpenFOAM v2406) e installa `cartesianMesh` nell'immagine.
 * Niente selezioni con nome / raffinamento per regione dalla vista 3D.
   Vedi [`ROADMAP.md`](../../ROADMAP.md) per stato e motivazioni.
-* Il login è un solo account. Non c'è elenco utenti né proprietà dei casi per utente.
+* Gli account locali sono editabili da Impostazioni → Utenti (solo admin); per SSO/LDAP o permessi granulari per file serve un reverse proxy con autenticazione esterna.
 * Un worker esegue fino a due job insieme (`--concurrency=2`, `--prefetch-multiplier=1`): due casi
   diversi procedono in parallelo, mentre due job sullo stesso caso restano esclusi dal lock Redis
   per caso. I job MPI si dividono le 8 CPU del container: valori alti di `processors` in due job

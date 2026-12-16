@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Residuals } from '@/types/run'
 
-const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
 const MAX_LINES = 600
 const MAX_POINTS = 20000
 
@@ -10,7 +9,7 @@ const MAX_POINTS = 20000
 // quindi la riconnessione si ferma e il motivo arriva alla UI invece di un
 // loop infinito di tentativi.
 const FATAL_CODES: Record<number, string> = {
-  4401: 'Eventi live disattivati: API key mancante o non valida.',
+  4401: 'Eventi live disattivati: sessione mancante o non valida.',
   4404: 'Eventi live disattivati: caso non trovato.',
 }
 
@@ -28,7 +27,7 @@ export interface CaseEvents {
 
 /** Sottoscrive gli eventi live del caso (log, residui, step) via WebSocket
  * (ROADMAP 2.2). Si riconnette con backoff esponenziale; l'autenticazione
- * e' il primo messaggio (i browser non possono impostare header su una WS). */
+ * e' il cookie di sessione (nessuna chiave API nel bundle JS). */
 export function useCaseEvents(caseId: string | undefined): CaseEvents {
   const [state, setState] = useState<CaseEvents>({
     connected: false, residuals: {}, lines: [], step: null, lastEvent: null, error: null,
@@ -49,7 +48,8 @@ export function useCaseEvents(caseId: string | undefined): CaseEvents {
 
       ws.onopen = () => {
         attempts.current = 0
-        if (API_KEY) ws!.send(JSON.stringify({ type: 'auth', api_key: API_KEY }))
+        // L'autenticazione e' il cookie di sessione HttpOnly, inviato dal
+        // browser anche sulla WebSocket stessa-origine.
         setState((s) => ({ ...s, connected: true }))
       }
 

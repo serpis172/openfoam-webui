@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { apiClient } from '@/api/client'
 
-/** Scarica una risorsa protetta da API key (immagini, GLB...) e ritorna un
- * blob URL utilizzabile in <img src>. Un <img src="/api/..."> nativo non
- * puo' mandare l'header X-API-Key, quindi con auth attiva darebbe 401. */
+/** Scarica una risorsa protetta (immagini, GLB...) tramite axios e ritorna un
+ * blob URL utilizzabile in <img src>. Il cookie di sessione viene inviato
+ * con withCredentials; un <img src> nativo non permette di gestire il 401
+ * come fa il client axios. */
 export function useAuthedObjectUrl(path: string | null | undefined): string | null {
   const [url, setUrl] = useState<string | null>(null)
 

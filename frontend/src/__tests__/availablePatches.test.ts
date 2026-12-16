@@ -20,6 +20,10 @@ describe('availablePatches', () => {
     const m: MeshSettings = { ...defaultMeshSettings, meshType: 'blockMesh', dimension: '2d' }
     expect(availablePatches(m)).toEqual(['back', 'front', 'inlet', 'outlet', 'walls'])
   })
+  it('wedge blockMesh -> aggiunge front e back', () => {
+    const m: MeshSettings = { ...defaultMeshSettings, meshType: 'blockMesh', dimension: 'wedge' }
+    expect(availablePatches(m)).toEqual(['back', 'front', 'inlet', 'outlet', 'walls'])
+  })
 })
 
 describe('defaultBoundaryConditions', () => {
@@ -38,5 +42,11 @@ describe('defaultBoundaryConditions', () => {
     const bcs = defaultBoundaryConditions(m)
     expect(bcs.find((b) => b.patchName === 'front')?.type).toBe('empty')
     expect(bcs.find((b) => b.patchName === 'back')?.type).toBe('empty')
+  })
+  it('wedge crea front e back come wedge', () => {
+    const m: MeshSettings = { ...defaultMeshSettings, meshType: 'blockMesh', dimension: 'wedge' }
+    const bcs = defaultBoundaryConditions(m)
+    expect(bcs.find((b) => b.patchName === 'front')?.type).toBe('wedge')
+    expect(bcs.find((b) => b.patchName === 'back')?.type).toBe('wedge')
   })
 })

@@ -1,7 +1,7 @@
 export type AnalysisType = 'steady' | 'transient'
 export type Compressibility = 'incompressible' | 'compressible'
 export type ThermalMode = 'isothermal' | 'heatTransfer'
-export type TurbulenceModel = 'laminar' | 'kEpsilon' | 'kOmegaSST' | 'SpalartAllmaras' | 'LES'
+export type TurbulenceModel = 'laminar' | 'kEpsilon' | 'kOmegaSST' | 'SpalartAllmaras' | 'LES' | 'DES'
 
 export interface PhysicsConfig {
   analysisType: AnalysisType

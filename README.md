@@ -27,14 +27,14 @@
 - **Live monitoring** — WebSocket stream of logs and *initial* residuals; automatic fallback to polling.
 - **Server-side post-processing** — slice, clip, streamlines and iso-surfaces computed with PyVista and drawn with three.js. No separate viewer container.
 - **Safe by construction** — every value written into an OpenFOAM dictionary is typed or whitelisted, every generated file is re-parsed with foamlib, per-case Redis lock prevents concurrent jobs on the same case.
-- **Access control** — optional password login with an HttpOnly session cookie (sessions in Redis, scrypt hash, rate-limited login) or a shared `API_KEY` header.
+- **Access control** — local user accounts with roles (`admin`/`user`), case ownership and sharing, login with HttpOnly session cookie (sessions in Redis, scrypt hash, rate-limited login). A shared `API_KEY` header stays for scripts and CI; it is never embedded in the browser bundle.
 - **Optional GPU linear solvers** via [OGL](https://github.com/hpsim/OGL) (experimental).
 
 ## Quick start
 
 ```bash
 git clone https://github.com/serpis172/openfoam-webui.git && cd openfoam-webui
-cp .env.example .env          # set REDIS_PASSWORD (alphanumeric), API_KEY and (optional) AUTH_PASSWORD
+cp .env.example .env          # set REDIS_PASSWORD (alphanumeric), API_KEY and an admin AUTH_PASSWORD
 bash scripts/setup.sh         # builds the Docker images (frontend included) and starts everything
 ```
 
@@ -55,7 +55,7 @@ Engineering logs (single language): [`ROADMAP.md`](ROADMAP.md) (IT, with impleme
 ## License and security
 
 MIT — see [LICENSE](LICENSE). How to report a vulnerability, and the honest threat model
-(`API_KEY` is a padlock on the port; the optional password login is a single account, not multi-user management)
+(local accounts with admin/user roles and case sharing; `API_KEY` is for scripts/CI and is not in the browser bundle)
 are in [SECURITY.md](SECURITY.md).
 
 ## Credits and third-party components

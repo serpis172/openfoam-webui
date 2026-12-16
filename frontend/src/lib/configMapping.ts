@@ -18,10 +18,10 @@ const TURBULENCE_MODEL_MAP: Record<string, string> = {
   kOmegaSST: 'kOmegaSST',
   kEpsilon: 'kEpsilon',
   SpalartAllmaras: 'SpalartAllmaras',
-  // 'LES' non e' un RASModel: in OpenFOAM richiede un simulationType e
-  // un dict turbulenceProperties strutturati diversamente. Non ancora
-  // supportato: chi lo seleziona viene bloccato con un messaggio chiaro
-  // invece di mandare una config che il worker interpreterebbe male.
+  // OpenFOAM li scrive con simulationType LES: WALE e' il modello SGS,
+  // kOmegaSSTDES e' il DES ibrido SST (vedi foam_templates/dicts.py).
+  LES: 'WALE',
+  DES: 'kOmegaSSTDES',
 }
 
 // Le proprietà materiale vengono da materials.ts (frontend/src/lib), la
@@ -87,9 +87,9 @@ export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string) {
   // cfMesh il solver fallirebbe subito. Il backend rifiuta la stessa
   // combinazione; qui il messaggio arriva prima, in italiano, durante la
   // validazione.
-  if (dimension === '2d' && mesh.meshType !== 'blockMesh') {
+  if (dimension !== '3d' && mesh.meshType !== 'blockMesh') {
     throw new ConfigMappingError(
-      `Il caso 2D e' disponibile solo con blockMesh: ${mesh.meshType} non crea i patch front/back. Scegli blockMesh oppure torna a 3D.`
+      `La dimensione ${dimension} e' disponibile solo con blockMesh: ${mesh.meshType} non crea i patch front/back. Scegli blockMesh oppure torna a 3D.`
     )
   }
   return {
@@ -260,21 +260,23 @@ export function buildCaseConfig(input: {
   // ha scelto 2D dopo aver definito le BC, front/back mancano e il solver si
   // fermerebbe con "Cannot find patchField entry". Le si aggiunge qui, con il
   // tipo empty che e' l'unico corretto per le facce di un caso 2D.
-  if ((input.mesh.dimension ?? '3d') === '2d') {
+  const dimension = input.mesh.dimension ?? '3d'
+  if (dimension === '2d' || dimension === 'wedge') {
+    const faceType = dimension === 'wedge' ? 'wedge' : 'empty'
     for (const face of ['front', 'back'] as const) {
       if (boundaries.some(b => b.name === face)) continue
       boundaries.push({
         name: face,
-        patch_type: 'empty',
-        U_type: 'empty',
+        patch_type: faceType,
+        U_type: faceType,
         U_value: [0, 0, 0],
-        p_type: 'empty',
+        p_type: faceType,
         p_value: 0,
         T_type: 'zeroGradient',
         T_value: input.physics.temperature ?? 300,
-        k_type: 'empty',
+        k_type: faceType,
         k_value: 0,
-        omega_type: 'empty',
+        omega_type: faceType,
         omega_value: 0,
       })
     }

@@ -13,7 +13,8 @@ export interface Project {
   lastRunId?: string
   /** true se il worker ha prodotto una miniatura dei risultati */
   hasThumbnail?: boolean
-  owner?: string
+  owner?: string | null
+  sharedWith?: string[]
 }
 
 export interface ProjectListResponse {

@@ -2,7 +2,7 @@
 
 > 🇮🇹 [Versione italiana](../it/API.md) · interactive docs at `/docs` (Swagger) when the API is running.
 
-Base URL `http://localhost:8000/api`. If `API_KEY` is set, send `X-API-Key: <key>` on every HTTP request.
+Base URL `http://localhost:8000/api`. For scripts and external clients, if `API_KEY` is set send `X-API-Key: <key>` on every HTTP request (the WebSocket accepts `{"type":"auth","api_key":"…"}` as first message). The browser never uses the header: it logs in with an HttpOnly session cookie; with `API_KEY` set an account is required (`AUTH_PASSWORD` or users created via `/api/users`).
 Errors are JSON `{"detail": "…"}`; validation errors (422) list the offending fields.
 
 ## Health
@@ -15,22 +15,27 @@ Errors are JSON `{"detail": "…"}`; validation errors (422) list the offending 
 
 | | |
 |---|---|
-| `GET /auth/mode` | `{mode: "single"}` (the deployment uses a single account). |
+| `GET /auth/mode` | `{required, username, session_ttl_hours, store}`: whether login is required (local account or `API_KEY`). |
 | `POST /auth/login` | `{username, password}` → sets the `ofw_session` HttpOnly cookie. Rate limited (10 attempts / 5 min per IP). |
 | `POST /auth/logout` | Revokes the session. |
-| `GET /auth/session` | `{authenticated, username}` for the current cookie. |
+| `GET /auth/session` | `{authenticated, username, role, expires_at, required}` for the current cookie. |
+| `GET /users/` | User list (admin only): `{users:[{username, role, disabled, created_at}]}`. |
+| `POST /users/` | `{username, password, role}` (admin). Password ≥ 8 characters; **409** if it exists, **422** if invalid. |
+| `PATCH /users/{username}` | `{password?, role?, disabled?}` (admin). The last active admin cannot be disabled or deleted. |
+| `DELETE /users/{username}` | Delete a user (admin). |
 
 ## Cases
 
 | Method & path | Notes |
 |---|---|
-| `POST /cases/` | `{name, description?, solver}` → case meta (`id`). |
-| `GET /cases/` | List with meta. Query: `q`, `solver`, `status` (`draft` = never run, `ready` = has a run), `updated_after` (ISO 8601), `page`, `size`. `has_thumbnail` tells whether `postProcessing/thumb_p.png` exists. |
+| `POST /cases/` | `{name, description?, solver}` → case meta (`id`, `owner`, `shared_with`). |
+| `GET /cases/` | List with meta, filtered per user (admin: all; user: own and shared; legacy cases without `owner`: all). Query: `q`, `solver`, `status`, `updated_after`, `page`, `size`. |
 | `GET /cases/{id}` | Meta + `config`. |
 | `PATCH /cases/{id}` | `{name?, description?}`. **409** if a job runs. |
 | `GET /cases/{id}/patches` | Available mesh patches for this case (used by the UI for BC selection). |
 | `POST /cases/{id}/config` | Body `CaseConfig`. Generates all dictionaries. **409** if a job runs, **422** if invalid. |
-| `POST /cases/{id}/clone?new_name=` | Copy without run history. |
+| `PUT /cases/{id}/share` | `{users:[username]}`: replaces the users the case is shared with (owner/admin only). A shared user can view and use the case; only the owner/admin renames, deletes and shares it. |
+| `POST /cases/{id}/clone?new_name=` | Copy without run history (owned by the creator). |
 | `DELETE /cases/{id}` | 409 if a job runs. |
 
 ## Files
@@ -121,3 +126,9 @@ decoders: `backend/app/results_service.py::decode` (Python), `frontend/src/lib/o
 ## Terminal (disabled by default)
 
 `GET /terminal/commands`, `POST /terminal/exec` — whitelisted commands only; needs `ENABLE_TERMINAL=true`.
+
+
+## Turbulence and mesh
+
+- `physics.turbulence` accepts `kOmegaSST`, `kEpsilon`, `SpalartAllmaras`, `realizableKE`, `RNGkEpsilon`, `WALE`, `Smagorinsky` (LES), `kOmegaSSTDES`, `SpalartAllmarasDES` (DES). LES and DES write `simulationType LES` with `LESModel` and the required fields (`nut`, plus `k`/`omega` or `nuTilda`).
+- `mesh.dimension` accepts `3d`, `2d` (blockMesh only, `front`/`back` empty patches) and `wedge` (blockMesh only, 5° axisymmetric sector around the x axis, `front`/`back` wedge patches).

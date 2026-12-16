@@ -19,18 +19,21 @@ not as a library.
 
 ## Threat model, in short
 
-This is a **single-user** tool that runs real CFD jobs on your machine:
+This tool runs real CFD jobs on your machine:
 
-* `API_KEY` is a padlock on the port, not per-user authentication. The key is
-  embedded in the JavaScript bundle when the frontend is built, so anyone who
-  can load the page can read it. For multi-user or Internet-facing deployments
-  put a reverse proxy with real authentication in front and do not publish
-  port 8000.
-* `AUTH_PASSWORD` (or `AUTH_PASSWORD_HASH`) enables the login page: scrypt hash,
-  session in Redis (in-memory fallback), HttpOnly cookie, login rate limit. It is
-  still **one account**, with no user list, roles or per-user cases. Set
-  `SESSION_COOKIE_SECURE=true` only behind HTTPS.
-* Without `API_KEY` and without a password every `/api` route is open to anyone
+* Local accounts live in `DATA_ROOT/users.json` (scrypt hashes) with roles
+  `admin` and `user`. Admins see and manage all cases and users; standard users
+  see their own cases and those shared with them. Sessions are stored in Redis
+  (in-memory fallback), use an HttpOnly cookie, login is rate limited and a
+  disabled/deleted account loses access immediately. `AUTH_USERNAME`/
+  `AUTH_PASSWORD` remain as a bootstrap admin.
+* `API_KEY` is for scripts and CI only (`X-API-Key` header, WebSocket first
+  message). It is **not** embedded in the browser bundle: the UI authenticates
+  with a session cookie. With `API_KEY` set, a browser user still needs a local
+  account or `AUTH_PASSWORD`. For Internet-facing deployments put a reverse
+  proxy with TLS in front and do not publish port 8000.
+* Set `SESSION_COOKIE_SECURE=true` only behind HTTPS.
+* Without `API_KEY` and without any account every `/api` route is open to anyone
   who can reach the host. The API logs a warning at startup; it is meant for
   local development.
 * Jobs execute OpenFOAM in the worker container. File names, solver names,
@@ -45,8 +48,9 @@ This is a **single-user** tool that runs real CFD jobs on your machine:
 
 ## Hardening checklist for a deployment
 
-1. Set `API_KEY` (e.g. `openssl rand -hex 32`) and `REDIS_PASSWORD`
-   (alphanumeric) in `.env` before the first start.
+1. Set `API_KEY` (e.g. `openssl rand -hex 32`), `REDIS_PASSWORD`
+   (alphanumeric) and an admin `AUTH_PASSWORD` in `.env` before the first start,
+   then create any additional users from Settings.
 2. Set `CORS_ORIGINS` to the exact origin you serve from, never `*`.
 3. Keep the worker and Redis on a private network; expose only the API port
    (and only through your reverse proxy).

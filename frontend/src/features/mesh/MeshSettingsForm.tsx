@@ -121,7 +121,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
           {settings.meshType === 'blockMesh' && (
             <div className="mt-3 space-y-2">
               <label className="block text-sm font-medium">{t('Dimensioni del caso')}</label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-3">
                 <button
                   onClick={() => onChange({ dimension: '3d' })}
                   className={`p-3 rounded-lg border-2 text-left transition-all ${
@@ -144,9 +144,20 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                   <h3 className="font-medium text-sm mb-1">2D</h3>
                   <p className="text-xs text-muted-foreground">{t('Un solo strato di celle lungo z')}</p>
                 </button>
+                <button
+                  onClick={() => onChange({ dimension: 'wedge' })}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    settings.dimension === 'wedge'
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <h3 className="font-medium text-sm mb-1">Wedge</h3>
+                  <p className="text-xs text-muted-foreground">{t('Assialsimmetrico, settore di 5°')}</p>
+                </button>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                {t('Con 2D la mesh ha i patch `front` e `back` di tipo empty: le boundary condition su quelle facce vengono create in automatico. Lo spessore del caso è l\'estensione z del dominio. Il 2D è disponibile solo con blockMesh: snappyHexMesh e cfMesh non generano quei patch.')}
+                {t('Con 2D la mesh ha i patch `front` e `back` di tipo empty: le boundary condition su quelle facce vengono create in automatico. Con Wedge la mesh è un settore assialsimmetrico di 5° attorno all\'asse x, con front/back di tipo wedge. Lo spessore del 2D è l\'estensione z del dominio. 2D e Wedge sono disponibili solo con blockMesh: snappyHexMesh e cfMesh non generano quei patch.')}
               </p>
             </div>
           )}

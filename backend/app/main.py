@@ -8,8 +8,8 @@ from fastapi.staticfiles import StaticFiles
 
 from app import sessions
 from app.config import settings
-from app.routers import auth, cases, files, geometry, jobs, results, terminal, validation
-from app.security import require_auth
+from app.routers import auth, cases, files, geometry, jobs, results, terminal, users, validation
+from app.security import require_auth, require_case_access
 from app.version import __version__
 
 logging.basicConfig(
@@ -106,13 +106,15 @@ async def global_exception_handler(request: Request, exc: Exception):
 app.include_router(auth.router, prefix="/api/auth")
 
 _auth = [Depends(require_auth)]
-app.include_router(cases.router, prefix="/api/cases", dependencies=_auth)
-app.include_router(jobs.router, prefix="/api/jobs", dependencies=_auth)
-app.include_router(files.router, prefix="/api/files", dependencies=_auth)
-app.include_router(geometry.router, prefix="/api/geometry", dependencies=_auth)
-app.include_router(results.router, prefix="/api/results", dependencies=_auth)
-app.include_router(validation.router, prefix="/api/validation", dependencies=_auth)
-app.include_router(terminal.router, prefix="/api/terminal", dependencies=_auth)
+_case_auth = [Depends(require_auth), Depends(require_case_access)]
+app.include_router(cases.router, prefix="/api/cases", dependencies=_case_auth)
+app.include_router(jobs.router, prefix="/api/jobs", dependencies=_case_auth)
+app.include_router(files.router, prefix="/api/files", dependencies=_case_auth)
+app.include_router(geometry.router, prefix="/api/geometry", dependencies=_case_auth)
+app.include_router(results.router, prefix="/api/results", dependencies=_case_auth)
+app.include_router(validation.router, prefix="/api/validation", dependencies=_case_auth)
+app.include_router(terminal.router, prefix="/api/terminal", dependencies=_case_auth)
+app.include_router(users.router, prefix="/api/users", dependencies=_auth)
 
 if sessions.auth_enabled() and not sessions.has_credentials():
     logging.warning(

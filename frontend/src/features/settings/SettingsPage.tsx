@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { pollWhileVisible } from '@/lib/polling'
 import { useI18n } from '@/i18n'
+import { UsersCard } from './UsersCard'
 
 interface Health {
   status: string
@@ -128,6 +129,10 @@ export function SettingsPage() {
           </div>
         )}
       </section>
+
+      <div className="mt-6">
+        <UsersCard />
+      </div>
     </div>
   )
 }

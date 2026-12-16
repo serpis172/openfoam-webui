@@ -19,10 +19,6 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
-      args:
-        # finisce nel bundle JS: e' il lucchetto sulla porta, non
-        # un'autenticazione per utente (vedi README)
-        VITE_API_KEY: ${API_KEY:-}
     restart: unless-stopped
     env_file:
       - .env
