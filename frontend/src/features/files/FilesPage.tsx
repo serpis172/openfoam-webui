@@ -95,7 +95,7 @@ export function FilesPage() {
         <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader className="w-4 h-4 animate-spin" /> {t('Lettura…')}</div>
       ) : list.isError ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/50 p-3 text-sm">
-          <span className="text-bad">{t('Impossibile leggere l\'elenco file: {msg}', { msg: formatApiError(list.error) })}</span>
+          <span className="text-bad-strong">{t('Impossibile leggere l\'elenco file: {msg}', { msg: formatApiError(list.error) })}</span>
           <Button variant="outline" size="sm" className="gap-2 shrink-0" onClick={() => list.refetch()}>
             <RefreshCw className="w-4 h-4" />
             {t('Riprova')}
@@ -153,7 +153,7 @@ export function FilesPage() {
           {file.isLoading ? (
             <div className="text-sm text-muted-foreground">{t('Caricamento…')}</div>
           ) : file.isError ? (
-            <div className="text-sm text-bad">{(file.error as Error).message}</div>
+            <div className="text-sm text-bad-strong">{(file.error as Error).message}</div>
           ) : (
             <textarea
               value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} aria-label={t('Contenuto di {name}', { name: selected })}

@@ -77,7 +77,7 @@ export function MeshQuality({ report, isGenerating }: { report?: MeshReport; isG
         </div>
 
         {(nonOrthoWarning || skewnessWarning) && (
-          <div className="flex items-start gap-2 text-amber-600 text-sm bg-amber-50 rounded-lg p-3">
+          <div className="flex items-start gap-2 text-amber-800 text-sm bg-amber-50 rounded-lg p-3">
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
             <p>
               Qualità mesh borderline: la simulazione può comunque girare, ma con rischio di
@@ -108,7 +108,7 @@ function QualityRow({ label, value, warning, unit = '' }: { label: string; value
   return (
     <div className="flex items-center justify-between text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className={warning ? 'text-amber-600 font-semibold' : 'font-medium'}>
+      <span className={warning ? 'text-amber-800 font-semibold' : 'font-medium'}>
         {value.toFixed(2)}{unit}
       </span>
     </div>

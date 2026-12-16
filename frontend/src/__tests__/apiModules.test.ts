@@ -267,6 +267,16 @@ describe('runsApi', () => {
       'log.simpleFoam',
     )
   })
+
+  it('confronta due run e scarica il report PDF', async () => {
+    client.get.mockResolvedValue({ run_a: {}, run_b: {} })
+
+    await runsApi.compare('c1', 'r1', 'r2')
+    expect(client.get).toHaveBeenCalledWith('/jobs/case/c1/compare', { run_a: 'r1', run_b: 'r2' })
+
+    await runsApi.downloadReport('c1')
+    expect(client.downloadBlob).toHaveBeenCalledWith('/jobs/case/c1/report/export', 'c1-report.pdf')
+  })
 })
 
 describe('authApi', () => {

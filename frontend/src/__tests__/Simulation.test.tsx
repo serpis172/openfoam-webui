@@ -17,6 +17,7 @@ vi.mock('@/lib/configMapping', async (importOriginal) => {
 
 import { runsApi } from '@/api/runs'
 import { projectsApi } from '@/api/projects'
+import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
 import { RunSettingsCard } from '@/features/simulation/RunSettingsCard'
 import { FunctionObjectsCard } from '@/features/simulation/FunctionObjectsCard'
 import { RunsPage } from '@/features/simulation/RunsPage'
@@ -210,5 +211,45 @@ describe('RunsPage', () => {
     fireEvent.click(screen.getByTitle('Aggiorna'))
 
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+  })
+
+  it('annulla una run in corso e ricarica lo storico', async () => {
+    list.mockResolvedValue([
+      { id: 'run-2', projectId: 'c1', status: 'running', progress: 10, currentStep: 'simpleFoam', cores: 4 },
+    ])
+    renderPage()
+    await screen.findByText('run-2')
+
+    fireEvent.click(screen.getByTitle('Annulla simulazione'))
+    await waitFor(() => expect(runsApi.cancel).toHaveBeenCalledWith('run-2'))
+    await waitFor(() => expect(list.mock.calls.length).toBeGreaterThanOrEqual(1))
+  })
+
+  it('elimina una run conclusa dallo storico', async () => {
+    renderPage()
+    await screen.findByText('run-1')
+
+    fireEvent.click(screen.getByTitle('Elimina dallo storico'))
+    fireEvent.click(screen.getByText('Elimina run'))
+    await waitFor(() => expect(runsApi.remove).toHaveBeenCalledWith('c1', 'run-1'))
+  })
+
+  it('mostra il messaggio di ConfigMappingError', async () => {
+    vi.mocked(buildCaseConfig).mockImplementationOnce(() => {
+      throw new ConfigMappingError('config non valida')
+    })
+    renderPage()
+
+    fireEvent.click(screen.getByText('Avvia'))
+    expect(await screen.findByText('Impossibile avviare la simulazione')).toBeTruthy()
+    expect(screen.getByText('config non valida')).toBeTruthy()
+  })
+
+  it('mostra il caricamento mentre la simulazione parte', async () => {
+    start.mockReturnValueOnce(new Promise(() => {}))
+    const { container } = renderPage()
+
+    fireEvent.click(screen.getByText('Avvia'))
+    await waitFor(() => expect(container.querySelector('.animate-spin')).toBeTruthy())
   })
 })

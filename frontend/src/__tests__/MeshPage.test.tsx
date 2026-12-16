@@ -165,6 +165,82 @@ describe('MeshSettingsForm', () => {
 
     expect(screen.getByText(/Mesh molto grande/)).toBeTruthy()
   })
+
+  it('seleziona il dominio interno di cfMesh e aggiorna spessore e dominio', () => {
+    useWizardStore.getState().setMeshSettings({ meshType: 'cfMesh' })
+    render(<FormHarness />)
+    fireEvent.click(screen.getByText('Interno'))
+    expect(useWizardStore.getState().meshSettings.cfmeshDomain).toBe('internal')
+
+    cleanup()
+    useWizardStore.getState().setMeshSettings({ meshType: 'snappyHexMesh' })
+    const { container } = render(<FormHarness />)
+    const firstLayer = container.querySelector<HTMLInputElement>('input[step="0.0001"]')!
+    fireEvent.change(firstLayer, { target: { value: '0.01' } })
+    expect(useWizardStore.getState().meshSettings.firstLayerThickness).toBe(0.01)
+
+    const texts = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="text"]'))
+    const minInput = texts.find((i) => i.value === '-1 -1 -1')!
+    const maxInput = texts.find((i) => i.value === '5 1 1')!
+    fireEvent.change(maxInput, { target: { value: '2 3 4' } })
+    expect(useWizardStore.getState().meshSettings.domainMax).toEqual([2, 3, 4])
+    fireEvent.change(maxInput, { target: { value: 'x y z' } })
+    expect(useWizardStore.getState().meshSettings.domainMax).toEqual([2, 3, 4])
+    fireEvent.change(minInput, { target: { value: 'non valido' } })
+    expect(useWizardStore.getState().meshSettings.domainMin).toEqual([-1, -1, -1])
+  })
+
+  it('aggiorna fasce e box con valori validi e non validi', () => {
+    useWizardStore.getState().setMeshSettings({
+      meshType: 'snappyHexMesh',
+      refinementDistances: [
+        { distance: 0.1, level: 3 },
+        { distance: 0.2, level: 2 },
+      ],
+      refinementBoxes: [
+        { name: 'box1', min: [0, 0, 0], max: [1, 1, 1], level: 2 },
+        { name: 'box2', min: [0, 0, 0], max: [1, 1, 1], level: 2 },
+      ],
+    })
+    const { container } = render(<FormHarness />)
+
+    const numbers = container.querySelectorAll<HTMLInputElement>('input[type="number"]')
+    // distanza1, livello1, distanza2, livello2, poi il livello dei box
+    fireEvent.change(numbers[2], { target: { value: '0.5' } })
+    expect(useWizardStore.getState().meshSettings.refinementDistances[1].distance).toBe(0.5)
+    fireEvent.change(numbers[3], { target: { value: '4' } })
+    expect(useWizardStore.getState().meshSettings.refinementDistances[1].level).toBe(4)
+    fireEvent.change(numbers[2], { target: { value: '' } })
+    expect(useWizardStore.getState().meshSettings.refinementDistances[1].distance).toBe(0.01)
+    fireEvent.change(numbers[3], { target: { value: '' } })
+    expect(useWizardStore.getState().meshSettings.refinementDistances[1].level).toBe(0)
+
+    const nameInput = container.querySelector<HTMLInputElement>('input[value="box1"]')!
+    const box = nameInput.parentElement!.parentElement as HTMLElement
+    const boxInputs = box.querySelectorAll<HTMLInputElement>('input')
+    fireEvent.change(boxInputs[1], { target: { value: '5' } })
+    expect(useWizardStore.getState().meshSettings.refinementBoxes[0].level).toBe(5)
+    fireEvent.change(boxInputs[2], { target: { value: '0 0 0' } })
+    expect(useWizardStore.getState().meshSettings.refinementBoxes[0].min).toEqual([0, 0, 0])
+    fireEvent.change(boxInputs[2], { target: { value: 'x' } })
+    expect(useWizardStore.getState().meshSettings.refinementBoxes[0].min).toEqual([0, 0, 0])
+    fireEvent.change(boxInputs[3], { target: { value: '2 2 2' } })
+    expect(useWizardStore.getState().meshSettings.refinementBoxes[0].max).toEqual([2, 2, 2])
+    fireEvent.change(boxInputs[3], { target: { value: 'x' } })
+    expect(useWizardStore.getState().meshSettings.refinementBoxes[0].max).toEqual([2, 2, 2])
+  })
+
+  it('aggiunge una seconda fascia sotto il livello della precedente', () => {
+    useWizardStore.getState().setMeshSettings({ meshType: 'snappyHexMesh' })
+    render(<FormHarness />)
+
+    fireEvent.click(screen.getByText('Aggiungi fascia'))
+    fireEvent.click(screen.getByText('Aggiungi fascia'))
+
+    const distances = useWizardStore.getState().meshSettings.refinementDistances
+    expect(distances).toHaveLength(2)
+    expect(distances[1].level).toBe(distances[0].level - 1)
+  })
 })
 
 describe('MeshQuality', () => {

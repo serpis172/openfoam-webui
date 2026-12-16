@@ -5,6 +5,51 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ## [Unreleased]
 
 ### Added
+- **D9 — copertura sotto il 90%**: test aggiunti in `BoundaryConditions.test.tsx`, `Physics.test.tsx`,
+  `MeshPage.test.tsx`, `Dashboard.test.tsx`, `SettingsPage.test.tsx`, `Simulation.test.tsx`,
+  `Viewport.test.tsx` (con `VITE_API_KEY` stubbato e lettura della chiave dentro il loader),
+  `availablePatches.test.ts`, `apiModules.test.ts` (compare e report), `Layout.test.tsx` (Ricarica
+  di ErrorBoundary), `useProjectPersistence.test.ts` (STL e BC di default con `snappyHexMesh`);
+  nuovi `CompareChart.test.tsx` e `uiPrimitives.test.tsx` (ConfirmDialog, Dialog, Card). Nessun file
+  sotto il 90% di statements; `GLTFModel` legge la API key nel callback.
+- **D10 — Playwright in CI**: nuovo job `e2e` in `.github/workflows/ci.yml` (backend con
+  `DATA_ROOT=/tmp/ofw-data`, `AUTH_MODE=off`, Redis locale; Chromium installato; report caricato in
+  caso di errore). `smoke.spec.ts` crea un progetto via API; nuovo `a11y.spec.ts` con `axe-core`
+  (WCAG 2.0/2.1 A+AA) su Dashboard, Impostazioni, le 7 pagine di progetto, tema scuro, tema chiaro e
+  lingua inglese.
+- **D11 — contrasto rimisurato con axe**: token `--bad-strong` e `--ok-strong`, `--destructive`
+  più scuro in tema chiaro, colori semantici (`--success`, `--warning`, `--danger`, `--info` con
+  `-foreground`) con varianti chiare/scure. Sostituiti `text-bad`/`text-ok` su sfondi chiari con le
+  varianti strong e `text-amber-600` con `text-amber-800`. Contrasto calcolato ≥ 4,87:1 in entrambi
+  i temi.
+
+### Fixed
+- **Dialoghi e command palette trasparenti**: mancavano i colori `card` e `popover` in
+  `tailwind.config.js` (`bg-card`/`bg-popover` non generavano CSS). Ora il contenuto dei dialoghi è
+  opaco e leggibile (errore trovato con axe e screenshot in browser).
+- **Accessibilità dei form**: `BCEditDialog` collega ogni label a input/select (`htmlFor`/`id` o
+  `aria-label` per le tre componenti della velocità e la temperatura); `PhysicsWizard` e
+  `MeshSettingsForm` hanno label associate; `GeometryUpload` ha nome accessibile su input e Rimuovi;
+  la tabella BC ha nomi accessibili su Modifica/Rimuovi; il bottone lingua dice «IT»/«EN» anche al
+  lettore di schermo.
+- **Layout pannello BC**: la pagina Condizioni al contorno usa una colonna sola nel pannello stretto
+  (prima tre colonne schiacciate); i tipi di mesh vanno a 2 colonne così `snappyHexMesh` non viene
+  tagliato.
+- **Contrasto**: stato vuoto del viewport 3D leggibile in entrambi i temi (classe `dark`), badge
+  verdi con testo scuro leggibile, messaggi di errore e avvisi più scuri su sfondo chiaro.
+
+### Changed
+- **Test (9° ciclo)**: 48 file e 372 test frontend (erano 46 e 345), copertura
+  97,52 / 88,52 / 97,49 / 98,34 (statements / branches / functions / lines), soglie 96 / 87 / 96 / 97.
+  `npx playwright test` locale: 5/5 passati (smoke + axe); axe zero violazioni anche su dialogo BC,
+  palette comandi, Fisica espansa e Mesh snappy. `axe-core` aggiunto come devDependency.
+- **UI guardata in browser**: screenshot e axe su Dashboard, Geometria, Mesh, Fisica, BC (tabella e
+  dialogo), File, Risultati, Impostazioni, palette comandi, tema scuro e lingua inglese.
+- **Fase 5**: resta non eseguibile in questa VM (niente Docker, binari OpenFOAM/cfMesh, GPU); il
+  job e2e in CI è la parte eseguibile qui.
+
+
+### Added
 - **Fase 4 del 4° audit — funzioni mancanti**:
   - **Template reali** (`backend/app/foam_templates/templates.py`): il template scelto alla creazione
     imposta solver, boundary condition, mesh e parametri di run. `heat_transfer` usa

@@ -53,19 +53,17 @@ export function BoundaryConditionsPage() {
       </div>
 
       {boundaryConditions.length === 0 && (
-        <div role="alert" className="rounded-md bg-bad/15 text-bad p-3 text-sm">
+        <div role="alert" className="rounded-md bg-bad/15 text-bad-strong p-3 text-sm">
           {t('Nessuna condizione al contorno: aggiungine almeno una (inlet, outlet, pareti) prima di generare la mesh, altrimenti 0/U resta senza patch e il solver non parte.')}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <BoundaryConditionsTable
-            conditions={boundaryConditions}
-            onChange={setBoundaryConditions}
-            onEdit={openEdit}
-          />
-        </div>
+      <div className="grid grid-cols-1 gap-6">
+        <BoundaryConditionsTable
+          conditions={boundaryConditions}
+          onChange={setBoundaryConditions}
+          onEdit={openEdit}
+        />
 
         <div className="space-y-6">
           <BCSelector onSelect={openCreate} />

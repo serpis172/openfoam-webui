@@ -88,7 +88,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
       <CardContent className="space-y-6">
         <div>
           <label className="block text-sm font-medium mb-2">{t('Tipo Mesh')}</label>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <button
               onClick={() => onChange({ meshType: 'blockMesh' })}
               className={`p-4 rounded-lg border-2 text-left transition-all ${
@@ -186,10 +186,11 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">
+          <label htmlFor="mesh-global-size" className="block text-sm font-medium mb-2">
             {t('Dimensione Cella Base: {value} m', { value: settings.globalSize })}
           </label>
           <input
+            id="mesh-global-size"
             type="range"
             min="0.01"
             max="1"
@@ -212,6 +213,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             <label className="block text-sm font-medium">{t('Punto di seed nel fluido (location in mesh)')}</label>
             <input
               type="text"
+              aria-label={t('Punto di seed nel fluido (location in mesh)')}
               value={settings.locationInMesh.join(' ')}
               onChange={(e) => {
                 const v = e.target.value.trim().split(/\s+/).map(Number)
@@ -223,7 +225,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             {(() => {
               const inside = settings.locationInMesh.every((c, i) => c > settings.domainMin[i] && c < settings.domainMax[i])
               return (
-                <p id="seed-help" className={`text-xs ${inside ? 'text-muted-foreground' : 'text-bad'}`}>
+                <p id="seed-help" className={`text-xs ${inside ? 'text-muted-foreground' : 'text-bad-strong'}`}>
                   {inside
                     ? t('Deve stare nel fluido, FUORI dalla geometria (pallino verde nel viewport). Se cade dentro il solido la mesh ha 0 celle. "Analizza" in Geometria ne propone uno sicuro.')
                     : t('Il punto è fuori dal dominio: snappyHexMesh fallirebbe.')}
@@ -236,11 +238,12 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
         {settings.meshType === 'snappyHexMesh' && (
           <>
             <div>
-              <label className="block text-sm font-medium mb-2">
+              <label htmlFor="mesh-surface-refinement" className="block text-sm font-medium mb-2">
                 {t('Raffinamento Superficiale: Livello {level}', { level: settings.surfaceRefinement })}
                 {' '}<span className="text-muted-foreground font-normal">(~{round(cellSizeAtLevel(avgBase, settings.surfaceRefinement) * 1000, 2)} mm sulla superficie)</span>
               </label>
               <input
+                id="mesh-surface-refinement"
                 type="range" min="1" max="8" step="1"
                 value={settings.surfaceRefinement}
                 onChange={(e) => onChange({ surfaceRefinement: parseInt(e.target.value) })}
@@ -271,6 +274,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                   <div className="flex-1">
                     <label className="block text-[10px] text-muted-foreground">{t('Distanza dal modello (m)')}</label>
                     <input
+                      aria-label={`${t('Distanza dal modello (m)')} ${i + 1}`}
                       type="number" step="0.01" min="0.001"
                       value={d.distance}
                       onChange={(e) => updateRefinementDistance(i, { distance: parseFloat(e.target.value) || 0.01 })}
@@ -280,6 +284,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                   <div className="flex-1">
                     <label className="block text-[10px] text-muted-foreground">{t('Livello')}</label>
                     <input
+                      aria-label={`${t('Livello')} ${i + 1}`}
                       type="number" step="1" min="0" max="10"
                       value={d.level}
                       onChange={(e) => updateRefinementDistance(i, { level: parseInt(e.target.value) || 0 })}
@@ -313,12 +318,14 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
+                      aria-label={`${t('Regioni di raffinamento (es. scia)')} ${i + 1}`}
                       value={box.name}
                       onChange={(e) => updateRefinementBox(i, { name: e.target.value.replace(/[^a-zA-Z0-9_]/g, '') })}
                       className="flex-1 px-2 py-1.5 rounded-lg border bg-background text-sm font-mono"
                     />
                     <div className="w-20">
                       <input
+                        aria-label={t('Livello')}
                         type="number" step="1" min="0" max="10"
                         value={box.level}
                         onChange={(e) => updateRefinementBox(i, { level: parseInt(e.target.value) || 0 })}
@@ -335,6 +342,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                       <label className="block text-[10px] text-muted-foreground">{t('Min (x y z)')}</label>
                       <input
                         type="text"
+                        aria-label={t('Min (x y z)')}
                         value={box.min.join(' ')}
                         onChange={(e) => {
                           const v = e.target.value.split(/\s+/).map(Number)
@@ -347,6 +355,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
                       <label className="block text-[10px] text-muted-foreground">{t('Max (x y z)')}</label>
                       <input
                         type="text"
+                        aria-label={t('Max (x y z)')}
                         value={box.max.join(' ')}
                         onChange={(e) => {
                           const v = e.target.value.split(/\s+/).map(Number)
@@ -361,8 +370,9 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">{t('Boundary Layers: {value}', { value: settings.boundaryLayers })}</label>
+              <label htmlFor="mesh-boundary-layers" className="block text-sm font-medium mb-2">{t('Boundary Layers: {value}', { value: settings.boundaryLayers })}</label>
               <input
+                id="mesh-boundary-layers"
                 type="range" min="0" max="20" step="1"
                 value={settings.boundaryLayers}
                 onChange={(e) => onChange({ boundaryLayers: parseInt(e.target.value) })}
@@ -371,8 +381,9 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">{t('Spessore Primo Layer (m)')}</label>
+              <label htmlFor="mesh-first-layer" className="block text-sm font-medium mb-2">{t('Spessore Primo Layer (m)')}</label>
               <input
+                id="mesh-first-layer"
                 type="number" value={settings.firstLayerThickness}
                 onChange={(e) => onChange({ firstLayerThickness: parseFloat(e.target.value) })}
                 step="0.0001"
@@ -381,8 +392,9 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-2">{t('Growth Ratio: {value}', { value: settings.growthRatio })}</label>
+              <label htmlFor="mesh-growth-ratio" className="block text-sm font-medium mb-2">{t('Growth Ratio: {value}', { value: settings.growthRatio })}</label>
               <input
+                id="mesh-growth-ratio"
                 type="range" min="1.0" max="2.0" step="0.05"
                 value={settings.growthRatio}
                 onChange={(e) => onChange({ growthRatio: parseFloat(e.target.value) })}
@@ -396,8 +408,9 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
           <h3 className="font-medium">{t('Dominio Computazionale')}</h3>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs text-muted-foreground mb-1">{t('Min (x y z)')}</label>
+              <label htmlFor="mesh-domain-min" className="block text-xs text-muted-foreground mb-1">{t('Min (x y z)')}</label>
               <input
+                id="mesh-domain-min"
                 type="text"
                 value={settings.domainMin.join(' ')}
                 onChange={(e) => {
@@ -408,8 +421,9 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
               />
             </div>
             <div>
-              <label className="block text-xs text-muted-foreground mb-1">{t('Max (x y z)')}</label>
+              <label htmlFor="mesh-domain-max" className="block text-xs text-muted-foreground mb-1">{t('Max (x y z)')}</label>
               <input
+                id="mesh-domain-max"
                 type="text"
                 value={settings.domainMax.join(' ')}
                 onChange={(e) => {
@@ -423,8 +437,9 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">{t('Processori: {value}', { value: settings.processors })}</label>
+          <label htmlFor="mesh-processors" className="block text-sm font-medium mb-2">{t('Processori: {value}', { value: settings.processors })}</label>
           <input
+            id="mesh-processors"
             type="range" min="1" max="64" step="1"
             value={settings.processors}
             onChange={(e) => onChange({ processors: parseInt(e.target.value) })}
@@ -438,7 +453,7 @@ export function MeshSettingsForm({ settings, onChange }: MeshSettingsFormProps) 
             <span className="font-semibold">{estimate.withRefinement.toLocaleString()}</span>
           </div>
           {estimate.withRefinement > 15_000_000 && (
-            <div className="flex items-start gap-2 text-amber-600 text-xs mt-2 bg-amber-50 rounded-lg p-2">
+            <div className="flex items-start gap-2 text-amber-800 text-xs mt-2 bg-amber-50 rounded-lg p-2">
               <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
               <span>{t('Mesh molto grande: il meshing può richiedere parecchia RAM e tempo. Considera di alzare la dimensione cella base o ridurre i livelli di raffinamento.')}</span>
             </div>

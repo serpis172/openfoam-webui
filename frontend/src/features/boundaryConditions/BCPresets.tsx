@@ -103,7 +103,7 @@ export function BCPresets({
                     <h3 className="font-medium text-sm mb-1">{t(preset.name)}</h3>
                     <p className="text-xs text-muted-foreground">{t(preset.description)}</p>
                     {!applicable && (
-                      <p className="text-xs text-bad mt-1">{t('Non applicabile: mancano {missing}', { missing: missing.join(', ') })}</p>
+                      <p className="text-xs text-bad-strong mt-1">{t('Non applicabile: mancano {missing}', { missing: missing.join(', ') })}</p>
                     )}
                   </div>
                 </div>

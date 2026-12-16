@@ -3,8 +3,6 @@ import { useLoader, useThree } from '@react-three/fiber'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as THREE from 'three'
 
-const API_KEY = import.meta.env.VITE_API_KEY as string | undefined
-
 interface GLTFModelProps {
   url: string
   wireframe?: boolean
@@ -13,7 +11,8 @@ interface GLTFModelProps {
 
 export function GLTFModel({ url, wireframe = false, color = '#34d399' }: GLTFModelProps) {
   const gltf = useLoader(GLTFLoader, url, loader => {
-    if (API_KEY) loader.setRequestHeader({ 'X-API-Key': API_KEY })
+    const apiKey = import.meta.env.VITE_API_KEY as string | undefined
+    if (apiKey) loader.setRequestHeader({ 'X-API-Key': apiKey })
   })
   const { camera, controls } = useThree() as any
 

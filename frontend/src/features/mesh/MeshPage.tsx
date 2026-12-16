@@ -97,7 +97,7 @@ export function MeshPage() {
       </div>
 
       {report?.valid === false && (
-        <div role="alert" className="rounded-md bg-bad/15 text-bad p-3 text-sm space-y-1">
+        <div role="alert" className="rounded-md bg-bad/15 text-bad-strong p-3 text-sm space-y-1">
           <p className="font-medium">La mesh generata non è utilizzabile</p>
           <ul className="list-disc pl-4">{report.issues.map((i) => <li key={i}>{i}</li>)}</ul>
         </div>

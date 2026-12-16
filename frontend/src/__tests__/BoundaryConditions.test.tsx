@@ -81,6 +81,31 @@ describe('BoundaryConditionsPage', () => {
 
     expect(useWizardStore.getState().boundaryConditions).toHaveLength(1)
   })
+
+  it('apre il dialog vuoto dal pulsante Aggiungi BC', () => {
+    render(<BoundaryConditionsPage />)
+
+    fireEvent.click(screen.getByText('Aggiungi BC'))
+    expect(screen.getByText('Nuova Boundary Condition')).toBeTruthy()
+  })
+
+  it('modifica una condizione esistente senza duplicarla', () => {
+    useWizardStore.getState().setBoundaryConditions([bc()])
+    const { container } = render(<BoundaryConditionsPage />)
+
+    // primo bottone di riga: matita (modifica)
+    const edit = container.querySelectorAll('tbody button')[0] as HTMLButtonElement
+    fireEvent.click(edit)
+    expect(screen.getByText('Modifica Boundary Condition')).toBeTruthy()
+
+    const dialog = container.querySelector('.fixed.inset-0') as HTMLElement
+    fireEvent.change(dialog.querySelector('input')!, { target: { value: 'Pareti nuove' } })
+    fireEvent.click(screen.getByText('Salva'))
+
+    const conditions = useWizardStore.getState().boundaryConditions
+    expect(conditions).toHaveLength(1)
+    expect(conditions[0].name).toBe('Pareti nuove')
+  })
 })
 
 describe('BCPresets', () => {

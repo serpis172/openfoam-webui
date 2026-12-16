@@ -48,7 +48,7 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
 
   return (
     <Card>
-      <CardHeader><CardTitle className="flex items-center gap-2"><Sparkles className="w-4 h-4 text-ok" /> {t('Analisi e suggerimenti')}</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="flex items-center gap-2"><Sparkles className="w-4 h-4 text-ok-strong" /> {t('Analisi e suggerimenti')}</CardTitle></CardHeader>
       <CardContent className="space-y-4">
         {!geometryFileName ? (
           <p className="text-sm text-muted-foreground">{t('Carica un file STL per analizzarlo.')}</p>
@@ -76,7 +76,7 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
         {result && (
           <div className="space-y-3 text-sm">
             {result.warnings.map((w) => (
-              <div key={w} className="flex gap-2 rounded-md bg-bad/15 p-2 text-bad"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{w}</span></div>
+              <div key={w} className="flex gap-2 rounded-md bg-bad/15 p-2 text-bad-strong"><AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" /><span>{w}</span></div>
             ))}
             {result.warnings.length === 0 && (
               <div className="flex gap-2 text-ok-strong"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> {t('Nessun problema rilevato nella geometria.')}</div>

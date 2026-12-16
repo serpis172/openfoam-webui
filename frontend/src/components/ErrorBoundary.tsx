@@ -24,7 +24,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
     if (this.state.error) {
       return (
         <div className="p-6 space-y-3">
-          <h2 className="text-lg font-semibold text-bad">Si è verificato un errore</h2>
+          <h2 className="text-lg font-semibold text-bad-strong">Si è verificato un errore</h2>
           <p className="text-sm text-muted-foreground break-words">{this.state.error.message}</p>
           <Button onClick={() => window.location.reload()}>Ricarica</Button>
         </div>

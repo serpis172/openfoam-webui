@@ -76,7 +76,7 @@ export function Topbar() {
         size="sm"
         onClick={() => setLanguage(language === 'it' ? 'en' : 'it')}
         title={t('Lingua dell\'interfaccia')}
-        aria-label={t('Lingua dell\'interfaccia')}
+        aria-label={`${t('Lingua dell\'interfaccia')}: ${language.toUpperCase()}`}
       >
         {language.toUpperCase()}
       </Button>

@@ -84,11 +84,12 @@ export function PhysicsWizard() {
 
           {physicsConfig.compressibility === 'compressible' && (
             <div className="mt-3 p-3 border rounded-lg bg-muted/30">
-              <label className="block text-xs font-medium mb-1">
+              <label htmlFor="physics-pressure" className="block text-xs font-medium mb-1">
                 {t('Pressione di riferimento (sovrapressione) [Pa]')}
               </label>
               <div className="flex items-center gap-2">
                 <input
+                  id="physics-pressure"
                   type="number"
                   className="w-40 px-3 py-2 rounded-lg border bg-background text-sm"
                   value={physicsConfig.pressure ?? 0}
@@ -142,14 +143,15 @@ export function PhysicsWizard() {
           {physicsConfig.thermal === 'heatTransfer' && (
             <div className="mt-3 p-3 border rounded-lg space-y-3 bg-muted/30">
               {physicsConfig.materialId !== 'air' && (
-                <p className="text-xs text-amber-600">
+                <p className="text-xs text-amber-800">
                   {t('Il fluido selezionato è "{material}": lo scambio termico qui è supportato solo con Aria (richiede un modello a gas perfetto). Cambia fluido nel passo Materiale.', { material: physicsConfig.materialId })}
                 </p>
               )}
               <div>
-                <label className="block text-xs font-medium mb-1">{t('Temperatura ambiente/riferimento')}</label>
+                <label htmlFor="physics-temperature" className="block text-xs font-medium mb-1">{t('Temperatura ambiente/riferimento')}</label>
                 <div className="flex items-center gap-2">
                   <input
+                    id="physics-temperature"
                     type="number"
                     className="w-32 px-3 py-2 rounded-lg border bg-background text-sm"
                     value={physicsConfig.temperature ?? 300}
@@ -164,8 +166,9 @@ export function PhysicsWizard() {
                 </p>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">{t('Direzione gravità')}</label>
+                <label htmlFor="physics-gravity" className="block text-xs font-medium mb-1">{t('Direzione gravità')}</label>
                 <select
+                  id="physics-gravity"
                   className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
                   value={(physicsConfig.gravity ?? [0, 0, -9.81]).join(',')}
                   onChange={e => setPhysicsConfig({ gravity: e.target.value.split(',').map(Number) as [number, number, number] })}

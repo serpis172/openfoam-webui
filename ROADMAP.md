@@ -1231,3 +1231,55 @@ L'i18n (4.6) passa da parziale a completo. Le altre aree restano invariate.
 **Stato complessivo: 94%** (invariato: l'i18n era già pesato nel 7° ciclo; il completamento non
 sposta la media pesata oltre il punto decimale). Letture: **motore ~96%**, **utente esperto ~96%**,
 **utente nuovo ~93%**.
+
+# Correzioni — 2026-12-16 (9° ciclo: D9, D10, D11 e UI in browser)
+
+Questo ciclo chiude **D9** (file sotto il 90%), **D10** (Playwright in CI) e **D11** (contrasto
+rimisurato con axe) e guarda la UI in un browser vero. Della **Fase 5** resta eseguibile solo il job
+Playwright in CI: Docker, cfMesh reale, OpenFOAM e GPU non sono disponibili in questa VM.
+
+## A. Misure eseguite oggi
+
+| Controllo | Comando | Esito |
+|---|---|---|
+| Typecheck frontend | `npx tsc --noEmit` | ✅ 0 errori |
+| Lint frontend | `npx eslint . --ext ts,tsx` | ✅ 0 errori, 0 warning |
+| Test frontend | `npx vitest run --coverage` | ✅ **48 file, 372 test** |
+| Copertura frontend | `npx vitest run --coverage` | ✅ **97,52 / 88,52 / 97,49 / 98,34**, soglie 96/87/96/97 |
+| File sotto il 90% (statements) | lettura `coverage/lcov.info` | ✅ nessuno |
+| Build frontend | `npx vite build` | ✅ 3,95 s, nessun chunk oltre 500 kB |
+| E2E + axe locale | `npx playwright test` | ✅ **5/5 passati** in 19,1 s |
+| Axe su stati extra | script Playwright locale | ✅ 0 violazioni (dialogo BC, palette comandi, Fisica espansa, Mesh snappy) |
+| UI a schermo | screenshot Playwright | ✅ Dashboard, Geometria, Mesh, Fisica, BC, File, Risultati, Impostazioni, scuro, EN |
+
+## B. Cosa è stato chiuso
+
+| # | Task | Fix | Test |
+|---|---|---|---|
+| D9 | File sotto il 90% | test aggiunti nei file esistenti per `BoundaryConditionsPage`, `PhysicsWizard`, `MeshSettingsForm`, `Dashboard`, `SettingsPage`, `RunsPage`, `availablePatches`, `GLTFModel`, `api/runs`, `ErrorBoundary`, `useProjectPersistence`; nuovi test per `CompareChart` e `uiPrimitives`; `GLTFModel` legge `VITE_API_KEY` dentro il loader | suite 48 file/372 test; tutti i file ≥ 90% statements; soglie alzate a 96/87/96/97 |
+| D10 | Playwright in CI | job `e2e` in `.github/workflows/ci.yml`; `smoke.spec.ts` crea il progetto via API; `a11y.spec.ts` con axe su 9 viste, scuro, chiaro, EN | `npx playwright test` 5/5 in locale; job pronto per la CI |
+| D11 | Contrasto con axe | token `--bad-strong`/`--ok-strong`, `--destructive` più scuro, variabili semantiche chiare/scure; sostituzioni `text-bad`→`text-bad-strong`, `text-ok`→`text-ok-strong`, `text-amber-600`→`text-amber-800` | axe 0 violazioni su tutte le viste; contrasto calcolato ≥ 4,87:1 |
+| UI | Difetti visti in browser | colori `card`/`popover` mancanti in Tailwind (dialoghi e palette trasparenti); label e nomi accessibili in BC dialog, Fisica, Mesh, Geometria, tabella BC, bottone lingua; layout BC a una colonna e mesh a 2 colonne; stato vuoto viewport leggibile; badge verdi leggibili | screenshot + axe; e2e verde |
+
+## C. Cosa manca ancora
+
+* **Fase 5**: build Docker, cfMesh reale, OpenFOAM e GPU non eseguibili in questa VM (niente
+  `docker`, `simpleFoam`/`blockMesh`, `nvidia-smi`). Il job e2e in CI copre Playwright e axe.
+* Resta il §C del 4° audit: un solo account, `API_KEY` build-time nel bundle, LES/DES bloccati,
+  mesh `wedge` non generata, GPU non misurata.
+* Il job `e2e` è stato provato in locale ma non ancora su GitHub Actions.
+
+## D. Percentuale aggiornata
+
+| Area | Peso | 8° ciclo | **Oggi** | Perché |
+|---|---|---|---|---|
+| UI (componenti, coerenza) | 10% | 97% | **98%** | dialoghi e palette opachi, layout BC/mesh sistemato, nomi accessibili |
+| UX / flusso utente | 15% | 96% | **96%** | contrasto e schermate verificate in browser, nessun flusso nuovo |
+| Design system | 5% | 93% | **94%** | token `card`/`popover` e semantici completi |
+| Test / affidabilità | 5% | 97% | **98%** | 372 test, copertura 97,5/88,5/97,5/98,3, Playwright+axe in CI |
+| Documentazione | 3% | 92% | **92%** | CHANGELOG/ROADMAP aggiornati |
+
+**Stato complessivo: 94%** (la media pesata sale di ~0,2 punti: 94,36% → resta 94% arrotondato).
+Letture: **motore ~96%**, **utente esperto ~96%**, **utente nuovo ~93%**. Il salto a 95–96% richiede
+la Fase 5 su una macchina con Docker, OpenFOAM e GPU.
+

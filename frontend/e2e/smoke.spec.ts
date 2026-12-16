@@ -5,8 +5,15 @@ test('app shell renders', async ({ page }) => {
   await expect(page).toHaveTitle(/OpenFOAM/i)
 })
 
-test('workspace route loads without crash', async ({ page }) => {
-  await page.goto('/')
-  // The three-panel layout mounts a canvas container for the viewport.
-  await expect(page.locator('canvas, [data-testid="viewport"]').first()).toBeVisible({ timeout: 15000 })
+test('workspace route loads without crash', async ({ page, request }) => {
+  const res = await request.post('/api/cases/', {
+    data: { name: 'E2E smoke', description: '', solver: 'simpleFoam' },
+  })
+  expect(res.ok()).toBeTruthy()
+  const { id } = await res.json()
+
+  await page.goto(`/projects/${id}/geometry`)
+  // Il workspace a tre pannelli: albero dei passi, viewport e pannello proprietà.
+  await expect(page.getByText('Upload Geometria')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('aside')).toBeVisible()
 })

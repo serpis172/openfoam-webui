@@ -24,11 +24,11 @@ const project = {
   tags: [],
 }
 
-function renderDashboard() {
+function renderDashboard(path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={[path]}>
         <ToastProvider>
           <Dashboard />
         </ToastProvider>
@@ -92,5 +92,62 @@ describe('Dashboard', () => {
     fireEvent.click(await screen.findByText('Riprova'))
     expect(await screen.findByText('Caso uno')).toBeTruthy()
     expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('apre la creazione e cambia la vista tra griglia ed elenco', async () => {
+    renderDashboard()
+    await screen.findByText('Caso uno')
+
+    fireEvent.click(screen.getByText('Nuovo Progetto'))
+    fireEvent.click(screen.getByLabelText('Vista a elenco'))
+    expect(screen.getByLabelText('Vista a elenco').getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByLabelText('Vista a griglia'))
+    expect(screen.getByLabelText('Vista a griglia').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('cerca per nome e azzera la ricerca', async () => {
+    renderDashboard()
+    await screen.findByText('Caso uno')
+
+    const search = screen.getByPlaceholderText('Cerca progetti...')
+    fireEvent.change(search, { target: { value: 'uno' } })
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ q: 'uno', solver: '', status: '', page: 1, size: 24 }))
+    fireEvent.change(search, { target: { value: '' } })
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith({ q: '', solver: '', status: '', page: 1, size: 24 }))
+  })
+
+  it('pagina i progetti con Successiva e Precedente', async () => {
+    list.mockResolvedValue({ items: [project], total: 30, page: 1, size: 24 })
+    renderDashboard()
+    await screen.findByText('Caso uno')
+
+    expect(screen.getByText('1 / 2')).toBeTruthy()
+    fireEvent.click(screen.getByText('Successiva'))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })))
+    expect(await screen.findByText('2 / 2')).toBeTruthy()
+    fireEvent.click(screen.getByText('Precedente'))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })))
+  })
+
+  it('legge la pagina dalla query string e ignora i valori non numerici', async () => {
+    list.mockResolvedValue({ items: [project], total: 30, page: 2, size: 24 })
+    renderDashboard('/?page=2')
+    await waitFor(() => expect(list).toHaveBeenCalledWith(expect.objectContaining({ page: 2 })))
+
+    cleanup()
+    renderDashboard('/?page=abc')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })))
+  })
+
+  it('spiega i filtri senza risultati e apre la creazione dallo stato vuoto', async () => {
+    renderDashboard()
+    await screen.findByText('Caso uno')
+
+    fireEvent.click(screen.getByLabelText('Mostra i filtri'))
+    list.mockResolvedValue({ items: [], total: 0, page: 1, size: 24 })
+    fireEvent.change(screen.getByLabelText('Stato'), { target: { value: 'ready' } })
+
+    expect(await screen.findByText('Nessun progetto corrisponde ai filtri. Prova ad azzerarli.')).toBeTruthy()
+    fireEvent.click(screen.getByText('Crea Progetto'))
   })
 })

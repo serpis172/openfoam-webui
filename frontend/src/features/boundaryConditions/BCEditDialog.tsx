@@ -81,8 +81,9 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium mb-1">{t('Nome')}</label>
+            <label htmlFor="bc-name" className="block text-xs font-medium mb-1">{t('Nome')}</label>
             <input
+              id="bc-name"
               className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
               value={bc.name}
               onChange={e => setBc({ ...bc, name: e.target.value })}
@@ -90,9 +91,10 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">{t('Patch (nome OpenFOAM)')}</label>
+            <label htmlFor="bc-patch" className="block text-xs font-medium mb-1">{t('Patch (nome OpenFOAM)')}</label>
             {availablePatches && availablePatches.length > 0 ? (
               <select
+                id="bc-patch"
                 className="w-full px-3 py-2 rounded-lg border bg-background text-sm font-mono"
                 value={bc.patchName}
                 onChange={e => setBc({ ...bc, patchName: e.target.value })}
@@ -104,6 +106,7 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
               </select>
             ) : (
               <input
+                id="bc-patch"
                 className="w-full px-3 py-2 rounded-lg border bg-background text-sm font-mono"
                 value={bc.patchName}
                 onChange={e => setBc({ ...bc, patchName: e.target.value })}
@@ -114,8 +117,9 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
         </div>
 
         <div>
-          <label className="block text-xs font-medium mb-1">{t('Tipo')}</label>
+          <label htmlFor="bc-type" className="block text-xs font-medium mb-1">{t('Tipo')}</label>
           <select
+            id="bc-type"
             className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
             value={bc.type}
             onChange={e => setBc({ ...bc, type: e.target.value as BCType })}
@@ -125,7 +129,7 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
             ))}
           </select>
           {bc.type === 'empty' && !['front', 'back'].includes(bc.patchName) && (
-            <p className="text-[10px] text-bad mt-1">
+            <p className="text-[10px] text-bad-strong mt-1">
               {t('Empty serve solo sulle facce di un caso 2D (patch front/back). Su un altro patch OpenFOAM si ferma all\'avvio.')}
             </p>
           )}
@@ -144,6 +148,7 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
                 <input
                   key={i}
                   type="number"
+                  aria-label={`${t('Velocità (x y z) [m/s]')} ${i + 1}`}
                   className="px-3 py-2 rounded-lg border bg-background text-sm"
                   value={velocity[i]}
                   onChange={e => {
@@ -159,12 +164,13 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
 
         {typeInfo?.needsPressure && (
           <div>
-            <label className="block text-xs font-medium mb-1">
+            <label htmlFor="bc-pressure" className="block text-xs font-medium mb-1">
               {compressible
                 ? t('Pressione relativa [Pa] (0 = 1 atm)')
                 : t('Pressione cinematica [m²/s²] (p/ρ)')}
             </label>
             <input
+              id="bc-pressure"
               type="number"
               className="w-full px-3 py-2 rounded-lg border bg-background text-sm"
               value={pressure}
@@ -185,6 +191,7 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
           <label className="block text-xs font-medium mb-1">{t('Temperatura (solo se il caso ha scambio termico attivo)')}</label>
           <div className="flex gap-2">
             <select
+              aria-label={t('Temperatura (solo se il caso ha scambio termico attivo)')}
               className="px-3 py-2 rounded-lg border bg-background text-sm"
               value={temperatureType}
               onChange={e => setBc({ ...bc, parameters: { ...bc.parameters, temperatureType: e.target.value } })}
@@ -196,6 +203,7 @@ export function BCEditDialog({ open, onOpenChange, initial, onSave, availablePat
             {temperatureType !== 'zeroGradient' && (
               <input
                 type="number"
+                aria-label={t('Kelvin')}
                 className="flex-1 px-3 py-2 rounded-lg border bg-background text-sm"
                 value={temperature}
                 onChange={e => setBc({ ...bc, parameters: { ...bc.parameters, temperature: Number(e.target.value) } })}

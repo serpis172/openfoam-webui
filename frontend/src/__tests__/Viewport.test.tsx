@@ -134,6 +134,24 @@ describe('GLTFModel', () => {
     expect(camera.position.length()).toBeGreaterThan(0)
     return rendered
   }
+
+  it('invia la API key al loader quando è configurata', () => {
+    vi.stubEnv('VITE_API_KEY', 'segreta')
+    const setRequestHeader = vi.fn()
+    h.useLoader.mockImplementationOnce((_loader: unknown, _url: unknown, init?: (l: unknown) => void) => {
+      init?.({ setRequestHeader })
+      return { scene: new THREE.Group() }
+    })
+    render(<GLTFModel url="/api/model.glb" />)
+    expect(setRequestHeader).toHaveBeenCalledWith({ 'X-API-Key': 'segreta' })
+    vi.unstubAllEnvs()
+  })
+
+  it('disegna senza camera e senza controlli', () => {
+    h.useThree.mockReturnValue({})
+    const { container } = render(<GLTFModel url="/api/model.glb" />)
+    expect(container.querySelector('primitive')).toBeTruthy()
+  })
 })
 
 describe('OfbLayers', () => {

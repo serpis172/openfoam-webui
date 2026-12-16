@@ -77,7 +77,7 @@ export function ForcesCard({ projectId }: { projectId: string }) {
         </div>
 
         {!valid && (
-          <p className="text-xs text-bad">Velocità, area, densità e corda devono essere maggiori di zero.</p>
+          <p className="text-xs text-bad-strong">Velocità, area, densità e corda devono essere maggiori di zero.</p>
         )}
 
         {forcesQ.isError && (

@@ -61,7 +61,7 @@ export function ResultsScene({ caseId }: { caseId: string }) {
       <EmptyState
         title="Nessun risultato da mostrare"
         description={(fieldsQ.error as Error).message}
-        className="h-full text-slate-400"
+        className="h-full text-slate-400 dark"
       />
     )
   }

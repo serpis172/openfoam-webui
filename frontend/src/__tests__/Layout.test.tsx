@@ -255,6 +255,29 @@ describe('ErrorBoundary', () => {
     )
     expect(screen.getByText('tutto ok')).toBeTruthy()
   })
+
+  it('ricarica la pagina dal pulsante Ricarica', () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const reload = vi.fn()
+    const original = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...original, reload } })
+    function Boom(): React.ReactElement {
+      throw new Error('esploso')
+    }
+
+    try {
+      render(
+        <ErrorBoundary>
+          <Boom />
+        </ErrorBoundary>,
+      )
+      fireEvent.click(screen.getByText('Ricarica'))
+      expect(reload).toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: original })
+      consoleSpy.mockRestore()
+    }
+  })
 })
 
 describe('ResidualsChart', () => {

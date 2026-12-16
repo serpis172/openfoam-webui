@@ -46,6 +46,27 @@ describe('SettingsPage', () => {
     expect(screen.getByText('API key richiesta')).toBeTruthy()
   })
 
+  it('mostra Redis assente e nessuna API key', async () => {
+    get.mockResolvedValue({
+      status: 'ok', app: 'OpenFOAM Web UI', version: '5.1.0', redis: false, auth_required: false,
+    })
+    renderPage()
+
+    expect(await screen.findByText('non raggiungibile')).toBeTruthy()
+    expect(screen.getByText('nessuna API key')).toBeTruthy()
+  })
+
+  it('cambia lingua tra italiano e inglese', async () => {
+    renderPage()
+    await screen.findByText('OpenFOAM Web UI 5.1.0')
+
+    fireEvent.click(screen.getByText('English'))
+    expect(screen.getByText('Settings')).toBeTruthy()
+
+    fireEvent.click(screen.getByText('Italian'))
+    expect(screen.getByText('Impostazioni')).toBeTruthy()
+  })
+
   it('cambia il tema e salva la preferenza', async () => {
     renderPage()
 

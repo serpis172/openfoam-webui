@@ -19,6 +19,19 @@ describe('PhysicsWizard', () => {
     fireEvent.click(screen.getByText('Transient'))
     expect(useWizardStore.getState().physicsConfig.analysisType).toBe('transient')
 
+    fireEvent.click(screen.getByText('Steady'))
+    expect(useWizardStore.getState().physicsConfig.analysisType).toBe('steady')
+
+    fireEvent.click(screen.getByText('Incomprimibile'))
+    expect(useWizardStore.getState().physicsConfig.compressibility).toBe('incompressible')
+
+    fireEvent.click(screen.getByText('Heat Transfer'))
+    expect(useWizardStore.getState().physicsConfig.thermal).toBe('heatTransfer')
+    fireEvent.click(screen.getByText('Isotermo'))
+
+    fireEvent.click(screen.getByText('k-ω SST'))
+    expect(useWizardStore.getState().physicsConfig.turbulenceModel).toBe('kOmegaSST')
+
     fireEvent.click(screen.getByText('Comprimibile'))
     expect(useWizardStore.getState().physicsConfig.compressibility).toBe('compressible')
     expect(screen.getByText('Pressione di riferimento (sovrapressione) [Pa]')).toBeTruthy()
@@ -105,6 +118,11 @@ describe('SolverRecommendation', () => {
     useWizardStore.getState().setPhysicsConfig({ analysisType: 'transient' })
     rerender(<SolverRecommendation />)
     expect(container.textContent).toContain('buoyantPimpleFoam')
+
+    useWizardStore.getState().setPhysicsConfig({ compressibility: 'compressible', analysisType: 'steady' })
+    rerender(<SolverRecommendation />)
+    expect(container.textContent).toContain('rhoSimpleFoam')
+    expect(container.textContent).toContain('Solver steady-state per flussi comprimibili')
   })
 
   it('mostra Reynolds e y+ stimati e salva i valori di riferimento', () => {
@@ -117,6 +135,14 @@ describe('SolverRecommendation', () => {
     const velocity = container.querySelectorAll<HTMLInputElement>('input[type="number"]')[0]
     fireEvent.change(velocity, { target: { value: '25' } })
     expect(useWizardStore.getState().physicsConfig.referenceValues?.velocity).toBe(25)
+
+    const length = container.querySelectorAll<HTMLInputElement>('input[type="number"]')[1]
+    fireEvent.change(length, { target: { value: '2' } })
+    expect(useWizardStore.getState().physicsConfig.referenceValues?.length).toBe(2)
+
+    const viscosity = container.querySelectorAll<HTMLInputElement>('input[type="number"]')[2]
+    fireEvent.change(viscosity, { target: { value: '0.00002' } })
+    expect(useWizardStore.getState().physicsConfig.referenceValues?.viscosity).toBe(0.00002)
   })
 
   it('con velocità zero spiega che la stima non è disponibile', () => {

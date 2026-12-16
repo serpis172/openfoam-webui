@@ -59,15 +59,15 @@ export default defineConfig({
       // src/types/ contiene solo type e interface: non c'è codice da eseguire,
       // quindi confrontarlo in percentuale non ha senso.
       exclude: ['src/types/**'],
-      // Soglie: valori misurati il 2026-12-15 meno circa un punto e mezzo
-      // (statements 94,7 / branches 85,7 / functions 93,1 / lines 95,5).
+      // Soglie: valori misurati il 2026-12-16 meno circa un punto e mezzo
+      // (statements 97,5 / branches 88,5 / functions 97,5 / lines 98,3).
       // Servono a impedire che la copertura scenda senza che nessuno lo
       // veda: prima non c'era nessun limite e il numero calava in silenzio.
       thresholds: {
-        statements: 93,
-        branches: 84,
-        functions: 92,
-        lines: 94,
+        statements: 96,
+        branches: 87,
+        functions: 96,
+        lines: 97,
       },
     },
   },

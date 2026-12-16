@@ -130,10 +130,10 @@ export function RunCompare({ caseId }: { caseId: string }) {
         )}
 
         {runA && runB && runA === runB && (
-          <p className="text-sm text-amber-600">{t('Scegli due run diverse.')}</p>
+          <p className="text-sm text-amber-800">{t('Scegli due run diverse.')}</p>
         )}
         {compareQ.isError && (
-          <p className="text-sm text-bad">{formatApiError(compareQ.error)}</p>
+          <p className="text-sm text-bad-strong">{formatApiError(compareQ.error)}</p>
         )}
         {compareQ.isLoading && <p className="text-sm text-muted-foreground">{t('Confronto in corso...')}</p>}
         {compareQ.data && (

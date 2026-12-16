@@ -351,6 +351,7 @@ export const EN: Record<string, string> = {
   'Nessuna selezione. Attiva «Seleziona nel viewport» e clicca un punto sulla geometria.': 'No selections. Enable «Select in viewport» and click a point on the geometry.',
   'Nome della selezione': 'Selection name',
   'Rimuovi': 'Remove',
+  'Modifica': 'Edit',
   '«Usa come sonde» crea la funzione probes con una sonda per ogni selezione: i valori di U e p in quei punti finiscono in postProcessing. «Regione di raffinamento» crea un box attorno alle selezioni (usato da snappyHexMesh e cfMesh).': '«Use as probes» creates the probes function with one probe per selection: U and p values at those points end up in postProcessing. «Refinement region» creates a box around the selections (used by snappyHexMesh and cfMesh).',
   'Parametri Mesh': 'Mesh parameters',
   'Tipo Mesh': 'Mesh type',

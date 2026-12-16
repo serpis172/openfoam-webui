@@ -75,7 +75,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
         <EmptyState
           title="Nessuna geometria"
           description="Carica un file STL dal pannello Geometria: comparirà qui subito."
-          className="h-full text-slate-400"
+          className="h-full text-slate-400 dark"
         />
       ) : (
         <Canvas camera={{ fov: 45 }} gl={{ preserveDrawingBuffer: true }}>

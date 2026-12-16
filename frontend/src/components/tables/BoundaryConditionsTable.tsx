@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Trash2, Edit } from 'lucide-react'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
+import { useI18n } from '@/i18n'
 
 interface BoundaryConditionsTableProps {
   conditions: BoundaryCondition[]
@@ -12,6 +13,7 @@ interface BoundaryConditionsTableProps {
 }
 
 export function BoundaryConditionsTable({ conditions, onChange, onEdit }: BoundaryConditionsTableProps) {
+  const { t } = useI18n()
   const removeCondition = (id: string) => {
     onChange(conditions.filter((c) => c.id !== id))
   }
@@ -58,12 +60,14 @@ export function BoundaryConditionsTable({ conditions, onChange, onEdit }: Bounda
                   </td>
                   <td className="p-3">
                     <div className="flex gap-2">
-                      <Button variant="ghost" size="icon" onClick={() => onEdit(bc)}>
+                      <Button variant="ghost" size="icon" aria-label={t('Modifica')} title={t('Modifica')} onClick={() => onEdit(bc)}>
                         <Edit className="w-4 h-4" />
                       </Button>
                       <Button
                         variant="ghost"
                         size="icon"
+                        aria-label={t('Rimuovi')}
+                        title={t('Rimuovi')}
                         onClick={() => removeCondition(bc.id)}
                       >
                         <Trash2 className="w-4 h-4 text-destructive" />

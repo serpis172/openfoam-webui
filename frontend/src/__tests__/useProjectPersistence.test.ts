@@ -116,4 +116,22 @@ describe('useProjectPersistence', () => {
     await waitFor(() => expect(result.current).toBe('saved'), DEBOUNCE_WAIT)
     expect(savedPayload(put.mock.calls.length - 1).runSettings.writeInterval).toBe(50)
   })
+
+  it('riconosce un STL già caricato e applica le BC predefinite', async () => {
+    get.mockImplementation((async (url: string) => {
+      if (url.endsWith('/text/ui_state.json')) {
+        return { data: { content: JSON.stringify({ version: 1, geometryFileName: null, meshSettings: { meshType: 'snappyHexMesh' }, boundaryConditions: [] }) } }
+      }
+      if (url.endsWith('/list')) {
+        return { data: { files: [{ path: 'constant/triSurface/car.stl' }] } }
+      }
+      return { data: { files: [] } }
+    }) as never)
+
+    renderHook(() => useProjectPersistence('p1'))
+    await hydrated()
+
+    await waitFor(() => expect(useWizardStore.getState().geometryFileName).toBe('car.stl'))
+    expect(useWizardStore.getState().boundaryConditions.map((b) => b.patchName)).toContain('car')
+  })
 })

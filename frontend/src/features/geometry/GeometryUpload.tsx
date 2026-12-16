@@ -99,7 +99,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
           }`}
           onClick={open}
         >
-          <input {...getInputProps()} />
+          <input {...getInputProps()} aria-label={t('Upload Geometria')} />
           <UploadCloud className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
           <p className="font-medium mb-2">
             {isDragActive
@@ -131,6 +131,8 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={t('Rimuovi')}
+                  title={t('Rimuovi')}
                   onClick={() => removeFile(index)}
                 >
                   <X className="w-4 h-4" />

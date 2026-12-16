@@ -16,6 +16,10 @@ describe('availablePatches', () => {
     const m: MeshSettings = { ...defaultMeshSettings, meshType: 'cfMesh', cfmeshDomain: 'external' }
     expect(availablePatches(m, 'car.stl')).toEqual(['inlet', 'outlet', 'walls'])
   })
+  it('2D blockMesh -> aggiunge front e back', () => {
+    const m: MeshSettings = { ...defaultMeshSettings, meshType: 'blockMesh', dimension: '2d' }
+    expect(availablePatches(m)).toEqual(['back', 'front', 'inlet', 'outlet', 'walls'])
+  })
 })
 
 describe('defaultBoundaryConditions', () => {
@@ -28,5 +32,11 @@ describe('defaultBoundaryConditions', () => {
     const m: MeshSettings = { ...defaultMeshSettings, meshType: 'snappyHexMesh' }
     const bcs = defaultBoundaryConditions(m, 'car.stl')
     expect(bcs.map((b) => b.patchName)).toContain('car')
+  })
+  it('2D crea front e back come empty', () => {
+    const m: MeshSettings = { ...defaultMeshSettings, meshType: 'blockMesh', dimension: '2d' }
+    const bcs = defaultBoundaryConditions(m)
+    expect(bcs.find((b) => b.patchName === 'front')?.type).toBe('empty')
+    expect(bcs.find((b) => b.patchName === 'back')?.type).toBe('empty')
   })
 })
