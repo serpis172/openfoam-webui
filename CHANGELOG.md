@@ -220,6 +220,28 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - Commits already present in equivalent form on `main` (Redis lock, degenerate meshes, export, UI
   fixes) were not duplicated.
 
+
+### Fixed
+- **P0 audit — file API metadata bypass**: `case.json` non è più scrivibile/caricabile/cancellabile via
+  `PUT/POST/DELETE /api/files/...` (403); `config.json` non è più caricabile via upload (400), resta solo
+  il percorso `PUT .../text/config.json` con validazione `CaseConfig`. Upload atomico su file temporaneo
+  con `fsync`, permessi preservati e `os.replace`: un upload fallito o troppo grande non distrugge più
+  il file esistente e non lascia file temporanei.
+- **P0 audit — ultimo amministratore**: `update_user`/`delete_user` valutano lo stato appena modificato in
+  memoria (non rileggendo il disco) e coprono anche la declassazione a `user`; il bootstrap viene contato
+  quando non è oscurato da un utente locale. 422 se resterebbe zero admin attivi, 200 con un secondo admin
+  o con il bootstrap.
+- **P0 audit — lock su job accodati**: `_dispatch` e `POST /api/terminal/exec` lasciano un marcatore
+  `queued` su `lock:case:<id>` che il worker sostituisce col proprio token all'avvio; il caso resta occupato
+  (409 su secondo job, scritture file, delete e pulizia) finché il job non parte. Cancel e errore di
+  dispatch rilasciano il marcatore; TTL di sicurezza di un'ora.
+- **P0 audit — pulizia solo admin**: `POST /api/cases/cleanup` richiede ruolo `admin` (403 altrimenti).
+
+### Changed
+- Test: backend 294 passati/5 saltati (erano 282/5), con test di regressione per i cinque P0 (file API,
+  ultimo admin con e senza bootstrap e con due admin locali, upload atomico, lock su job accodato anche
+  terminale e cancel, cleanup admin).
+
 ## [5.1.0] — 2026-12-10
 
 ### Added

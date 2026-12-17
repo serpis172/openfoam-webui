@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from app import users
 from app.cfmesh_domain import read_stl
 from app.config import settings
 from app.domain_auto import suggest_domain_from_file
@@ -16,7 +17,6 @@ from app.foam_templates.templates import apply_template
 from app.fsutil import read_json_or_500, write_text_atomic
 from app.models import CaseConfig, CaseCreate, CaseUpdate
 from app.routers.jobs import case_write_lock, ensure_case_free
-from app import users
 from app.security import current_identity, require_case_owner, safe_join, validate_case_id
 from app.stl_geometry import analyse, analyse_stl, write_ascii_stl
 from app.stl_geometry import repair as repair_geometry
@@ -281,8 +281,11 @@ def cleanup_old_cases(now: datetime | None = None, ttl_days: int | None = None) 
 
 
 @router.post("/cleanup")
-def cleanup_cases(ttl_days: int | None = Query(None, ge=1, description="Eta' minima in giorni (default: CASE_TTL_DAYS)")):
+def cleanup_cases(request: Request, ttl_days: int | None = Query(None, ge=1, description="Eta' minima in giorni (default: CASE_TTL_DAYS)")):
     """Pulizia manuale dei casi vecchi: stessa logica di quella all'avvio."""
+    identity = current_identity(request)
+    if identity.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Solo gli amministratori possono eseguire la pulizia")
     removed = cleanup_old_cases(ttl_days=ttl_days)
     return {"status": "cleaned", "removed": removed, "count": len(removed)}
 

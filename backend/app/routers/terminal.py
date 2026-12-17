@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 from app.celery_app import celery_app
 from app.config import settings
+from app.routers.jobs import queued_case_reservation
 from app.security import check_case_access, safe_join, validate_case_id
 
 router = APIRouter(tags=["terminal"])
@@ -59,10 +60,15 @@ def exec_command(payload: TerminalRequest, request: Request):
     # run/mesh: log su file, timeout, cancellazione via redis, kill del
     # process group), e il chiamante fa polling su GET /api/jobs/{job_id}
     # come per qualunque altro job - nessun nuovo endpoint di stato.
-    task = celery_app.send_task(
-        "tasks.run_terminal_command",
-        args=[case_id, payload.command],
-    )
+    # Anche un comando del terminale e' un job: finche' e' in coda il caso
+    # resta prenotato come per run/mesh, altrimenti un upload o un secondo
+    # job potrebbero partire prima del worker.
+    with queued_case_reservation(case_id) as reservation:
+        task = celery_app.send_task(
+            "tasks.run_terminal_command",
+            args=[case_id, payload.command],
+        )
+        reservation.keep(task.id)
 
     return {
         "case_id": case_id,

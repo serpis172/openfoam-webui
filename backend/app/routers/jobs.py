@@ -10,7 +10,7 @@ from pathlib import Path
 
 import redis
 import redis.asyncio as aioredis
-from fastapi import APIRouter, Request, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
@@ -45,6 +45,13 @@ LOCK_PREFIX = "lock:case:"  # stessa chiave di worker/case_lock.py
 # richiesta di cancel (vedi worker/tasks.py): il task chiude comunque in
 # FAILURE, questo dice alla UI che l'errore e' un annullamento volontario.
 CANCELLED_PREFIX = "cancelled:"
+# TTL del marcatore lasciato su lock:case:<id> mentre il job e' in coda. Non
+# e' il TTL del job: e' solo una scadenza di sicurezza se l'API muore tra
+# send_task e la presa in carico del worker (o se il task va perso). Un'ora
+# copre code lunghe; cancel e avvio del worker lo rimuovono prima.
+QUEUED_JOB_LOCK_TTL_SECONDS = 3600
+QUEUED_JOB_CASE_PREFIX = "queued-job:case:"
+QUEUED_JOB_ID_PREFIX = "queued-job:id:"
 
 
 def case_is_busy(case_id: str) -> bool:
@@ -153,6 +160,114 @@ def case_write_lock(case_id: str, ttl: int = API_LOCK_TTL_SECONDS):
         yield lock
     finally:
         lock.release()
+
+
+class _QueuedJobReservation:
+    """Prenotazione del caso per un job accodato (worker non ancora partito).
+
+    Il marcatore e' la stessa chiave ``lock:case:<id>`` usata dal worker e
+    dalle scritture API, quindi secondo job, scritture, delete e cleanup lo
+    vedono come caso occupato. ``keep(job_id)`` registra anche il legame
+    job -> caso, cosi' ``cancel_job`` puo' rilasciare il marcatore solo per
+    il job che lo possiede.
+    """
+
+    def __init__(self, client, lock_key: str, case_id: str):
+        self._client = client
+        self._lock_key = lock_key
+        self._case_id = case_id
+        self.kept = False
+
+    def keep(self, job_id: str) -> None:
+        self.kept = True
+        try:
+            self._client.set(
+                f"{QUEUED_JOB_CASE_PREFIX}{self._case_id}",
+                job_id,
+                ex=QUEUED_JOB_LOCK_TTL_SECONDS,
+            )
+            self._client.set(
+                f"{QUEUED_JOB_ID_PREFIX}{job_id}",
+                self._case_id,
+                ex=QUEUED_JOB_LOCK_TTL_SECONDS,
+            )
+        except redis.RedisError:
+            pass
+
+    def release(self) -> None:
+        try:
+            # confronto atomico: se il worker ha gia' sostituito "queued"
+            # col proprio token, questo script non tocca il lock.
+            self._client.eval(_RELEASE_LOCK_SCRIPT, 1, self._lock_key, "queued")
+            self._client.delete(f"{QUEUED_JOB_CASE_PREFIX}{self._case_id}")
+        except redis.RedisError:
+            pass
+
+
+class _NoopQueuedReservation:
+    kept = True
+
+    def keep(self, job_id: str) -> None:
+        pass
+
+    def release(self) -> None:
+        pass
+
+
+@contextmanager
+def queued_case_reservation(case_id: str):
+    """Prenota il caso per tutta la permanenza del job in coda.
+
+    Se il blocco (validazione config, send_task) fallisce prima che il task
+    esista, il marcatore viene rilasciato dal context manager. Dopo
+    ``keep(job_id)`` il marcatore resta invece apposta: il worker lo
+    sostituira' col proprio token quando parte.
+    """
+    client = redis_client()
+    lock_key = f"{LOCK_PREFIX}{case_id}"
+    try:
+        acquired = client.set(
+            lock_key, "queued", nx=True, ex=QUEUED_JOB_LOCK_TTL_SECONDS
+        )
+    except redis.RedisError:
+        # Senza Redis il worker non riceve ordini: stesso fallback dello
+        # case_write_lock, si prosegue senza prenotazione.
+        yield _NoopQueuedReservation()
+        return
+
+    if not acquired:
+        raise HTTPException(status_code=409, detail="Simulazione già in corso su questo caso")
+
+    reservation = _QueuedJobReservation(client, lock_key, case_id)
+    try:
+        yield reservation
+    except BaseException:
+        if not reservation.kept:
+            reservation.release()
+        raise
+
+
+def release_queued_job_marker(job_id: str) -> None:
+    """Rilascia il marcatore "queued" solo se appartiene a ``job_id``.
+
+    Usato da cancel: un job ancora in coda non verra' mai eseguito (revoke),
+    quindi il caso deve tornare subito libero. Se il worker l'ha gia' preso
+    in carico il valore non e' piu' "queued" e lo script non cancella nulla.
+    """
+    try:
+        client = redis_client()
+        raw_case = client.get(f"{QUEUED_JOB_ID_PREFIX}{job_id}")
+        if not raw_case:
+            return
+        case_id = raw_case.decode() if isinstance(raw_case, bytes) else str(raw_case)
+        owner = client.get(f"{QUEUED_JOB_CASE_PREFIX}{case_id}")
+        owner = owner.decode() if isinstance(owner, bytes) else owner
+        if owner == job_id:
+            client.eval(_RELEASE_LOCK_SCRIPT, 1, f"{LOCK_PREFIX}{case_id}", "queued")
+            client.delete(f"{QUEUED_JOB_CASE_PREFIX}{case_id}")
+        client.delete(f"{QUEUED_JOB_ID_PREFIX}{job_id}")
+    except redis.RedisError:
+        pass
 
 
 def bulk_task_meta(job_ids: list[str]) -> dict[str, dict]:
@@ -355,12 +470,18 @@ def _dispatch(task_name: str, kind: str, payload: RunRequest, conn=None) -> dict
         check_case_access(conn, payload.case_id)
     case_dir = case_dir_or_404(payload.case_id)
     enforce_job_rate_limit(payload.case_id)
-    # lock tenuto dal controllo fino alla registrazione della run: due POST
-    # /run concorrenti non possono piu' riscrivere config.json (processors)
-    # l'una sotto l'altra, e il worker non puo' partire in mezzo.
-    with case_write_lock(payload.case_id):
+
+    # Aspettare la presa in carico del worker senza prenotare il caso lascia
+    # una finestra in cui il job e' in coda ma il caso appare libero. La
+    # prenotazione usa la stessa chiave lock:case:<id>, quindi e' vista da
+    # ensure_case_free, case_write_lock, case_is_busy e dalla delete.
+    with queued_case_reservation(payload.case_id) as reservation:
         load_validated_config(case_dir, payload.processors)
         task = celery_app.send_task(task_name, args=[payload.case_id])
+        # Da qui il task esiste: il marcatore non va piu' tolto anche se
+        # record_run fallisce, altrimenti il worker potrebbe partire mentre
+        # il caso e' gia' di nuovo libero.
+        reservation.keep(task.id)
         record_run(case_dir, task.id, kind, payload.processors)
 
     return {"job_id": task.id, "case_id": payload.case_id}
@@ -482,6 +603,7 @@ def cancel_job(job_id: str):
     r = redis_client()
     r.setex(f"cancel:{job_id}", 86400, "1")
     celery_app.control.revoke(job_id)
+    release_queued_job_marker(job_id)
 
     return {
         "job_id": job_id,

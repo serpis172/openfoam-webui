@@ -62,13 +62,39 @@ class CaseLock:
         self._last_extend = 0.0
 
     def acquire(self) -> None:
-        if not self.client.set(self.key, self.token, nx=True, ex=self.ttl):
-            raise CaseBusyError(
-                f"Simulazione già in corso sul caso {self.case_id}: attendi che "
-                "il job precedente termini o annullalo."
+        if self.client.set(self.key, self.token, nx=True, ex=self.ttl):
+            self._last_extend = time.monotonic()
+            logger.info("[Case %s] lock Redis acquisito", self.case_id)
+            return
+
+        # Un job accodato dall'API lascia un marcatore "queued" su questa
+        # chiave. Il worker che parte lo sostituisce col proprio token in
+        # modo atomico, cosi' il caso resta occupato anche mentre il job era
+        # in coda (e non fallisce per CaseBusyError).
+        try:
+            current = self.client.get(self.key)
+        except Exception:
+            current = None
+        if current in (b"queued", "queued"):
+            replaced = self.client.eval(
+                "if redis.call('get', KEYS[1]) == ARGV[1] then "
+                "redis.call('set', KEYS[1], ARGV[2], 'EX', ARGV[3]); "
+                "return 1 else return 0 end",
+                1,
+                self.key,
+                "queued",
+                self.token,
+                self.ttl,
             )
-        self._last_extend = time.monotonic()
-        logger.info("[Case %s] lock Redis acquisito", self.case_id)
+            if replaced:
+                self._last_extend = time.monotonic()
+                logger.info("[Case %s] lock Redis acquisito (da job in coda)", self.case_id)
+                return
+
+        raise CaseBusyError(
+            f"Simulazione già in corso sul caso {self.case_id}: attendi che "
+            "il job precedente termini o annullalo."
+        )
 
     def extend(self, min_interval: float = 10.0) -> bool:
         """Rinnova il TTL. Chiamabile in un loop stretto: agisce al

@@ -82,13 +82,30 @@ def has_any_enabled_user() -> bool:
         return any(not u.get("disabled", False) for u in _load())
 
 
+def _bootstrap_admin_count(users: list[dict]) -> int:
+    """L'account di bootstrap conta come admin attivo solo se non esiste un
+    utente locale con lo stesso nome (che lo oscurerebbe, anche se disattivato)."""
+    try:
+        from app import sessions
+
+        if not sessions._configured_password_hash():
+            return 0
+    except Exception:
+        return 0
+    bootstrap_name = normalize_username(settings.auth_username)
+    if any(normalize_username(u.get("username", "")) == bootstrap_name for u in users):
+        return 0
+    return 1
+
+
 def count_enabled_admins() -> int:
     with _lock:
+        users = _load()
         return sum(
             1
-            for u in _load()
+            for u in users
             if u.get("role", "user") == "admin" and not u.get("disabled", False)
-        )
+        ) + _bootstrap_admin_count(users)
 
 
 def validate_new_password(password: str) -> None:
@@ -152,11 +169,15 @@ def update_user(
             validate_new_password(password)
             target["password_hash"] = sessions.hash_password(password)
 
-        if (
-            target.get("role", "user") == "admin"
-            and target.get("disabled", False)
-            and count_enabled_admins() == 0
-        ):
+        # Il controllo va fatto sullo stato appena modificato in memoria,
+        # non rileggendo il file (che ha ancora il vecchio stato), e deve
+        # coprire anche la declassazione a user, non solo disabled=True.
+        enabled_admins = sum(
+            1
+            for u in users
+            if u.get("role", "user") == "admin" and not u.get("disabled", False)
+        ) + _bootstrap_admin_count(users)
+        if enabled_admins == 0:
             # non lasciare il sistema senza nessun admin attivo
             raise ValueError("Deve restare almeno un amministratore attivo")
 
@@ -172,7 +193,13 @@ def delete_user(username: str) -> None:
         if target is None:
             raise KeyError(username)
         if target.get("role", "user") == "admin" and not target.get("disabled", False):
-            if count_enabled_admins() <= 1:
+            remaining = [u for u in users if normalize_username(u.get("username", "")) != name]
+            enabled_after = sum(
+                1
+                for u in remaining
+                if u.get("role", "user") == "admin" and not u.get("disabled", False)
+            ) + _bootstrap_admin_count(remaining)
+            if enabled_after == 0:
                 raise ValueError("Deve restare almeno un amministratore attivo")
         users = [u for u in users if normalize_username(u.get("username", "")) != name]
         _save(users)

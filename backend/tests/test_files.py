@@ -7,6 +7,7 @@ deve restare permesso, e il lock preso dall'API deve essere rilasciato.
 """
 import io
 import os
+import shutil
 import tempfile
 import zipfile
 
@@ -22,6 +23,17 @@ from app.routers import jobs
 from fastapi.testclient import TestClient
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _clean_cases_after_test():
+    """Questo modulo crea molti casi nel DATA_ROOT condiviso: senza pulizia
+    il tetto MAX_CASES=100 si esaurisce prima degli ultimi moduli della suite."""
+    before = set(settings.cases_root.iterdir()) if settings.cases_root.exists() else set()
+    yield
+    for path in settings.cases_root.iterdir():
+        if path not in before:
+            shutil.rmtree(path, ignore_errors=True)
 
 
 @pytest.fixture
@@ -219,3 +231,53 @@ def test_download_all_streams_a_valid_zip_without_temp_files():
     assert response.headers["content-type"] == "application/zip"
     assert f'filename="{case_id}.zip"' in response.headers["content-disposition"]
     assert "case.json" in zipfile.ZipFile(io.BytesIO(response.content)).namelist()
+
+
+def test_case_json_is_protected_in_file_api():
+    case_id = create_case()
+
+    assert client.put(
+        f"/api/files/{case_id}/text/case.json", json={"content": "{}"}
+    ).status_code == 403
+    assert client.delete(f"/api/files/{case_id}/delete/case.json").status_code == 403
+    assert client.post(
+        f"/api/files/{case_id}/upload/case.json",
+        files={"file": ("case.json", b"{}", "application/json")},
+    ).status_code == 403
+    assert client.post(
+        f"/api/files/{case_id}/upload/config.json",
+        files={"file": ("config.json", b"{}", "application/json")},
+    ).status_code == 400
+
+
+def test_upload_failure_keeps_existing_file(fake_redis, monkeypatch):
+    monkeypatch.setattr(settings, "max_upload_mb", 0)
+    case_id = create_case()
+    target = settings.cases_root / case_id / "constant" / "existing.txt"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("originale")
+
+    response = client.post(
+        f"/api/files/{case_id}/upload/constant/existing.txt",
+        files={"file": ("existing.txt", b"nuovo", "text/plain")},
+    )
+
+    assert response.status_code == 413
+    assert target.read_text() == "originale"
+
+
+def test_failed_upload_leaves_no_temp_files(fake_redis, monkeypatch):
+    monkeypatch.setattr(settings, "max_upload_mb", 0)
+    case_id = create_case()
+    target = settings.cases_root / case_id / "constant" / "existing.txt"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("originale")
+
+    response = client.post(
+        f"/api/files/{case_id}/upload/constant/existing.txt",
+        files={"file": ("existing.txt", b"nuovo", "text/plain")},
+    )
+
+    assert response.status_code == 413
+    assert target.read_text() == "originale"
+    assert [p.name for p in target.parent.iterdir() if p.name.startswith(".existing.txt.")] == []

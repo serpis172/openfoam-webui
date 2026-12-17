@@ -2,6 +2,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -116,42 +117,90 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
 
     target = safe_join(case_dir, rel_path)
 
+    # I metadati del caso non sono modificabili tramite l'API dei file: un
+    # utente con cui il caso e' condiviso potrebbe altrimenti diventare
+    # proprietario o cancellare case.json. config.json non si carica via
+    # upload: ha un percorso dedicato che lo valida con CaseConfig.
+    if target == case_dir / "case.json":
+        raise HTTPException(status_code=403, detail="case.json non è modificabile da questo endpoint")
+    if target.name == "config.json":
+        raise HTTPException(status_code=400, detail="Upload di config.json non consentito: usa PUT .../text/config.json")
+
     if target.suffix.lower() in {".stl", ".obj"}:
         if target.suffix.lower() not in settings.allowed_geometry_ext_list:
             raise HTTPException(status_code=400, detail="Estensione geometria non consentita")
 
     target.parent.mkdir(parents=True, exist_ok=True)
+    # Un file caricato perde i permessi del vecchio se mkstemp crea 0600:
+    # il worker gira in un altro processo/utente e deve poterlo leggere.
+    try:
+        mode = target.stat().st_mode & 0o777
+    except FileNotFoundError:
+        mode = 0o644
 
     max_bytes = settings.max_upload_mb * 1024 * 1024
     size = 0
+    tmp_path: Path | None = None
 
     try:
         # lock del caso tenuto per tutta la scrittura: un job non puo'
         # partire a meta' upload. Il TTL viene rinnovato a ogni chunk, perche'
         # un file da 2 GB impiega minuti e scadrebbe in mezzo.
-        with case_write_lock(case_id) as lock, target.open("wb") as out:
-            while chunk := await file.read(1024 * 1024):
-                size += len(chunk)
+        with case_write_lock(case_id) as lock:
+            fd, tmp_name = tempfile.mkstemp(
+                dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
+            )
+            os.close(fd)
+            tmp_path = Path(tmp_name)
 
-                if size > max_bytes:
-                    raise HTTPException(status_code=413, detail="File troppo grande")
+            try:
+                with tmp_path.open("wb") as out:
+                    while chunk := await file.read(1024 * 1024):
+                        size += len(chunk)
 
-                # Offload disk I/O to thread pool to avoid blocking the event loop
-                await _write_chunk_to_disk(out, chunk)
-                lock.refresh()
+                        if size > max_bytes:
+                            raise HTTPException(status_code=413, detail="File troppo grande")
+
+                        # Offload disk I/O to thread pool to avoid blocking the event loop
+                        await _write_chunk_to_disk(out, chunk)
+                        lock.refresh()
+                    out.flush()
+                    os.fsync(out.fileno())
+            except HTTPException:
+                raise
+            except Exception:
+                # ponytail: qui prima c'era "raise HTTPException(500, detail=f"...{str(e)}")"
+                # che rimandava il messaggio dell'eccezione originale (path su disco,
+                # errno, dettagli del filesystem) diretto al client - esattamente
+                # quello che il global_exception_handler in main.py esiste per
+                # evitare ("Errori API senza output sensibili" nel README). Un
+                # semplice "raise" nuda lascia gestire l'errore al handler globale,
+                # che logga il dettaglio vero server-side e risponde al client con
+                # un messaggio generico.
+                raise
+
+            # Sostituzione atomica: il file precedente resta intatto se upload
+            # o validazione falliscono a meta' strada. fsync sopra garantisce
+            # che il contenuto sia su disco prima del rename.
+            os.chmod(tmp_path, mode)
+            os.replace(tmp_path, target)
+            tmp_path = None
+            # Durabilita' del rename della cartella (se supportata).
+            try:
+                dir_fd = os.open(target.parent, os.O_RDONLY)
+                try:
+                    os.fsync(dir_fd)
+                finally:
+                    os.close(dir_fd)
+            except OSError:
+                pass
     except HTTPException:
-        target.unlink(missing_ok=True)
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         raise
     except Exception:
-        # ponytail: qui prima c'era "raise HTTPException(500, detail=f"...{str(e)}")"
-        # che rimandava il messaggio dell'eccezione originale (path su disco,
-        # errno, dettagli del filesystem) diretto al client - esattamente
-        # quello che il global_exception_handler in main.py esiste per
-        # evitare ("Errori API senza output sensibili" nel README). Un
-        # semplice "raise" nuda lascia gestire l'errore al handler globale,
-        # che logga il dettaglio vero server-side e risponde al client con
-        # un messaggio generico.
-        target.unlink(missing_ok=True)
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
         raise
 
     return {
@@ -176,6 +225,9 @@ def download_file(case_id: str, rel_path: str):
 def delete_file(case_id: str, rel_path: str):
     case_dir = case_dir_or_404(case_id)
     target = safe_join(case_dir, rel_path)
+
+    if target == case_dir / "case.json":
+        raise HTTPException(status_code=403, detail="case.json non è cancellabile da questo endpoint")
 
     # ponytail: rel_path="." risolve a case_dir stessa -> rmtree cancella
     # l'intero caso bypassando l'endpoint dedicato DELETE /cases/{id}.
@@ -219,6 +271,9 @@ def read_text_file(case_id: str, rel_path: str):
 def save_text_file(case_id: str, rel_path: str, payload: TextFileSave):
     case_dir = case_dir_or_404(case_id)
     target = safe_join(case_dir, rel_path)
+
+    if target == case_dir / "case.json":
+        raise HTTPException(status_code=403, detail="case.json non è modificabile da questo endpoint")
 
     if Path(rel_path).name == UI_STATE_FILE:
         write_text_atomic(target, payload.content)

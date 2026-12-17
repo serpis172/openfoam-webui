@@ -1,6 +1,7 @@
 """Router jobs: lock/409, validazione config, stato run, cancel, WebSocket."""
 import json
 import os
+import shutil
 import tempfile
 
 os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
@@ -15,6 +16,16 @@ from app.routers import jobs
 from fastapi.testclient import TestClient
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _clean_cases_after_test():
+    """Evita che i casi creati qui consumino MAX_CASES per i moduli successivi."""
+    before = set(jobs.settings.cases_root.iterdir()) if jobs.settings.cases_root.exists() else set()
+    yield
+    for path in jobs.settings.cases_root.iterdir():
+        if path not in before:
+            shutil.rmtree(path, ignore_errors=True)
 
 
 @pytest.fixture
@@ -236,6 +247,10 @@ def test_delete_run_removes_history_entry(fake, case_id, monkeypatch):
 
     monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: Done())
     client.post("/api/jobs/run", json={"case_id": case_id})
+    # il job in questo test e' simulato come gia' terminato: il worker avrebbe
+    # sostituito il marcatore "queued" col proprio token e poi rilasciato il
+    # lock. Qui nessun worker gira, quindi lo rimuoviamo a mano.
+    fake.redis.delete(f"lock:case:{case_id}")
 
     r = client.delete(f"/api/jobs/case/{case_id}/runs/job-abc")
     assert r.status_code == 200
@@ -288,3 +303,50 @@ def test_residuals_use_initial_not_final(tmp_path):
         "Solving for p, Initial residual = 0.5, Final residual = 0.001, No Iterations 4\n"
     )
     assert parse_openfoam_log(log) == {"p": [0.9, 0.5]}
+
+
+def test_dispatch_keeps_case_locked_until_worker_starts(fake, case_id):
+    response = client.post("/api/jobs/run", json={"case_id": case_id})
+
+    assert response.status_code == 200
+    assert fake.redis.exists(f"lock:case:{case_id}") == 1
+    assert client.post("/api/jobs/run", json={"case_id": case_id}).status_code == 409
+    assert client.put(
+        f"/api/files/{case_id}/text/system/controlDict", json={"content": "x"}
+    ).status_code == 409
+
+
+def test_terminal_command_keeps_case_locked_while_queued(fake, case_id, monkeypatch):
+    monkeypatch.setattr(jobs.settings, "enable_terminal", True)
+
+    response = client.post(
+        "/api/terminal/exec", json={"case_id": case_id, "command": "ls"}
+    )
+
+    assert response.status_code == 200
+    assert fake.redis.exists(f"lock:case:{case_id}") == 1
+    assert client.post("/api/jobs/run", json={"case_id": case_id}).status_code == 409
+    assert client.delete(f"/api/cases/{case_id}").status_code == 409
+
+
+def test_cancel_queued_job_releases_case(fake, case_id):
+    response = client.post("/api/jobs/run", json={"case_id": case_id})
+    job_id = response.json()["job_id"]
+    assert fake.redis.exists(f"lock:case:{case_id}") == 1
+
+    assert client.post(f"/api/jobs/{job_id}/cancel").status_code == 200
+    assert fake.redis.exists(f"lock:case:{case_id}") == 0
+    # il caso torna davvero prenotabile
+    assert client.post("/api/jobs/run", json={"case_id": case_id}).status_code == 200
+
+
+def test_failed_dispatch_releases_queued_marker(fake, case_id, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("broker giu'")
+
+    monkeypatch.setattr(jobs.celery_app, "send_task", boom)
+
+    with pytest.raises(RuntimeError):
+        client.post("/api/jobs/run", json={"case_id": case_id})
+
+    assert fake.redis.exists(f"lock:case:{case_id}") == 0

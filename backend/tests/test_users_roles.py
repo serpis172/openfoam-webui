@@ -78,10 +78,10 @@ def test_cannot_remove_or_disable_last_admin(env):
     assert admin.patch("/api/users/boss", json={"disabled": True}).status_code == 200
     # resta solo root (bootstrap, non nel file): l'ultimo admin del file non c'e' piu'
     admin.patch("/api/users/boss", json={"disabled": False})
-    # disabilitare boss e poi tentare di eliminarlo da parte di boss stesso non e' possibile
+    # con il bootstrap root ancora attivo, boss puo' eliminare se stesso
     boss = TestClient(app)
     login(boss, "boss", "password123")
-    assert boss.delete("/api/users/boss").status_code == 422
+    assert boss.delete("/api/users/boss").status_code == 200
 
 
 def test_standard_user_cannot_manage_users(env):
@@ -199,3 +199,85 @@ def test_users_module_roundtrip_hash(env):
     assert sessions.authenticate_user("carol", "password123") == "carol"
     assert sessions.authenticate_user("carol", "wrong") is None
     assert users.authenticate_user("carol", "wrong") is None
+
+
+def test_shared_user_cannot_modify_case_json(env):
+    admin = TestClient(app)
+    login(admin, "root")
+    make_user(admin, "alice")
+    make_user(admin, "bob")
+
+    alice = TestClient(app)
+    login(alice, "alice", "password123")
+    bob = TestClient(app)
+    login(bob, "bob", "password123")
+
+    case_id = alice.post("/api/cases/", json={"name": "Caso", "solver": "simpleFoam"}).json()["id"]
+    alice.put(f"/api/cases/{case_id}/share", json={"users": ["bob"]})
+
+    assert bob.put(f"/api/files/{case_id}/text/case.json", json={"content": "{}"}).status_code == 403
+    assert bob.delete(f"/api/files/{case_id}/delete/case.json").status_code == 403
+    assert bob.post(
+        f"/api/files/{case_id}/upload/case.json",
+        files={"file": ("case.json", b"{}", "application/json")},
+    ).status_code == 403
+
+
+def test_cannot_remove_last_admin_without_bootstrap(env, monkeypatch):
+    monkeypatch.setattr(settings, "auth_mode", "auto")
+    monkeypatch.setattr(settings, "auth_password", "")
+    monkeypatch.setattr(settings, "auth_password_hash", "")
+    sessions.reset_state()
+
+    admin = TestClient(app)
+    make_user(admin, "boss", role="admin", password="password123")
+
+    boss = TestClient(app)
+    login(boss, "boss", "password123")
+    assert boss.delete("/api/users/boss").status_code == 422
+
+
+def test_cleanup_requires_admin(env):
+    admin = TestClient(app)
+    login(admin, "root")
+    make_user(admin, "alice")
+    alice = TestClient(app)
+    login(alice, "alice", "password123")
+
+    assert alice.post("/api/cases/cleanup").status_code == 403
+    assert admin.post("/api/cases/cleanup").status_code == 200
+
+
+def _no_bootstrap(monkeypatch):
+    monkeypatch.setattr(settings, "auth_mode", "auto")
+    monkeypatch.setattr(settings, "auth_password", "")
+    monkeypatch.setattr(settings, "auth_password_hash", "")
+    sessions.reset_state()
+
+
+def test_last_admin_disable_and_demote_without_bootstrap(env, monkeypatch):
+    _no_bootstrap(monkeypatch)
+    admin = TestClient(app)
+    make_user(admin, "boss", role="admin", password="password123")
+
+    boss = TestClient(app)
+    login(boss, "boss", "password123")
+    assert boss.patch("/api/users/boss", json={"disabled": True}).status_code == 422
+    assert boss.patch("/api/users/boss", json={"role": "user"}).status_code == 422
+    assert boss.delete("/api/users/boss").status_code == 422
+
+
+def test_two_local_admins_can_be_reduced_to_one(env, monkeypatch):
+    _no_bootstrap(monkeypatch)
+    admin = TestClient(app)
+    make_user(admin, "boss1", role="admin", password="password123")
+
+    boss1 = TestClient(app)
+    login(boss1, "boss1", "password123")
+    make_user(boss1, "boss2", role="admin", password="password123")
+
+    # con due admin locali, declassare il secondo e' permesso
+    assert boss1.patch("/api/users/boss2", json={"role": "user"}).status_code == 200
+    # resta boss1: ora non puo' piu' declassare o disattivare se stesso
+    assert boss1.patch("/api/users/boss1", json={"role": "user"}).status_code == 422
+    assert boss1.patch("/api/users/boss1", json={"disabled": True}).status_code == 422
