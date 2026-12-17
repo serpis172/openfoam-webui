@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ## [Unreleased]
 
 ### Added
+- **14° ciclo — race case.json e indice metadati per list_cases**: lock su file
+  (`case_json_lock` in `fsutil`, rientrante nello stesso thread) attorno a ogni
+  read-modify-write di `case.json` (API e worker); cache dei metadati per caso
+  con invalidazione per stat in `routers/cases.py`; indice Redis
+  `case:metadata-index` con fallback di ricostruzione; `load_case_meta`,
+  `index_case_metadata`, `remove_case_metadata`, `list_indexed_case_metadata`,
+  `rebuild_case_metadata_index`, `invalidate_case_meta_cache`. Test aggiunti in
+  `test_jobs.py` (cache che evita riletture e ricarica su modifica).
+- **11° ciclo — P1-1/P1-2 (Celery, storico run, cache)**: configurazione Celery del worker allineata
+  al backend (`task_acks_late`, time limit, `result_expires` 7 giorni); storico run persistito in
+  `case.json` (`status`, `finished_at`, `error`) e riconciliato all'avvio; indice Redis
+  `job:case-index` per `find_case_for_job` O(1); cache di `users.json` e client Redis riusato con
+  PING in cache breve. Test aggiunti in `test_jobs.py`, `test_auth.py`, `test_users_roles.py` e
+  `worker/tests/test_tasks.py`.
 - **10° ciclo — multiutente, ruoli e condivisione**: utenti locali in `DATA_ROOT/users.json`
   (hash scrypt, ruoli `admin`/`user`), API `/api/users` (solo admin, protezione dell'ultimo admin),
   `owner`/`shared_with` nei casi, elenco casi filtrato per accesso, `PUT /api/cases/{id}/share`,
@@ -49,6 +63,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   i temi.
 
 ### Fixed
+- **Race su case.json**: scritture concorrenti (API + worker) serializzate con
+  lock su file; niente piu' aggiornamenti persi su `runs`, `last_job_id`,
+  metadati.
+- **Storico run scaduto**: dopo la scadenza del result backend Celery (24 h) le run concluse tornavano
+  "queued" e `DELETE /api/jobs/case/{id}/runs/{id}` le rifiutava con 409. Ora l'esito è persistito in
+  `case.json`, le run perse vengono riconciliate all'avvio e le run concluse si eliminano anche con
+  meta Redis mancante.
 - **Dialoghi e command palette trasparenti**: mancavano i colori `card` e `popover` in
   `tailwind.config.js` (`bg-card`/`bg-popover` non generavano CSS). Ora il contenuto dei dialoghi è
   opaco e leggibile (errore trovato con axe e screenshot in browser).

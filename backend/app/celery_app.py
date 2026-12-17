@@ -19,4 +19,5 @@ celery_app.conf.update(
     worker_prefetch_multiplier=1,
     task_time_limit=settings.job_timeout_seconds + 600,
     task_soft_time_limit=settings.job_timeout_seconds,
+    result_expires=settings.result_expires_seconds,
 )

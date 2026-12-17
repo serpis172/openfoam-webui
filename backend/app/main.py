@@ -70,14 +70,25 @@ def cleanup_cases_on_startup() -> None:
         logging.warning("Pulizia casi all'avvio fallita: %s", exc)
 
 
+@app.on_event("startup")
+def reconcile_run_history_on_startup() -> None:
+    """Riconcilia le run senza esito dopo un riavvio o la scadenza Redis."""
+    from app.routers.jobs import reconcile_run_history
+
+    try:
+        reconciled = reconcile_run_history()
+        if reconciled:
+            logging.info("Riconciliate %d run senza esito", len(reconciled))
+    except Exception as exc:  # la riconciliazione non deve impedire l'avvio
+        logging.warning("Riconciliazione run all'avvio fallita: %s", exc)
+
+
 @app.get("/api/health")
 def health():
     """Liveness (sempre 200 se il processo risponde) + stato di Redis, da cui
     dipendono code, lock e WebSocket: se e' giu' la UI puo' avvisare."""
-    import redis
-
     try:
-        redis_ok = bool(redis.Redis.from_url(settings.redis_url, socket_connect_timeout=1, socket_timeout=1).ping())
+        redis_ok = bool(sessions.redis_client().ping())
     except Exception:
         redis_ok = False
     return {

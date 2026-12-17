@@ -351,3 +351,80 @@ def test_terminal_command_rejects_unknown_command(tmp_path, monkeypatch):
     (tmp_path / "abcdef12").mkdir()
     with pytest.raises(ValueError, match="Comando non consentito"):
         tasks.run_terminal_command.run("abcdef12", "rm")
+
+
+def test_worker_celery_config_matches_backend_contract():
+    conf = tasks.celery.conf
+    assert conf.task_serializer == "json"
+    assert list(conf.accept_content) == ["json"]
+    assert conf.task_acks_late is True
+    assert conf.worker_prefetch_multiplier == 1
+    assert conf.task_track_started is True
+    assert conf.task_time_limit == tasks.JOB_TIMEOUT_SECONDS + 600
+    assert conf.task_soft_time_limit == tasks.JOB_TIMEOUT_SECONDS
+    assert conf.result_expires == tasks.RESULT_EXPIRES_SECONDS
+
+
+def _case_with_history(tmp_path, job_id="job-abc", solver="simpleFoam"):
+    case_dir = tmp_path / "abcdef12"
+    case_dir.mkdir()
+    (case_dir / "config.json").write_text(json.dumps({
+        "physics": {"solver": solver},
+        "mesh": {"processors": 1},
+        "run": {"vtk_all_times": False},
+    }))
+    (case_dir / "case.json").write_text(json.dumps({
+        "id": "abcdef12",
+        "runs": [{"job_id": job_id, "kind": "run", "processors": 1}],
+    }))
+    return case_dir
+
+
+def test_run_persists_completed_outcome(tmp_path, monkeypatch):
+    import fakeredis
+
+    case_dir = _case_with_history(tmp_path)
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    monkeypatch.setattr(tasks, "redis_client", lambda: fakeredis.FakeRedis())
+    monkeypatch.setattr(tasks, "_generate_mesh", lambda *a, **k: {"mesh_valid": True})
+    monkeypatch.setattr(tasks, "run_step", lambda *a, **k: None)
+    monkeypatch.setattr(tasks, "parse_residuals", lambda case_dir: {"p": [1e-2]})
+    monkeypatch.setattr(tasks, "parse_check_mesh", lambda case_dir: {"cells": 10, "mesh_ok": True})
+    monkeypatch.setattr("thumbnails.render_thumbnails", lambda case_dir: [])
+
+    tasks.run_openfoam_case.apply(args=["abcdef12"], task_id="job-abc")
+
+    entry = json.loads((case_dir / "case.json").read_text())["runs"][0]
+    assert entry["status"] == "completed"
+    assert entry["finished_at"].endswith("Z")
+    assert entry["error"] is None
+
+
+def test_run_persists_failed_outcome(tmp_path, monkeypatch):
+    import fakeredis
+
+    case_dir = _case_with_history(tmp_path, job_id="job-fail", solver="rm -rf /")
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    monkeypatch.setattr(tasks, "redis_client", lambda: fakeredis.FakeRedis())
+
+    tasks.run_openfoam_case.apply(args=["abcdef12"], task_id="job-fail")
+
+    entry = json.loads((case_dir / "case.json").read_text())["runs"][0]
+    assert entry["status"] == "failed"
+    assert "Solver non consentito" in entry["error"]
+
+
+def test_run_persists_cancelled_outcome(tmp_path, monkeypatch):
+    import fakeredis
+
+    case_dir = _case_with_history(tmp_path, job_id="job-cancel", solver="rm -rf /")
+    fake = fakeredis.FakeRedis()
+    fake.set("cancelled:job-cancel", "1")
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    monkeypatch.setattr(tasks, "redis_client", lambda: fake)
+
+    tasks.run_openfoam_case.apply(args=["abcdef12"], task_id="job-cancel")
+
+    entry = json.loads((case_dir / "case.json").read_text())["runs"][0]
+    assert entry["status"] == "cancelled"
+    assert entry["error"]

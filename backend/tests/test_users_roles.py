@@ -1,7 +1,9 @@
 """Multiutente, ruoli e condivisione dei casi."""
 
+import json
 import os
 import tempfile
+from pathlib import Path
 
 os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
@@ -199,6 +201,33 @@ def test_users_module_roundtrip_hash(env):
     assert sessions.authenticate_user("carol", "password123") == "carol"
     assert sessions.authenticate_user("carol", "wrong") is None
     assert users.authenticate_user("carol", "wrong") is None
+
+
+def test_users_cache_avoids_repeated_disk_reads(env, monkeypatch):
+    users.create_user("dave", "password123", "user")
+    assert users.get_user("dave")["role"] == "user"
+
+    def fail_read(*args, **kwargs):
+        raise AssertionError("users.json riletto nonostante la cache")
+
+    monkeypatch.setattr(Path, "read_text", fail_read)
+    assert users.get_user("DAVE")["username"] == "dave"
+
+
+def test_users_cache_reloads_when_file_changes_and_on_write(env):
+    from app.fsutil import write_text_atomic
+
+    users.create_user("dave", "password123", "user")
+    assert users.get_user("dave")["role"] == "user"
+
+    path = users._path()
+    data = json.loads(path.read_text())
+    data["users"][0]["role"] = "admin"
+    write_text_atomic(path, json.dumps(data))
+    assert users.get_user("dave")["role"] == "admin"
+
+    users.create_user("erin", "password123", "user")
+    assert users.get_user("erin")["username"] == "erin"
 
 
 def test_shared_user_cannot_modify_case_json(env):

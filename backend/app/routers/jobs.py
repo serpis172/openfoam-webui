@@ -2,6 +2,7 @@ import asyncio
 import hmac
 import json
 import logging
+import threading
 import time
 import uuid
 from contextlib import contextmanager
@@ -18,7 +19,7 @@ from app import sessions
 from app.case_series import AXIS_INDEX, force_coefficients, forces_csv, residuals_csv
 from app.celery_app import celery_app
 from app.config import settings
-from app.fsutil import read_json_or_500, write_text_atomic
+from app.fsutil import case_json_lock, read_json_or_500, write_text_atomic
 from app.logs import tail_lines
 from app.models import CaseConfig
 from app.residuals import parse_latest_residuals
@@ -32,8 +33,21 @@ class RunRequest(BaseModel):
     processors: int | None = Field(default=None, ge=1, le=64)
 
 
+# Un solo client (e pool) per processo: prima ogni chiamata creava un nuovo
+# Redis con una nuova connessione. I test continuano a sostituire questa
+# funzione con fakeredis.
+_redis_clients: dict[str, redis.Redis] = {}
+_redis_clients_lock = threading.Lock()
+
+
 def redis_client():
-    return redis.Redis.from_url(settings.redis_url)
+    url = settings.redis_url
+    with _redis_clients_lock:
+        client = _redis_clients.get(url)
+        if client is None:
+            client = redis.Redis.from_url(url)
+            _redis_clients[url] = client
+        return client
 
 
 def make_async_redis():
@@ -52,6 +66,37 @@ CANCELLED_PREFIX = "cancelled:"
 QUEUED_JOB_LOCK_TTL_SECONDS = 3600
 QUEUED_JOB_CASE_PREFIX = "queued-job:case:"
 QUEUED_JOB_ID_PREFIX = "queued-job:id:"
+# Hash Redis job_id -> case_id: evita di scandire tutti i case.json per le
+# rotte con {job_id} di un utente non admin. Se manca (flush Redis, storico
+# vecchio) security.find_case_for_job ripiega sulla scansione e lo ripopola.
+JOB_CASE_INDEX_KEY = "job:case-index"
+TERMINAL_RUN_STATUSES = {"completed", "failed", "cancelled"}
+
+
+def index_job_case(job_id: str, case_id: str) -> None:
+    if not job_id or not case_id:
+        return
+    try:
+        redis_client().hset(JOB_CASE_INDEX_KEY, job_id, case_id)
+    except (redis.RedisError, OSError):
+        pass
+
+
+def remove_job_case(job_id: str) -> None:
+    try:
+        redis_client().hdel(JOB_CASE_INDEX_KEY, job_id)
+    except (redis.RedisError, OSError):
+        pass
+
+
+def lookup_job_case(job_id: str) -> str | None:
+    try:
+        raw = redis_client().hget(JOB_CASE_INDEX_KEY, job_id)
+    except (redis.RedisError, OSError):
+        return None
+    if not raw:
+        return None
+    return raw.decode() if isinstance(raw, bytes) else str(raw)
 
 
 def case_is_busy(case_id: str) -> bool:
@@ -247,27 +292,32 @@ def queued_case_reservation(case_id: str):
         raise
 
 
-def release_queued_job_marker(job_id: str) -> None:
+def release_queued_job_marker(job_id: str) -> str | None:
     """Rilascia il marcatore "queued" solo se appartiene a ``job_id``.
 
     Usato da cancel: un job ancora in coda non verra' mai eseguito (revoke),
     quindi il caso deve tornare subito libero. Se il worker l'ha gia' preso
     in carico il valore non e' piu' "queued" e lo script non cancella nulla.
+    Restituisce il case_id solo se il marcatore in coda e' stato rilasciato.
     """
     try:
         client = redis_client()
         raw_case = client.get(f"{QUEUED_JOB_ID_PREFIX}{job_id}")
         if not raw_case:
-            return
+            return None
         case_id = raw_case.decode() if isinstance(raw_case, bytes) else str(raw_case)
         owner = client.get(f"{QUEUED_JOB_CASE_PREFIX}{case_id}")
         owner = owner.decode() if isinstance(owner, bytes) else owner
+        released = False
         if owner == job_id:
-            client.eval(_RELEASE_LOCK_SCRIPT, 1, f"{LOCK_PREFIX}{case_id}", "queued")
+            released = bool(
+                client.eval(_RELEASE_LOCK_SCRIPT, 1, f"{LOCK_PREFIX}{case_id}", "queued")
+            )
             client.delete(f"{QUEUED_JOB_CASE_PREFIX}{case_id}")
         client.delete(f"{QUEUED_JOB_ID_PREFIX}{job_id}")
+        return case_id if released else None
     except redis.RedisError:
-        pass
+        return None
 
 
 def bulk_task_meta(job_ids: list[str]) -> dict[str, dict]:
@@ -386,6 +436,36 @@ def case_dir_or_404(case_id: str) -> Path:
     return case_dir
 
 
+def _now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _set_run_outcome(
+    case_dir: Path,
+    job_id: str,
+    status: str,
+    error: str | None = None,
+    finished_at: str | None = None,
+) -> bool:
+    """Aggiorna una voce dello storico con lo stato terminale persistito."""
+    meta_file = case_dir / "case.json"
+    if not meta_file.exists():
+        return False
+    with case_json_lock(case_dir):
+        meta = read_json_or_500(meta_file, "case.json")
+        runs = meta.get("runs")
+        if not isinstance(runs, list):
+            return False
+        for entry in runs:
+            if isinstance(entry, dict) and entry.get("job_id") == job_id:
+                entry["status"] = status
+                entry["finished_at"] = finished_at or _now_iso()
+                entry["error"] = error if status != "completed" else None
+                write_text_atomic(meta_file, json.dumps(meta, indent=2))
+                return True
+        return False
+
+
 def record_run(case_dir: Path, job_id: str, kind: str, processors: int | None):
     """Storico run per il caso: prima c'era solo last_job_id (un job
     singolo), niente storico. RunsTable nel frontend si aspettava una
@@ -396,19 +476,29 @@ def record_run(case_dir: Path, job_id: str, kind: str, processors: int | None):
     if not meta_file.exists():
         return
 
-    meta = read_json_or_500(meta_file, "case.json")
-    meta["last_job_id"] = job_id
+    with case_json_lock(case_dir):
+        meta = read_json_or_500(meta_file, "case.json")
+        meta["last_job_id"] = job_id
 
-    runs = meta.setdefault("runs", [])
-    runs.append({
-        "job_id": job_id,
-        "kind": kind,
-        "processors": processors,
-        "dispatched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-    })
-    meta["runs"] = runs[-50:]  # tetto per non far crescere case.json all'infinito
+        runs = meta.setdefault("runs", [])
+        runs.append({
+            "job_id": job_id,
+            "kind": kind,
+            "processors": processors,
+            "dispatched_at": _now_iso(),
+        })
+        meta["runs"] = runs[-50:]  # tetto per non far crescere case.json all'infinito
 
-    write_text_atomic(meta_file, json.dumps(meta, indent=2))
+        write_text_atomic(meta_file, json.dumps(meta, indent=2))
+    index_job_case(job_id, case_dir.name)
+    # aggiorna anche l'indice dei metadati del caso (P1-2)
+    try:
+        from app.routers import cases as cases_router
+
+        cases_router.index_case_metadata(case_dir.name, meta)
+        cases_router.invalidate_case_meta_cache(case_dir)
+    except Exception:
+        pass
 
 
 # Celery ha 4 stati grezzi (PENDING/STARTED/SUCCESS/FAILURE, + REVOKED
@@ -516,8 +606,12 @@ def job_status(job_id: str):
 
 @router.get("/case/{case_id}/runs")
 def list_runs(case_id: str):
-    """Storico run del caso, stato live per ciascuna (Celery AsyncResult
-    non e' persistito da nessuna parte se non lo interroghi tu)."""
+    """Storico run del caso, stato live o terminale persistito.
+
+    Una run conclusa ha status/finished_at/error in case.json: dopo la
+    scadenza del result backend Celery (o con Redis giu') continua a
+    mostrare l'esito reale invece di tornare "queued".
+    """
     case_dir = case_dir_or_404(case_id)
     meta_file = case_dir / "case.json"
 
@@ -538,24 +632,52 @@ def list_runs(case_id: str):
     for entry in reversed(entries):
         job_id = entry["job_id"]
         kind = entry.get("kind", "run")
-        state, info, date_done = _task_state(job_id, metas.get(job_id))
-        step = info.get("step") if isinstance(info, dict) else None
+        persisted_status = entry.get("status")
+
+        if persisted_status in TERMINAL_RUN_STATUSES:
+            status = persisted_status
+            step = None
+            finished_at = entry.get("finished_at")
+            error = entry.get("error") if status != "completed" else None
+        else:
+            state, info, date_done = _task_state(job_id, metas.get(job_id))
+            step = info.get("step") if isinstance(info, dict) else None
+            status = _map_run_status(
+                state, kind, step, cancelled=job_id in cancelled,
+            )
+            finished_at = date_done
+            error = str(info) if state == "FAILURE" else None
 
         runs.append({
             "id": job_id,
             "case_id": case_id,
             "kind": kind,
-            "status": _map_run_status(
-                state, kind, step, cancelled=job_id in cancelled,
-            ),
+            "status": status,
             "current_step": step,
             "processors": entry.get("processors"),
             "started_at": entry.get("dispatched_at"),
-            "finished_at": date_done,
-            "error": str(info) if state == "FAILURE" else None,
+            "finished_at": finished_at,
+            "error": error,
         })
 
     return {"case_id": case_id, "runs": runs}
+
+
+def queued_job_is_active(job_id: str) -> bool:
+    """True se il job possiede ancora il marcatore "queued" sul caso."""
+    try:
+        client = redis_client()
+        raw_case = client.get(f"{QUEUED_JOB_ID_PREFIX}{job_id}")
+        if not raw_case:
+            return False
+        case_id = raw_case.decode() if isinstance(raw_case, bytes) else str(raw_case)
+        owner = client.get(f"{QUEUED_JOB_CASE_PREFIX}{case_id}")
+        owner = owner.decode() if isinstance(owner, bytes) else owner
+        if owner != job_id:
+            return False
+        return client.get(f"{LOCK_PREFIX}{case_id}") in (b"queued", "queued")
+    except (redis.RedisError, OSError):
+        return False
 
 
 @router.delete("/case/{case_id}/runs/{run_id}")
@@ -564,7 +686,9 @@ def delete_run(case_id: str, run_id: str):
 
     Le run non hanno una cartella propria: i file sono condivisi nel caso
     (log.*, VTK/, processor*). Quindi si elimina solo la voce in case.json
-    e si aggiorna last_job_id. Una run in corso o in coda non si tocca.
+    e si aggiorna last_job_id. Una run in corso o in coda non si tocca;
+    una run conclusa con esito persistito si elimina anche se il result
+    backend Celery e' scaduto (stato PENDING stantio).
     """
     case_dir = case_dir_or_404(case_id)
     meta_file = case_dir / "case.json"
@@ -572,25 +696,146 @@ def delete_run(case_id: str, run_id: str):
         raise HTTPException(status_code=404, detail="case.json mancante")
 
     with case_write_lock(case_id):
-        meta = read_json_or_500(meta_file, "case.json")
-        runs = meta.get("runs", [])
-        entry = next((r for r in runs if r.get("job_id") == run_id), None)
-        if entry is None:
-            raise HTTPException(status_code=404, detail="Run non trovata")
+        with case_json_lock(case_dir):
+            meta = read_json_or_500(meta_file, "case.json")
+            runs = meta.get("runs", [])
+            entry = next((r for r in runs if r.get("job_id") == run_id), None)
+            if entry is None:
+                raise HTTPException(status_code=404, detail="Run non trovata")
 
-        result = celery_app.AsyncResult(run_id)
-        if result.state in ("PENDING", "STARTED", "RUNNING", "RETRY"):
-            raise HTTPException(
-                status_code=409, detail="Run ancora in corso: annullala prima di eliminarla"
-            )
+            persisted = entry.get("status") in TERMINAL_RUN_STATUSES
+            if not persisted:
+                state, _, _ = _task_state(run_id, bulk_task_meta([run_id]).get(run_id))
+                if state in ("STARTED", "RUNNING", "RETRY"):
+                    raise HTTPException(
+                        status_code=409, detail="Run ancora in corso: annullala prima di eliminarla"
+                    )
+                if state == "PENDING" and queued_job_is_active(run_id):
+                    raise HTTPException(
+                        status_code=409, detail="Run ancora in corso: annullala prima di eliminarla"
+                    )
 
-        meta["runs"] = [r for r in runs if r.get("job_id") != run_id]
-        remaining = [r["job_id"] for r in meta["runs"]]
-        meta["last_job_id"] = remaining[-1] if remaining else None
-        meta["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        write_text_atomic(meta_file, json.dumps(meta, indent=2))
+            meta["runs"] = [r for r in runs if r.get("job_id") != run_id]
+            remaining = [r["job_id"] for r in meta["runs"]]
+            meta["last_job_id"] = remaining[-1] if remaining else None
+            meta["updated_at"] = _now_iso()
+            write_text_atomic(meta_file, json.dumps(meta, indent=2))
 
+    remove_job_case(run_id)
+    try:
+        from app.routers import cases as cases_router
+
+        cases_router.invalidate_case_meta_cache(case_dir)
+    except Exception:
+        pass
     return {"status": "deleted", "case_id": case_id, "run_id": run_id}
+
+
+def reconcile_run_history(now: str | None = None) -> list[dict]:
+    """Riconcilia all'avvio le run senza esito persistito.
+
+    - Run con meta Celery terminale (SUCCESS/FAILURE/REVOKED): copia
+      l'esito in case.json cosi' sopravvive alla scadenza del result backend.
+    - Run senza meta e senza lock sul caso (task scaduto o perso): segna
+      failed con una spiegazione, invece di restare "queued" per sempre.
+    - Run ancora in coda/in corso (lock presente o meta attivo): non tocca.
+
+    Se Redis non risponde non fa nulla: senza Redis non si distingue un job
+    attivo da uno perso.
+    """
+    if not settings.cases_root.exists():
+        return []
+    try:
+        redis_client().ping()
+    except (redis.RedisError, OSError):
+        return []
+
+    stamp = now or _now_iso()
+    pending: list[tuple[Path, Path, dict, dict]] = []
+    job_ids: list[str] = []
+
+    for case_dir in settings.cases_root.iterdir():
+        if not case_dir.is_dir():
+            continue
+        meta_file = case_dir / "case.json"
+        if not meta_file.exists():
+            continue
+        try:
+            meta = json.loads(meta_file.read_text())
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(meta, dict) or not isinstance(meta.get("runs"), list):
+            continue
+        for entry in meta["runs"]:
+            if not isinstance(entry, dict):
+                continue
+            if entry.get("status") in TERMINAL_RUN_STATUSES:
+                continue
+            job_id = entry.get("job_id")
+            if not isinstance(job_id, str) or not job_id:
+                continue
+            pending.append((case_dir, meta_file, meta, entry))
+            job_ids.append(job_id)
+
+    if not pending:
+        return []
+
+    metas = bulk_task_meta(job_ids)
+    cancelled = cancelled_jobs(job_ids)
+    busy_cache: dict[str, bool] = {}
+    changed_files: dict[Path, dict] = {}
+    reconciled: list[dict] = []
+
+    for case_dir, meta_file, meta, entry in pending:
+        job_id = entry["job_id"]
+        meta_data = metas.get(job_id)
+        status = None
+        error = None
+        finished_at = stamp
+
+        if meta_data is not None:
+            state = meta_data.get("status") or "PENDING"
+            if state not in ("SUCCESS", "FAILURE", "REVOKED"):
+                continue
+            raw = meta_data.get("result")
+            step = raw.get("step") if isinstance(raw, dict) else None
+            status = _map_run_status(
+                state,
+                entry.get("kind", "run"),
+                step,
+                cancelled=job_id in cancelled,
+            )
+            finished_at = _iso_date_done(meta_data.get("date_done")) or stamp
+            if status != "completed":
+                error = str(raw) if raw is not None else f"Run {status}"
+        else:
+            busy = busy_cache.get(case_dir.name)
+            if busy is None:
+                busy = case_is_busy(case_dir.name)
+                busy_cache[case_dir.name] = busy
+            if busy:
+                continue
+            status = "failed"
+            error = "Esito del job non disponibile: task scaduto o perso"
+
+        entry["status"] = status
+        entry["finished_at"] = finished_at
+        entry["error"] = error if status != "completed" else None
+        changed_files[meta_file] = meta
+        reconciled.append({"case_id": case_dir.name, "job_id": job_id, "status": status})
+
+    for meta_file, meta in changed_files.items():
+        with case_json_lock(meta_file.parent):
+            write_text_atomic(meta_file, json.dumps(meta, indent=2))
+        try:
+            from app.routers import cases as cases_router
+
+            cases_router.invalidate_case_meta_cache(meta_file.parent)
+            cases_router.index_case_metadata(meta_file.parent.name, meta)
+        except Exception:
+            pass
+
+    return reconciled
 
 
 @router.post("/{job_id}/cancel")
@@ -603,7 +848,19 @@ def cancel_job(job_id: str):
     r = redis_client()
     r.setex(f"cancel:{job_id}", 86400, "1")
     celery_app.control.revoke(job_id)
-    release_queued_job_marker(job_id)
+    released_case = release_queued_job_marker(job_id)
+    if released_case:
+        # Il task revocato in coda non verra' eseguito: il worker non
+        # scrivera' l'esito, quindi lo storico va aggiornato qui.
+        try:
+            _set_run_outcome(
+                settings.cases_root / released_case,
+                job_id,
+                "cancelled",
+                "Job annullato prima dell'avvio",
+            )
+        except HTTPException:
+            logging.warning("Storico non aggiornato per il job annullato %s", job_id)
 
     return {
         "job_id": job_id,

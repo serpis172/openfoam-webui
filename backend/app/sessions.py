@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import threading
 import time
 from functools import lru_cache
 
@@ -43,22 +44,56 @@ _memory_attempts: dict[str, list[float]] = {}
 MAX_LOGIN_ATTEMPTS = 10
 LOGIN_ATTEMPT_WINDOW_SECONDS = 300
 
+# Un solo client (e pool) per processo e un PING con cache breve: prima ogni
+# richiesta autenticata creava un client e faceva PING a Redis. Il PING resta
+# periodico per accorgersi di un Redis caduto o tornato, ma non costa un
+# round trip a ogni sessione/rate limit.
+REDIS_PING_CACHE_SECONDS = 5.0
+_redis_lock = threading.RLock()
+_redis_client = None
+_redis_client_url: str | None = None
+_redis_available = False
+_redis_checked_at = 0.0
+
 
 def redis_client():
-    return redis.Redis.from_url(
-        settings.redis_url,
-        socket_connect_timeout=1,
-        socket_timeout=1,
-    )
+    global _redis_client, _redis_client_url, _redis_available, _redis_checked_at
+    url = settings.redis_url
+    with _redis_lock:
+        if _redis_client is None or _redis_client_url != url:
+            if _redis_client is not None:
+                try:
+                    _redis_client.close()
+                except Exception:
+                    pass
+            _redis_client = redis.Redis.from_url(
+                url,
+                socket_connect_timeout=1,
+                socket_timeout=1,
+            )
+            _redis_client_url = url
+            _redis_available = False
+            _redis_checked_at = 0.0
+        return _redis_client
 
 
 def _redis_or_none():
-    try:
+    global _redis_available, _redis_checked_at
+    with _redis_lock:
         client = redis_client()
-        client.ping()
-        return client
-    except Exception:
-        return None
+        now = time.monotonic()
+        if (
+            _redis_checked_at
+            and now - _redis_checked_at < REDIS_PING_CACHE_SECONDS
+        ):
+            return client if _redis_available else None
+        try:
+            client.ping()
+            _redis_available = True
+        except Exception:
+            _redis_available = False
+        _redis_checked_at = now
+        return client if _redis_available else None
 
 
 def store_kind() -> str:
@@ -305,6 +340,10 @@ def reset_attempts(client_key: str) -> None:
 def reset_state() -> None:
     """Svuota sessioni e tentativi in memoria. Usato dai test."""
 
+    global _redis_available, _redis_checked_at
     _memory_sessions.clear()
     _memory_attempts.clear()
     _configured_password_hash.cache_clear()
+    with _redis_lock:
+        _redis_available = False
+        _redis_checked_at = 0.0

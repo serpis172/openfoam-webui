@@ -149,6 +149,23 @@ def check_case_access(conn: HTTPConnection, case_id: str, *, owner_only: bool = 
 
 
 def find_case_for_job(job_id: str) -> str | None:
+    """Trova il caso di un job: indice Redis O(1), scansione solo se manca.
+
+    ``record_run`` scrive job_id -> case_id in un hash Redis. La scansione
+    di tutte le cartelle/case.json resta come fallback (indice perso,
+    Redis giu', storico precedente all'indice) e ripopola l'indice.
+    """
+    from app.routers import jobs
+
+    indexed = jobs.lookup_job_case(job_id)
+    if indexed:
+        try:
+            validate_case_id(indexed)
+            if (settings.cases_root / indexed).is_dir():
+                return indexed
+        except HTTPException:
+            pass
+
     if not settings.cases_root.exists():
         return None
     for case_dir in settings.cases_root.iterdir():
@@ -162,8 +179,10 @@ def find_case_for_job(job_id: str) -> str | None:
         except (OSError, json.JSONDecodeError):
             continue
         if meta.get("last_job_id") == job_id:
+            jobs.index_job_case(job_id, case_dir.name)
             return case_dir.name
         if any(r.get("job_id") == job_id for r in meta.get("runs", []) if isinstance(r, dict)):
+            jobs.index_job_case(job_id, case_dir.name)
             return case_dir.name
     return None
 

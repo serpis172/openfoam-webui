@@ -11,12 +11,13 @@ from pathlib import Path
 import redis
 from case_lock import CaseBusyError, CaseLock
 from celery import Celery
-from fsutil import write_text_atomic
+from fsutil import case_json_lock, write_text_atomic
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 CASE_ROOT = Path(os.getenv("CASE_ROOT", "/data/cases"))
 OPENFOAM_BASHRC = os.getenv("OPENFOAM_BASHRC", "/opt/openfoam2406/etc/bashrc")
 JOB_TIMEOUT_SECONDS = int(os.getenv("JOB_TIMEOUT_SECONDS", "86400"))
+RESULT_EXPIRES_SECONDS = int(os.getenv("RESULT_EXPIRES_SECONDS", str(7 * 86400)))
 
 # ponytail: prima ogni step aveva come limite l'intero JOB_TIMEOUT_SECONDS
 # (24 h): un blockMesh o un foamToVTK appeso teneva macchina, worker e lock
@@ -47,6 +48,23 @@ ALLOWED_SOLVERS = {
 MAX_PROCESSORS = 64
 
 celery = Celery("tasks", broker=REDIS_URL, backend=REDIS_URL)
+# Stessa configurazione di backend/app/celery_app.py: prima il worker
+# usava i default Celery (ack anticipato, nessun time limit, result_expires
+# 24 h). task_acks_late=True e i limiti vanno allineati esplicitamente
+# perche' i due processi sono immagini diverse.
+celery.conf.update(
+    task_serializer="json",
+    accept_content=["json"],
+    result_serializer="json",
+    timezone="Europe/Rome",
+    enable_utc=True,
+    task_track_started=True,
+    task_acks_late=True,
+    worker_prefetch_multiplier=1,
+    task_time_limit=JOB_TIMEOUT_SECONDS + 600,
+    task_soft_time_limit=JOB_TIMEOUT_SECONDS,
+    result_expires=RESULT_EXPIRES_SECONDS,
+)
 
 ACTIVE_PROCESSES = {}
 # lock Redis per job (vedi case_lock.py): run_step lo rinnova mentre il
@@ -77,6 +95,68 @@ def publish_event(r, case_id: str, payload: dict) -> None:
         r.publish(EVENT_CHANNEL.format(case_id=case_id), json.dumps(payload))
     except Exception:
         pass
+
+
+def record_run_outcome(
+    case_dir: Path, job_id: str | None, status: str, error: str | None = None
+) -> None:
+    """Persiste lo stato terminale della run in case.json.
+
+    Il result backend Celery scade (result_expires): senza questa copia una
+    run conclusa tornava "queued" dopo la scadenza e non si poteva piu'
+    eliminare. Si aggiorna solo la voce gia' registrata dall'API; un errore
+    di scrittura non deve mai far fallire il job.
+    """
+    if not job_id or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", job_id):
+        return
+    try:
+        meta_file = case_dir / "case.json"
+        if not meta_file.exists():
+            return
+        with case_json_lock(case_dir):
+            meta = json.loads(meta_file.read_text())
+            if not isinstance(meta, dict):
+                return
+            runs = meta.get("runs")
+            if not isinstance(runs, list):
+                return
+            now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            found = False
+            for entry in runs:
+                if isinstance(entry, dict) and entry.get("job_id") == job_id:
+                    entry["status"] = status
+                    entry["finished_at"] = now
+                    entry["error"] = error if status != "completed" else None
+                    found = True
+                    break
+            if not found:
+                return
+            meta["updated_at"] = now
+            write_text_atomic(meta_file, json.dumps(meta, indent=2))
+    except Exception:
+        pass
+
+
+def _job_was_cancelled(job_id: str | None) -> bool:
+    if not job_id:
+        return False
+    try:
+        return bool(redis_client().get(f"cancelled:{job_id}"))
+    except Exception:
+        return False
+
+
+def _run_with_outcome(self, case_id: str, fn):
+    """Esegue il task e persiste esito/errore/finished_at nello storico."""
+    job_id = self.request.id
+    try:
+        result = fn()
+    except BaseException as exc:
+        status = "cancelled" if _job_was_cancelled(job_id) else "failed"
+        record_run_outcome(CASE_ROOT / case_id, job_id, status, str(exc))
+        raise
+    record_run_outcome(CASE_ROOT / case_id, job_id, "completed")
+    return result
 
 
 def extract_residuals(text: str) -> dict[str, list[float]]:
@@ -702,7 +782,9 @@ def _validate_case_id(case_id: str) -> None:
 @celery.task(bind=True, name="tasks.generate_mesh_only")
 def generate_mesh_only(self, case_id):
     _validate_case_id(case_id)
-    return _run_locked(self, case_id, lambda: _generate_mesh_only(self, case_id))
+    return _run_with_outcome(
+        self, case_id, lambda: _run_locked(self, case_id, lambda: _generate_mesh_only(self, case_id))
+    )
 
 
 def _generate_mesh_only(self, case_id):
@@ -731,7 +813,9 @@ def _generate_mesh_only(self, case_id):
 @celery.task(bind=True, name="tasks.run_openfoam_case")
 def run_openfoam_case(self, case_id):
     _validate_case_id(case_id)
-    return _run_locked(self, case_id, lambda: _run_openfoam_case(self, case_id))
+    return _run_with_outcome(
+        self, case_id, lambda: _run_locked(self, case_id, lambda: _run_openfoam_case(self, case_id))
+    )
 
 
 def _run_openfoam_case(self, case_id):
@@ -876,8 +960,12 @@ def run_terminal_command(self, case_id, command_name):
     if command_name not in ALLOWED_TERMINAL_COMMANDS:
         raise ValueError(f"Comando non consentito: {command_name!r}")
 
-    return _run_locked(
-        self, case_id, lambda: _run_terminal_command(self, case_id, command_name)
+    return _run_with_outcome(
+        self,
+        case_id,
+        lambda: _run_locked(
+            self, case_id, lambda: _run_terminal_command(self, case_id, command_name)
+        ),
     )
 
 

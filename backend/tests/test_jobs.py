@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import tempfile
+from pathlib import Path
 
 os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
@@ -339,6 +340,11 @@ def test_cancel_queued_job_releases_case(fake, case_id):
     # il caso torna davvero prenotabile
     assert client.post("/api/jobs/run", json={"case_id": case_id}).status_code == 200
 
+    meta = json.loads((jobs.settings.cases_root / case_id / "case.json").read_text())
+    first = meta["runs"][0]
+    assert first["status"] == "cancelled"
+    assert "prima dell'avvio" in first["error"]
+
 
 def test_failed_dispatch_releases_queued_marker(fake, case_id, monkeypatch):
     def boom(*args, **kwargs):
@@ -350,3 +356,150 @@ def test_failed_dispatch_releases_queued_marker(fake, case_id, monkeypatch):
         client.post("/api/jobs/run", json={"case_id": case_id})
 
     assert fake.redis.exists(f"lock:case:{case_id}") == 0
+
+
+def test_persisted_terminal_status_survives_missing_redis_meta(fake, case_id, monkeypatch):
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    meta_file = jobs.settings.cases_root / case_id / "case.json"
+    meta = json.loads(meta_file.read_text())
+    meta["runs"][0].update(
+        status="completed",
+        finished_at="2026-12-16T10:00:00Z",
+        error=None,
+    )
+    meta_file.write_text(json.dumps(meta))
+
+    def no_async_result(job_id):
+        raise AssertionError("AsyncResult non deve essere letto con esito persistito")
+
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", no_async_result)
+    run = client.get(f"/api/jobs/case/{case_id}/runs").json()["runs"][0]
+    assert run["status"] == "completed"
+    assert run["finished_at"] == "2026-12-16T10:00:00Z"
+    assert run["error"] is None
+
+
+def test_delete_expired_run_works_with_missing_meta(fake, case_id, monkeypatch):
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    # Redis perso/flush: il result backend non ha piu' il meta del job.
+    fake.redis.flushall()
+
+    class StalePending:
+        state = "PENDING"
+        info = None
+        date_done = None
+
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: StalePending())
+    response = client.delete(f"/api/jobs/case/{case_id}/runs/job-abc")
+    assert response.status_code == 200
+    meta = json.loads((jobs.settings.cases_root / case_id / "case.json").read_text())
+    assert meta["runs"] == []
+
+
+def test_reconcile_marks_lost_run_failed(fake, case_id):
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    fake.redis.flushall()  # nessun meta Celery e nessun lock: job perso
+
+    changed = jobs.reconcile_run_history()
+    assert any(item["job_id"] == "job-abc" for item in changed)
+
+    entry = json.loads((jobs.settings.cases_root / case_id / "case.json").read_text())["runs"][0]
+    assert entry["status"] == "failed"
+    assert "scaduto o perso" in entry["error"]
+    run = client.get(f"/api/jobs/case/{case_id}/runs").json()["runs"][0]
+    assert run["status"] == "failed"
+
+
+def test_reconcile_copies_terminal_celery_meta(fake, case_id):
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    backend = jobs.celery_app.backend
+    prefix = backend.task_keyprefix
+    if isinstance(prefix, bytes):
+        prefix = prefix.decode()
+    fake.redis.set(
+        f"{prefix}job-abc",
+        json.dumps({
+            "status": "SUCCESS",
+            "result": {"status": "completed", "case_id": case_id},
+            "date_done": "2026-12-16 10:00:00.000000",
+        }),
+    )
+
+    changed = jobs.reconcile_run_history()
+    assert any(item["status"] == "completed" for item in changed)
+    entry = json.loads((jobs.settings.cases_root / case_id / "case.json").read_text())["runs"][0]
+    assert entry["status"] == "completed"
+    assert entry["finished_at"] == "2026-12-16T10:00:00Z"
+
+
+def test_reconcile_keeps_queued_run_active(fake, case_id):
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    changed = jobs.reconcile_run_history()
+    assert changed == []
+    entry = json.loads((jobs.settings.cases_root / case_id / "case.json").read_text())["runs"][0]
+    assert "status" not in entry
+
+
+def test_record_run_indexes_job_and_delete_removes_it(fake, case_id, monkeypatch):
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    assert jobs.lookup_job_case("job-abc") == case_id
+
+    class Done:
+        state = "SUCCESS"
+        info = None
+        date_done = None
+
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: Done())
+    fake.redis.delete(f"lock:case:{case_id}")
+    assert client.delete(f"/api/jobs/case/{case_id}/runs/job-abc").status_code == 200
+    assert jobs.lookup_job_case("job-abc") is None
+
+
+def test_find_case_for_job_uses_redis_index_without_scanning(fake, case_id, monkeypatch):
+    from app import security
+
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    monkeypatch.setattr(
+        Path,
+        "iterdir",
+        lambda self: (_ for _ in ()).throw(AssertionError("scansione non attesa")),
+    )
+    assert security.find_case_for_job("job-abc") == case_id
+
+
+def test_find_case_for_job_falls_back_and_repopulates_index(fake, case_id):
+    from app import security
+
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    fake.redis.delete(jobs.JOB_CASE_INDEX_KEY)
+    assert jobs.lookup_job_case("job-abc") is None
+    assert security.find_case_for_job("job-abc") == case_id
+    assert jobs.lookup_job_case("job-abc") == case_id
+
+
+def test_list_cases_cache_avoids_repeated_disk_reads(fake, case_id, monkeypatch):
+    from pathlib import Path
+
+    assert client.get("/api/cases/").status_code == 200
+
+    def fail_read(*args, **kwargs):
+        raise AssertionError("case.json riletto nonostante la cache")
+
+    monkeypatch.setattr(Path, "read_text", fail_read)
+    response = client.get("/api/cases/")
+    assert response.status_code == 200
+    assert any(item["id"] == case_id for item in response.json()["items"])
+
+
+def test_list_cases_cache_reloads_when_case_changes(fake, case_id, monkeypatch):
+    from app.fsutil import write_text_atomic
+
+    meta_file = jobs.settings.cases_root / case_id / "case.json"
+    meta = json.loads(meta_file.read_text())
+    meta["name"] = "Nome aggiornato"
+    write_text_atomic(meta_file, json.dumps(meta))
+
+    response = client.get("/api/cases/")
+    assert response.status_code == 200
+    item = next(i for i in response.json()["items"] if i["id"] == case_id)
+    assert item["name"] == "Nome aggiornato"

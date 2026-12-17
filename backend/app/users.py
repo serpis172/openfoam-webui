@@ -22,6 +22,11 @@ ROLES = {"admin", "user"}
 MIN_PASSWORD_LENGTH = 8
 _lock = threading.RLock()
 
+# Cache del file utenti: identita' della sessione e controllo admin leggono
+# users.json a ogni richiesta autenticata. Si rilegge solo se il file cambia
+# (mtime/size/inode) o dopo una scrittura del modulo.
+_users_cache: tuple | None = None
+
 
 def normalize_username(username: str) -> str:
     return (username or "").strip().lower()
@@ -31,22 +36,45 @@ def _path():
     return settings.data_root / "users.json"
 
 
+def reset_cache() -> None:
+    global _users_cache
+    with _lock:
+        _users_cache = None
+
+
 def _load() -> list[dict]:
+    global _users_cache
     path = _path()
-    if not path.exists():
+    try:
+        stat = path.stat()
+    except OSError:
+        _users_cache = None
         return []
+
+    stamp = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+    if _users_cache is not None and _users_cache[0] == path and _users_cache[1] == stamp:
+        return [dict(user) for user in _users_cache[2]]
     try:
         raw = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
         return []
     users = raw.get("users") if isinstance(raw, dict) else raw
-    return users if isinstance(users, list) else []
+    if not isinstance(users, list):
+        users = []
+    _users_cache = (path, stamp, [dict(u) for u in users if isinstance(u, dict)])
+    return [dict(user) for user in _users_cache[2]]
 
 
 def _save(users: list[dict]) -> None:
+    global _users_cache
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(path, json.dumps({"users": users}, indent=2))
+    try:
+        stat = path.stat()
+        _users_cache = (path, (stat.st_ino, stat.st_mtime_ns, stat.st_size), [dict(u) for u in users])
+    except OSError:
+        _users_cache = None
 
 
 def public_user(user: dict) -> dict:

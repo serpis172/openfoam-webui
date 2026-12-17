@@ -1792,3 +1792,53 @@ I cinque problemi bloccanti della sezione 11.3 (P0-1 … P0-5) sono stati corret
 
 Test di regressione aggiunti in `test_files.py`, `test_jobs.py`, `test_users_roles.py`. Suite backend:
 294 passati, 5 saltati.
+
+---
+
+## 13° ciclo — P1-1 e P1-2 senza VM di laboratorio (17/12/2026)
+
+Sono stati chiusi i due P1 che non richiedono OpenFOAM/Docker/GPU:
+
+- **P1-1 — configurazione Celery unica e storico run persistente**
+  - `worker/tasks.py` allinea esplicitamente la configurazione Celery a `backend/app/celery_app.py`:
+    `task_acks_late=True`, `task_time_limit`/`task_soft_time_limit`, `worker_prefetch_multiplier=1`,
+    serializzatore JSON, `task_track_started=True` e `result_expires` configurabile (default 7 giorni,
+    `RESULT_EXPIRES_SECONDS` nel worker e `result_expires_seconds` in `Settings`).
+  - il worker scrive in `case.json` della run `status`, `finished_at` e `error` alla conclusione
+    (`completed`/`failed`/`cancelled`, compreso il cancel cooperativo); anche il cancel di un job in coda
+    aggiorna subito lo storico.
+  - `GET /api/jobs/case/{id}/runs` usa lo stato terminale persistito quando il result backend Redis è
+    scaduto o assente. All'avvio `reconcile_run_history()` copia i meta Celery terminali in `case.json`
+    e segna `failed` le run perse (senza meta e senza lock), senza toccare job in coda o in corso.
+  - `DELETE /api/jobs/case/{id}/runs/{run_id}` elimina anche run scadute con meta Redis `PENDING`
+    stantio, ma rifiuta ancora run attive o in coda.
+- **P1-2 — meno lavoro Redis e utenti per richiesta**
+  - `sessions.py`: client Redis modulo-level con pool e PING con cache di 5 s; `jobs.py` riusa un client
+    per URL; `/api/health` usa lo stesso client.
+  - `users.py`: cache di `users.json` invalidata da mtime/size/inode e aggiornata a ogni scrittura;
+    sessione e controllo ruoli non rileggono più il file a ogni richiesta.
+  - indice Redis hash `job:case-index` scritto da `record_run`, letto in O(1) da
+    `security.find_case_for_job` e rimosso con `delete_run`; se manca, fallback alla scansione dei
+    `case.json` con ripopolamento dell'indice.
+- **Test**: nuovi test in `backend/tests/test_jobs.py`, `test_auth.py`, `test_users_roles.py`,
+  `worker/tests/test_tasks.py`.
+- **Misure**: micro-benchmark locale (100 richieste `GET /api/cases/` autenticate, utenti reali e
+  fakeredis): prima 100 PING Redis e 100 riletture di `users.json` (~0,32 s); dopo 0 PING e 0 letture
+  disco di `users.json` (~0,26–0,29 s). Il tempo include l'overhead di TestClient: il dato utile è il
+  numero di operazioni evitate.
+- **Suite**: backend 305 passati / 5 saltati; worker 106 passati / 1 saltato; ruff pulito sui file
+  modificati.
+- **Non verificato qui**: worker reale con Redis/Celery, build Docker, OpenFOAM/GPU. Gli altri P1
+  (hardening auth/prod, autosave UI, accessibilità, i18n) restano aperti.
+
+---
+
+## 14° ciclo — Race case.json e indice metadati per list_cases (17/12/2026)
+
+- Lock su file (`case_json_lock`) attorno a ogni read-modify-write di `case.json`
+  (API e worker), rientrante nello stesso thread.
+- Cache dei metadati per caso con invalidazione per stat in `routers/cases.py`.
+- Indice Redis `case:metadata-index` con ricostruzione di fallback.
+- Test: `test_list_cases_cache_avoids_repeated_disk_reads`,
+  `test_list_cases_cache_reloads_when_case_changes`.
+- Suite: backend 307 passati/5 saltati; worker 106 passati/1 saltato; ruff pulito.

@@ -1,6 +1,7 @@
 import json
 import logging
 import shutil
+import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,7 +15,7 @@ from app.config import settings
 from app.domain_auto import suggest_domain_from_file
 from app.foam_templates.dicts import FoamGenerationError, generate_case_files
 from app.foam_templates.templates import apply_template
-from app.fsutil import read_json_or_500, write_text_atomic
+from app.fsutil import case_json_lock, read_json_or_500, write_text_atomic
 from app.models import CaseConfig, CaseCreate, CaseUpdate
 from app.routers.jobs import case_write_lock, ensure_case_free
 from app.security import current_identity, require_case_owner, safe_join, validate_case_id
@@ -22,6 +23,136 @@ from app.stl_geometry import analyse, analyse_stl, write_ascii_stl
 from app.stl_geometry import repair as repair_geometry
 
 router = APIRouter(tags=["cases"])
+
+# Cache dei metadati dei casi per la list (P1-2): evita di rileggere ogni
+# case.json a ogni richiesta della dashboard. Invalidato su stat (mtime/size)
+# e sulle scritture del modulo, cosi' un worker che aggiorna case.json viene
+# visto al passaggio successivo.
+_case_meta_cache: dict[Path, tuple[tuple, dict]] = {}
+_case_meta_cache_lock = threading.Lock()
+CASE_METADATA_INDEX_KEY = "case:metadata-index"
+
+
+def _redis_client():
+    try:
+        from app.routers import jobs
+
+        return jobs.redis_client()
+    except Exception:
+        return None
+
+
+def invalidate_case_meta_cache(case_dir=None) -> None:
+    with _case_meta_cache_lock:
+        if case_dir is None:
+            _case_meta_cache.clear()
+        else:
+            path = Path(case_dir)
+            _case_meta_cache.pop(path, None)
+
+
+def _case_meta_stamp(meta_file: Path):
+    try:
+        st = meta_file.stat()
+    except OSError:
+        return None
+    return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+
+def load_case_meta(case_dir: Path) -> dict | None:
+    """Legge case.json con cache per stat: rilegge solo se il file cambia."""
+    case_dir = Path(case_dir)
+    meta_file = case_dir / "case.json"
+    stamp = _case_meta_stamp(meta_file)
+    if stamp is None:
+        return None
+    with _case_meta_cache_lock:
+        cached = _case_meta_cache.get(case_dir)
+        if cached is not None and cached[0] == stamp:
+            return {k: (list(v) if isinstance(v, list) else v) for k, v in cached[1].items()}
+    try:
+        meta = read_json_or_500(meta_file, "case.json")
+    except Exception:
+        return None
+    with _case_meta_cache_lock:
+        _case_meta_cache[case_dir] = (stamp, {k: (list(v) if isinstance(v, list) else v) for k, v in meta.items()})
+    # aggiorna l'indice Redis (best effort)
+    try:
+        index_case_metadata(case_dir.name, meta)
+    except Exception:
+        pass
+    return meta
+
+
+def index_case_metadata(case_id: str, meta: dict) -> None:
+    client = _redis_client()
+    if client is None or not case_id or not isinstance(meta, dict):
+        return
+    try:
+        client.hset(CASE_METADATA_INDEX_KEY, case_id, json.dumps(meta))
+    except Exception:
+        pass
+
+
+def remove_case_metadata(case_id: str) -> None:
+    client = _redis_client()
+    if client is None or not case_id:
+        return
+    try:
+        client.hdel(CASE_METADATA_INDEX_KEY, case_id)
+    except Exception:
+        pass
+
+
+def lookup_case_metadata(case_id: str) -> dict | None:
+    client = _redis_client()
+    if client is None or not case_id:
+        return None
+    try:
+        raw = client.hget(CASE_METADATA_INDEX_KEY, case_id)
+    except Exception:
+        return None
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw.decode() if isinstance(raw, (bytes, bytearray)) else raw)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def list_indexed_case_metadata() -> dict[str, dict]:
+    client = _redis_client()
+    if client is None:
+        return {}
+    try:
+        raw = client.hgetall(CASE_METADATA_INDEX_KEY)
+    except Exception:
+        return {}
+    out: dict[str, dict] = {}
+    for key, value in (raw or {}).items():
+        cid = key.decode() if isinstance(key, (bytes, bytearray)) else str(key)
+        try:
+            data = json.loads(value.decode() if isinstance(value, (bytes, bytearray)) else value)
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(data, dict):
+            out[cid] = data
+    return out
+
+
+def rebuild_case_metadata_index() -> int:
+    if not settings.cases_root.exists():
+        return 0
+    count = 0
+    for p in settings.cases_root.iterdir():
+        if not p.is_dir():
+            continue
+        meta = load_case_meta(p)
+        if isinstance(meta, dict):
+            index_case_metadata(p.name, meta)
+            count += 1
+    return count
 
 
 def case_dir_or_404(case_id: str) -> Path:
@@ -47,7 +178,13 @@ def write_meta(case_dir: Path, meta: dict):
     meta["updated_at"] = datetime.now(timezone.utc).isoformat()
     # lista e dettaglio del caso leggono questo file da altre richieste:
     # una scrittura non atomica puo' far leggere JSON troncato (500).
-    write_text_atomic(case_dir / "case.json", json.dumps(meta, indent=2))
+    with case_json_lock(case_dir):
+        write_text_atomic(case_dir / "case.json", json.dumps(meta, indent=2))
+    invalidate_case_meta_cache(case_dir)
+    try:
+        index_case_metadata(Path(case_dir).name, meta)
+    except Exception:
+        pass
 
 
 def count_cases() -> int:
@@ -102,6 +239,17 @@ def create_case(payload: CaseCreate, request: Request):
 
     generate_case_files(case_dir, config, meta)
 
+    # allinea i metadati (il solver puo' cambiare) e aggiorna cache/indice
+    try:
+        meta = json.loads((case_dir / "case.json").read_text())
+    except Exception:
+        pass
+    invalidate_case_meta_cache(case_dir)
+    try:
+        index_case_metadata(case_id, meta)
+    except Exception:
+        pass
+
     # ponytail: prima ritornava una shape diversa da GET /cases/{id}
     # (case_id invece di id, senza updated_at/description/last_job_id).
     # Il frontend leggeva data.id dopo la creazione e trovava sempre
@@ -125,17 +273,43 @@ def list_cases(
     if not settings.cases_root.exists():
         return {"items": [], "total": 0, "page": page, "size": size}
 
-    for p in settings.cases_root.iterdir():
+    # Indice Redis (P1-2) + cache per stat: si usa l'indice quando
+    # disponibile, ma ogni voce viene riletta se il file e' cambiato
+    # (worker o scrittura esterna), cosi' lo stato non resta stantio.
+    indexed = list_indexed_case_metadata()
+    if not indexed and settings.cases_root.exists():
+        rebuild_case_metadata_index()
+        indexed = list_indexed_case_metadata()
+
+    case_dirs = [p for p in settings.cases_root.iterdir() if p.is_dir()] if settings.cases_root.exists() else []
+    all_ids = set(indexed) | {p.name for p in case_dirs}
+
+    # rimuove voci di casi cancellati
+    for cid in list(indexed):
+        if not (settings.cases_root / cid).is_dir():
+            del indexed[cid]
+            remove_case_metadata(cid)
+
+    merged: dict[str, dict] = {}
+    for cid in all_ids:
+        p = settings.cases_root / cid
         if not p.is_dir():
+            remove_case_metadata(cid)
             continue
-
-        meta_file = p / "case.json"
-        if not meta_file.exists():
+        meta = load_case_meta(p)
+        if not isinstance(meta, dict):
+            meta = indexed.get(cid)
+        if not isinstance(meta, dict):
             continue
-
+        merged[cid] = meta
         try:
-            meta = json.loads(meta_file.read_text())
+            index_case_metadata(cid, meta)
         except Exception:
+            pass
+
+    for cid, meta in merged.items():
+        p = settings.cases_root / cid
+        if not p.is_dir():
             continue
 
         if q and q.lower() not in meta.get("name", "").lower():
@@ -165,9 +339,10 @@ def list_cases(
             if owner is not None and owner != username and username not in shared:
                 continue
 
-        meta["status"] = project_status
-        meta["has_thumbnail"] = (p / "postProcessing" / "thumb_p.png").exists()
-        items.append(meta)
+        item = dict(meta)
+        item["status"] = project_status
+        item["has_thumbnail"] = (p / "postProcessing" / "thumb_p.png").exists()
+        items.append(item)
 
     # ponytail: prima ordinava sorted(iterdir(), reverse=True), cioe' per
     # nome cartella (uuid esadecimale) al contrario - un ordine sostanzialmente
@@ -227,12 +402,13 @@ def update_case(case_id: str, payload: CaseUpdate, request: Request):
     require_case_owner(request, case_id)
     case_dir = case_dir_or_404(case_id)
     ensure_case_free(case_id)
-    meta = read_meta(case_dir)
-    if payload.name is not None:
-        meta["name"] = payload.name
-    if payload.description is not None:
-        meta["description"] = payload.description
-    write_meta(case_dir, meta)
+    with case_json_lock(case_dir):
+        meta = read_meta(case_dir)
+        if payload.name is not None:
+            meta["name"] = payload.name
+        if payload.description is not None:
+            meta["description"] = payload.description
+        write_meta(case_dir, meta)
     return meta
 
 
@@ -296,6 +472,8 @@ def delete_case(case_id: str, request: Request):
     case_dir = case_dir_or_404(case_id)
     ensure_case_free(case_id)
     shutil.rmtree(case_dir)
+    invalidate_case_meta_cache(case_dir)
+    remove_case_metadata(case_id)
     return {"status": "deleted", "case_id": case_id}
 
 
@@ -379,6 +557,13 @@ def update_config(case_id: str, config: CaseConfig):
             generate_case_files(case_dir, config, meta)
     except FoamGenerationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+
+    try:
+        meta = json.loads((case_dir / "case.json").read_text())
+    except Exception:
+        meta = read_meta(case_dir)
+    invalidate_case_meta_cache(case_dir)
+    index_case_metadata(case_id, meta)
 
     return {
         "status": "config_generated",

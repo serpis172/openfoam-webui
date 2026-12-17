@@ -8,10 +8,10 @@ si possono creare i primi account dalla UI.
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
+from starlette.requests import Request
 
 from app import users
 from app.security import current_identity
-from starlette.requests import Request
 
 router = APIRouter(tags=["users"])
 

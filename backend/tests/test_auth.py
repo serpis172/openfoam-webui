@@ -139,3 +139,29 @@ def test_auto_mode_enables_auth_only_when_a_password_exists(monkeypatch):
     sessions.reset_state()
 
     assert sessions.auth_enabled() is True
+
+
+def test_redis_ping_is_cached_between_operations(monkeypatch):
+    import fakeredis
+
+    fake = fakeredis.FakeRedis()
+    calls = {"ping": 0}
+    original_ping = fake.ping
+
+    def counting_ping(*args, **kwargs):
+        calls["ping"] += 1
+        return original_ping(*args, **kwargs)
+
+    fake.ping = counting_ping
+    monkeypatch.setattr(sessions, "redis_client", lambda: fake)
+    sessions.reset_state()
+    try:
+        for _ in range(20):
+            token = sessions.create_session("tester")["token"]
+            assert sessions.get_session(token)["username"] == "tester"
+            sessions.too_many_attempts("1.2.3.4")
+            sessions.delete_session(token)
+    finally:
+        sessions.reset_state()
+
+    assert calls["ping"] == 1

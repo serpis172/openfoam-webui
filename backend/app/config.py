@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     max_upload_mb: int = 2048
     max_cases: int = 100
     job_timeout_seconds: int = 86400
+    # Storico Celery nel result backend: quello che scade viene comunque
+    # ricoperto dallo stato terminale persistito in case.json.
+    result_expires_seconds: int = 7 * 86400
     # Tetto agli avvii di job per caso in un minuto: ferma un loop di
     # richieste che riempirebbe la coda Celery.
     job_rate_limit_per_minute: int = 10
