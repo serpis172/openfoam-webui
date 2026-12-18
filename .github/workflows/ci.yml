@@ -270,19 +270,18 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
           set -o pipefail
-          # In caso di errore l'ultima parte del log viene ripubblicata come
-          # annotazione: il log del job richiede un login, l'annotazione no.
+          # In caso di errore le righe di errore e la coda del log vengono
+          # ripubblicate come annotazione: il log del job richiede un login,
+          # l'annotazione no.
           if ! docker compose build --progress=plain 2>&1 | tee /tmp/docker-build.log; then
             python3 - <<'PY'
           import pathlib, re
           text = pathlib.Path("/tmp/docker-build.log").read_text(errors="replace")
           lines = [ln for ln in text.splitlines() if ln.strip()]
-          # righe di errore di QUALSIASI servizio (le build girano in
-          # parallelo: l'errore puo' stare prima del tail) + coda del log.
-          pat = re.compile(r"ERROR|error:|Error:|failed|Failed|No such|not found|Permission denied|Killed|did not complete|failed to solve")
+          # le build girano in parallelo: l'errore puo' stare prima della coda
+          pat = re.compile(r"(?i)error|fail|no such|not found|permission denied|killed")
           errs = [ln for ln in lines if pat.search(ln)][-15:]
-          tail = lines[-20:]
-          msg = "\n".join(errs + ["--- tail ---"] + tail)[-3500:]
+          msg = "\n".join(errs + ["--- tail ---"] + lines[-20:])[-3500:]
           msg = msg.replace("%", "%25").replace("\n", "%0A")
           print(f"::error title=Docker build failure::{msg}")
           PY
