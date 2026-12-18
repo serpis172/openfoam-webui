@@ -5,8 +5,8 @@ Verifica automaticamente i punti di accettazione F1–F5 di ROADMAP §15.7:
   citano /api/auth e gli errori strutturati;
 - F2: le versioni in ARCHITECTURE IT/EN coincidono con Dockerfile e
   requirements; security e Celery sono documentati;
-- F3: cfMesh ha una sola verità nei README (compilato nell'immagine, non
-  ancora verificato su run reale) senza frasi contraddittorie;
+- F3: cfMesh ha una sola verità nei README (incluso nel pacchetto ESI,
+  verificato in build e a runtime in CI) senza frasi contraddittorie;
 - F4: ROADMAP sotto i 60 KB, con indice/stato e link agli archivi esistenti;
 - F5: DEPLOY IT/EN coprono backup/ripristino users.json, rotazione API_KEY,
   revoca sessioni, rate limit dietro proxy, quote/cache/TTL.
@@ -160,9 +160,9 @@ def test_architecture_security_and_celery_map(doc):
 # ------------------------------------------------------------------ F3: cfMesh
 
 CFMESH_TRUTH = {
-    "README.md": ("ships with the OpenFOAM ESI v2406 package", "not yet verified on a real run"),
-    "docs/it/README.md": ("incluso nel pacchetto OpenFOAM ESI v2406", "non e' ancora stato verificato"),
-    "docs/en/README.md": ("included in the OpenFOAM ESI v2406 package", "has not yet been verified on a real run"),
+    "README.md": ("ships with the OpenFOAM ESI v2406 package", "cfmesh-runtime"),
+    "docs/it/README.md": ("incluso nel pacchetto OpenFOAM ESI v2406", "cfmesh-runtime"),
+    "docs/en/README.md": ("included in the OpenFOAM ESI v2406 package", "cfmesh-runtime"),
 }
 STALE_PHRASES = (
     "not in the worker image yet",
@@ -185,6 +185,11 @@ STALE_PHRASES = (
     "solo in italiano",
     "python:3.15-slim",
     "OpenFOAM 2412",
+    "not yet verified on a real run",
+    "has not yet been verified on a real run",
+    "non e' ancora stato verificato",
+    "la prima verifica su una run reale e' ancora da fare",
+    "the first real-run verification is still",
 )
 
 

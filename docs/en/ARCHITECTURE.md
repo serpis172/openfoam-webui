@@ -22,7 +22,7 @@ Three persistent services plus Redis:
 | Service | Image | Responsibility |
 |---|---|---|
 | `api` | `python:3.12-slim` (frontend built in `node:26-slim`) | REST + WebSocket, dictionary generation (`foam_templates/`), geometry analysis (`stl_geometry.py`), results post-processing (`results_service.py`), PDF report, static frontend. |
-| `worker` | `ubuntu:26.04` + OpenFOAM ESI v2406 (`openfoam2406-default`) | Runs `blockMesh`, `snappyHexMesh`, `cfMesh`, `checkMesh`, the solver and `foamToVTK`; exports the mesh preview (GLB) and thumbnails; publishes live events. cfMesh is included in the `openfoam2406-default` package and `worker/Dockerfile` checks `cartesianMesh -help` at build time; the binary has not yet been verified on a real run. |
+| `worker` | `ubuntu:26.04` + OpenFOAM ESI v2406 (`openfoam2406-default`) | Runs `blockMesh`, `snappyHexMesh`, `cfMesh`, `checkMesh`, the solver and `foamToVTK`; exports the mesh preview (GLB) and thumbnails; publishes live events. cfMesh is included in the `openfoam2406-default` package, `worker/Dockerfile` checks `cartesianMesh -help` at build time and the `cfmesh-runtime` CI job runs `cartesianMesh` + `checkMesh` on a demo STL inside the final image. |
 | `redis` | `redis:7-alpine` | Celery broker and result backend, Pub/Sub events, per-case lock, queue reservation, cancel flags, sessions, rate limits and indexes (`job:case-index`, `case:metadata-index`). |
 
 The experimental GPU container (`docker-compose.gpu.yml`) uses

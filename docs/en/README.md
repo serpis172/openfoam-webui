@@ -33,7 +33,7 @@ two-phase flow with `interFoam`.
 |---|---|
 | Workspace | Three panels: step tree with status icons, persistent 3D viewport, resizable properties panel. State is saved per project (`ui_state.json`) with a debounce and restored on reload. |
 | Geometry | STL/OBJ/VTK/VTP upload, preview, statistics, **analysis** (watertightness, frontal area, units check), **repair**, Reynolds number, turbulence-model suggestion, first-cell height for y⁺ = 1 and 30, suggested domain/cells and **safe `locationInMesh`**. |
-| Meshing | `blockMesh`, `snappyHexMesh` (surface/volume refinement, distance refinement, refinement boxes, boundary layers) and `cfMesh` (`cartesianMesh`, internal or external domain). **2D** and **wedge** options with `blockMesh` only. `checkMesh` parsing; degenerate meshes reported as invalid. cfMesh is included in the OpenFOAM ESI v2406 package (`openfoam2406-default`) and `worker/Dockerfile` checks `cartesianMesh -help` at build time; it has not yet been verified on a real run. |
+| Meshing | `blockMesh`, `snappyHexMesh` (surface/volume refinement, distance refinement, refinement boxes, boundary layers) and `cfMesh` (`cartesianMesh`, internal or external domain). **2D** and **wedge** options with `blockMesh` only. `checkMesh` parsing; degenerate meshes reported as invalid. cfMesh is included in the OpenFOAM ESI v2406 package (`openfoam2406-default`), `worker/Dockerfile` checks `cartesianMesh -help` at build time, and the `cfmesh-runtime` CI job runs `cartesianMesh` + `checkMesh` on a demo STL inside the final worker image; cfMesh is verified at runtime, not only at build. |
 | Physics | Steady/transient, incompressible/compressible, isothermal/heat transfer, laminar, k-ω SST, k-ε, Spalart–Allmaras, LES (`WALE`, `Smagorinsky`) and DES (`kOmegaSSTDES`, `SpalartAllmarasDES`), material library, gravity, two-phase `interFoam`. |
 | Boundary conditions | Per-patch editor validated against the patches that really exist (HTTP 422 with the list of available patches otherwise). |
 | Solver | Whitelisted solvers, serial or MPI (`decomposePar`/`reconstructPar`), cooperative process-group cancel, timeout, per-case Redis lock. |
@@ -155,8 +155,8 @@ Upload a geometry file (drag & drop). **Analysis and suggestions**:
 * **cfMesh** — `cartesianMesh` from the STL, internal or external domain,
   maximum and minimum cell size. The binary is included in the OpenFOAM ESI
   v2406 package (`openfoam2406-default`); `worker/Dockerfile` checks
-  `cartesianMesh -help` at build time; the first real-run verification is still
-  pending (see [known limitations](#known-limitations)).
+  `cartesianMesh -help` at build time and the `cfmesh-runtime` CI job runs
+  `cartesianMesh` + `checkMesh` on a demo STL inside the final image.
 * **2D / wedge** — with `blockMesh` only: `front`/`back` patches of type
   `empty` or `wedge`.
 * **Generate mesh** runs `blockMesh`/`snappyHexMesh`/`cartesianMesh`,
@@ -325,7 +325,8 @@ docs/      it/, en/, images/, archive/
 
 * **cfMesh**: included in the OpenFOAM ESI v2406 package
   (`openfoam2406-default`); `worker/Dockerfile` checks `cartesianMesh -help` at
-  build time; not yet verified on a real run. The GPU image does not include it.
+  build time and the `cfmesh-runtime` CI job runs `cartesianMesh` + `checkMesh`
+  on a demo STL inside the final image. The GPU image does not include it.
 * **GPU**: experimental path not measured on real hardware and not aligned with
   the worker image base.
 * **Results in memory**: the LRU cache is configurable (entries and budget), but
