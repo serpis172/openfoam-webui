@@ -23,7 +23,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
     `prefix`/`exclude`/`depth`, debounce ricerca dashboard e vista persistente.
   - **Fase F**: API IT/EN riscritte (tutte le rotte, `/api/auth/*`, ruoli/condivisione, forze, confronto,
     report, WebSocket, errori strutturati); ARCHITECTURE con versioni reali, mappa security e Celery;
-    cfMesh con una sola verità (compilato nell'immagine worker, non ancora verificato su run reale);
+    cfMesh con una sola verità (incluso nel pacchetto OpenFOAM ESI v2406 e verificato in build, non ancora verificato su run reale);
     ROADMAP con indice/stato e cicli 1–14 in `docs/archive/`; DEPLOY con backup/ripristino `users.json`,
     rotazione `API_KEY`/`REDIS_PASSWORD`, revoca sessioni, rate limit dietro proxy, quote/cache/TTL.
     Test di accettazione in `backend/tests/test_docs.py`.
@@ -186,9 +186,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - **cfMesh as a third mesher**, next to `blockMesh` and `snappyHexMesh`: `system/meshDict` from
   `generate_cfmesh_dict`, `cartesianMesh` as the mesh step, max/min cell size, and an *internal* /
   *external* domain choice (the external case writes a `_domain.stl` with named patches and runs
-  `changeDictionary`). Selectable in the mesh form. The worker image now clones and builds cfMesh
-  (`Allwmake`, with `cartesianMesh -help` as a build-time check); the Docker build and a real cfMesh
-  job have not been run here (see `ROADMAP.md`).
+  `changeDictionary`). Selectable in the mesh form. cfMesh (`cartesianMesh`) ships with the
+  OpenFOAM ESI v2406 package (`openfoam2406-default`); `worker/Dockerfile` checks `cartesianMesh
+  -help` at build time. A real cfMesh job has not been run here (see `ROADMAP.md`).
 - **Password login with server-side sessions**: `GET /api/auth/mode`, `POST /api/auth/login`,
   `POST /api/auth/logout`, `GET /api/auth/session`. HttpOnly cookie, session in Redis (in-memory
   fallback), scrypt password hash, login rate limit. `require_auth` accepts the session cookie

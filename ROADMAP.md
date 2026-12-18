@@ -38,8 +38,9 @@ pesate del 15° ciclo, §15.8). Nessun P0/P1 di prodotto e sicurezza e' aperto.
 **Fase G — Verifica reale (97–98%)**, eseguibile solo su macchina vera:
 
 1. `docker compose build` verde su PR e job cfMesh reale su STL demo con
-   `checkMesh` > 0 celle (cfMesh e' compilato nell'immagine worker ma non
-   ancora verificato su una run reale nell'immagine finale).
+   `checkMesh` > 0 celle (cfMesh e' nel pacchetto OpenFOAM ESI v2406 e
+   `worker/Dockerfile` verifica `cartesianMesh -help` in build, ma non e'
+   ancora stato verificato su una run reale).
 2. `make check-real` su macchina con OpenFOAM: controlli verdi, report in
    `reports/`.
 3. Matrice integrazione: cfMesh, wedge, 2D, LES/DES, interFoam, buoyant,
@@ -420,7 +421,7 @@ passaggio di `"$@"` a `source`; il wrapper ora azzera i parametri), `e2e`
 |---|---|---|---|
 | F1 | API: `/api/auth/{mode,login,logout,session}`, ruoli/condivisione, `PATCH /cases/{id}`, `/cases/{id}/patches`, forze, confronto, report, WebSocket vs SSE | `docs/it/API.md`, `docs/en/API.md` | grep `/api/auth` > 0; tutte le rotte di `routers/*` presenti |
 | F2 | ARCHITECTURE: versioni reali `python:3.12-slim`, `ubuntu:26.04`, `vtk==9.7.2`, `pyvista==0.49.3`, `foamlib==1.10.7`; mappa security con sessioni/ruoli/condivisione; Celery config e lock coda | `docs/it|en/ARCHITECTURE.md` | test/check che confronta le versioni con Dockerfile/requirements |
-| F3 | cfMesh: una sola verità in `README.md`, `docs/it|en/README.md` (compilato nell'immagine, non ancora verificato su run reale) | README, docs | grep: nessun «non compila» contraddittorio |
+| F3 | cfMesh: una sola verità in `README.md`, `docs/it|en/README.md` (incluso nel pacchetto OpenFOAM ESI v2406, verificato in build, non ancora verificato su run reale) | README, docs | grep: nessun «non compila» contraddittorio |
 | F4 | ROADMAP: indice in cima + stato corrente; archiviare i cicli 1–10 in `docs/archive/ROADMAP-*.md` | `ROADMAP.md` | file < ~60 KB, link agli archivi |
 | F5 | DEPLOY: backup/ripristino `users.json`, rotazione `API_KEY`, revoca sessioni, rate limit dietro proxy | `docs/it|en/DEPLOY.md` | lettura + comandi provati dove possibile |
 

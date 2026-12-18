@@ -160,9 +160,9 @@ def test_architecture_security_and_celery_map(doc):
 # ------------------------------------------------------------------ F3: cfMesh
 
 CFMESH_TRUTH = {
-    "README.md": ("compiled into the worker image", "not yet verified on a real run"),
-    "docs/it/README.md": ("compilato nell'immagine worker", "non e' ancora stato verificato"),
-    "docs/en/README.md": ("built into the worker image", "has not yet been verified on a real run"),
+    "README.md": ("ships with the OpenFOAM ESI v2406 package", "not yet verified on a real run"),
+    "docs/it/README.md": ("incluso nel pacchetto OpenFOAM ESI v2406", "non e' ancora stato verificato"),
+    "docs/en/README.md": ("included in the OpenFOAM ESI v2406 package", "has not yet been verified on a real run"),
 }
 STALE_PHRASES = (
     "not in the worker image yet",
@@ -171,6 +171,15 @@ STALE_PHRASES = (
     "does not compile cfMesh yet",
     "does not build cfMesh yet",
     "non compila cfMesh",
+    "compiled into the worker image",
+    "built into the worker image",
+    "compilato nell'immagine worker",
+    "costruito nell'immagine worker",
+    "compiles cfMesh",
+    "builds cfMesh",
+    "compila cfMesh",
+    "Codeynamics",
+    "cfMesh-Installation-v2406",
     "UI language is Italian",
     "The UI language is Italian",
     "solo in italiano",

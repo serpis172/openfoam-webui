@@ -40,30 +40,12 @@ ENV PATH=/opt/openfoam2406/platforms/linux64GccDPInt32Opt/bin:$PATH
 RUN if [ ! -e /opt/openfoam2406/etc/bashrc ] && [ -d /usr/lib/openfoam/openfoam2406 ]; then \
         ln -s /usr/lib/openfoam/openfoam2406 /opt/openfoam2406; \
     fi \
-    && bash -c 'source "$OPENFOAM_BASHRC"; blockMesh -help >/dev/null' \
-    || (echo "ERRORE: OpenFOAM non utilizzabile via $OPENFOAM_BASHRC" >&2; exit 1)
+    && bash -c 'source "$OPENFOAM_BASHRC"; set -e; blockMesh -help >/dev/null; cartesianMesh -help >/dev/null' \
+    || (echo "ERRORE: OpenFOAM o cfMesh (cartesianMesh) non utilizzabili via $OPENFOAM_BASHRC" >&2; exit 1)
 
-# cfMesh (terzo mesher). Compilato dal fork portato a OpenFOAM v2406:
-# clone + Allwmake, poi copia dei binari/librerie nell'installazione di
-# sistema di OpenFOAM, cosi' cartesianMesh e' in PATH quando il worker
-# esegue un job cfMesh. Se la build fallisce, il build dell'immagine
-# fallisce (meglio qui che a runtime con "command not found").
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git \
-    build-essential \
-    zlib1g-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN bash -lc 'source /opt/openfoam2406/etc/bashrc; set -e; \
-    rm -rf /tmp/cfmesh; \
-    git clone --depth 1 https://github.com/Codeynamics/cfMesh-Installation-v2406.git /tmp/cfmesh; \
-    cd /tmp/cfmesh; \
-    chmod +x Allwmake Allwclean; \
-    ./Allwmake; \
-    if [ -x "$$FOAM_USER_APPBIN/cartesianMesh" ]; then cp "$$FOAM_USER_APPBIN/cartesianMesh" "$$FOAM_APPBIN/"; fi; \
-    if [ -d "$$FOAM_USER_LIBBIN" ]; then cp -n "$$FOAM_USER_LIBBIN"/* "$$FOAM_LIBBIN/" 2>/dev/null || true; fi; \
-    cartesianMesh -help >/dev/null' \
-    || (echo "ERRORE: build cfMesh fallito" >&2; exit 1)
+# cfMesh (terzo mesher: cartesianMesh, cartesian2DMesh, tetMesh) e' gia'
+# incluso nel pacchetto openfoam2406-default di ESI: niente compilazione,
+# solo la verifica di cartesianMesh fatta insieme a blockMesh qui sopra.
 
 WORKDIR /app
 
