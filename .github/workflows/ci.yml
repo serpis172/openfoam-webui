@@ -288,7 +288,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Valida docker-compose
-        run: docker compose config -q
+        run: |
+          # compose legge .env (env_file) e REDIS_PASSWORD: senza il file
+          # `config -q` fallisce. In CI si usa il modello .env.example.
+          cp .env.example .env
+          docker compose config -q
       # L'immagine API (frontend + Python) e' veloce: si costruisce su ogni
       # PR, cosi' un Dockerfile rotto non arriva su main. L'immagine worker
       # installa OpenFOAM e su ogni PR ripartirebbe senza cache: resta

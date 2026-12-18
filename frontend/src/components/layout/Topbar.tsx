@@ -54,10 +54,13 @@ export function Topbar() {
         size="sm"
         className="gap-2 text-muted-foreground"
         onClick={() => setCommandPalette(true)}
-        aria-label={t('Cerca...')}
+        aria-label={`${t('Cerca...')} K`}
       >
         <Search className="w-4 h-4" />
         <span className="hidden md:inline">{t('Cerca...')}</span>
+        {/* La scorciatoia "K" e' visibile nel pulsante: deve comparire
+            nell'aria-label, altrimenti axe segnala
+            label-content-name-mismatch (WCAG 2.5.3). */}
         <kbd className="hidden md:inline-flex items-center gap-1 rounded border bg-muted px-1.5 text-xs">
           <Command className="w-3 h-3" />K
         </kbd>
