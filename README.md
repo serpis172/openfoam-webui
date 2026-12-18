@@ -23,11 +23,13 @@
 
 - **Three-panel workspace** — step tree · persistent 3D viewport · properties. Per-project state is saved on the server and survives reloads.
 - **Geometry intelligence** — STL analysis with watertight check and one-click repair, Reynolds number, turbulence-model suggestion, first-cell height for a target y⁺, a safe computational domain and a safe `locationInMesh` (the seed point whose wrong value used to cause empty meshes).
-- **Robust meshing** — `blockMesh`, `snappyHexMesh` and `cfMesh` (`cartesianMesh`, internal or external domain); degenerate meshes (0 cells, inverted cells) are reported as `mesh_valid: false` with an actionable message, never a 500.
+- **Robust meshing** — `blockMesh`, `snappyHexMesh` and `cfMesh` (`cartesianMesh`, internal or external domain); cfMesh is compiled into the worker image (`worker/Dockerfile`) and has not yet been verified on a real run in the final image. Degenerate meshes (0 cells, inverted cells) are reported as `mesh_valid: false` with an actionable message, never a 500.
 - **Live monitoring** — WebSocket stream of logs and *initial* residuals; automatic fallback to polling.
-- **Server-side post-processing** — slice, clip, streamlines and iso-surfaces computed with PyVista and drawn with three.js. No separate viewer container.
+- **Server-side post-processing** — slice, clip, streamlines and iso-surfaces computed with PyVista and drawn with three.js. No separate viewer container. VTK meshes are kept in a configurable LRU cache (`RESULTS_CACHE_MAX_ENTRIES`, `RESULTS_CACHE_BUDGET_MB`); run comparison and PDF reports are built server-side.
 - **Safe by construction** — every value written into an OpenFOAM dictionary is typed or whitelisted, every generated file is re-parsed with foamlib, per-case Redis lock prevents concurrent jobs on the same case.
-- **Access control** — local user accounts with roles (`admin`/`user`), case ownership and sharing, login with HttpOnly session cookie (sessions in Redis, scrypt hash, rate-limited login). A shared `API_KEY` header stays for scripts and CI; it is never embedded in the browser bundle.
+- **Access control** — local user accounts with roles (`admin`/`user`), case ownership and sharing, login with HttpOnly session cookie (sessions in Redis, scrypt hash, rate-limited login with backoff and trusted-proxy handling, revocable sessions). CSRF protection, security headers, `users.json` fail-closed. A shared `API_KEY` header stays for scripts and CI; it is never embedded in the browser bundle.
+- **Bilingual UI and structured errors** — Italian and English interface; API errors are `{detail, message, code, params}` with stable codes translated by the frontend.
+- **Real-machine verification** — `scripts/real_machine_check.py` (`make check-real`) runs 14 HTTP checks on the live stack (mesh, solver, residuals, forces, logs, ZIP download) and writes a report in `reports/`.
 - **Optional GPU linear solvers** via [OGL](https://github.com/hpsim/OGL) (experimental).
 
 ## Quick start
@@ -48,9 +50,10 @@ Open <http://localhost:8000>. Windows: use WSL2 + Docker Desktop (see the [manua
 | Step-by-step tutorial | [docs/en/TUTORIAL.md](docs/en/TUTORIAL.md) | [docs/it/TUTORIAL.md](docs/it/TUTORIAL.md) |
 | Architecture | [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md) | [docs/it/ARCHITECTURE.md](docs/it/ARCHITECTURE.md) |
 | REST / WebSocket API | [docs/en/API.md](docs/en/API.md) | [docs/it/API.md](docs/it/API.md) |
-| Production deployment (TLS, backup, update) | [docs/en/DEPLOY.md](docs/en/DEPLOY.md) | [docs/it/DEPLOY.md](docs/it/DEPLOY.md) |
+| Production deployment (TLS, backup/restore, rotation, quota) | [docs/en/DEPLOY.md](docs/en/DEPLOY.md) | [docs/it/DEPLOY.md](docs/it/DEPLOY.md) |
 
-Engineering logs (single language): [`ROADMAP.md`](ROADMAP.md) (IT, with implementation status), [`MESHING_FIXES.md`](MESHING_FIXES.md) (EN), [`CHANGELOG.md`](CHANGELOG.md).
+Engineering logs (single language): [`ROADMAP.md`](ROADMAP.md) (IT, current status and open work), [`CHANGELOG.md`](CHANGELOG.md),
+and the history archive in [`docs/archive/`](docs/archive/) (roadmap cycles 1–14, old remediation prompts and meshing notes).
 
 ## License and security
 
@@ -65,7 +68,7 @@ This project stands on the shoulders of:
 | Component | Used for |
 |---|---|
 | [OpenFOAM (ESI)](https://www.openfoam.com/) | CFD solvers, `blockMesh`, `snappyHexMesh`, `checkMesh`, `foamToVTK` |
-| [cfMesh](https://github.com/cfmesh/cfmesh) | `cartesianMesh` (third mesher); not in the worker image yet, see `ROADMAP.md` |
+| [cfMesh](https://github.com/cfmesh/cfmesh) | `cartesianMesh` (third mesher), compiled into the worker image (`worker/Dockerfile`); not yet verified on a real run in the final image |
 | [foamlib](https://github.com/gerlero/foamlib) (Gabriel S. Gerlero) | Reading/writing/validating OpenFOAM files |
 | [FastAPI](https://fastapi.tiangolo.com/), [Starlette](https://www.starlette.io/), [Pydantic](https://docs.pydantic.dev/) | REST + WebSocket API, validation |
 | [Celery](https://docs.celeryq.dev/) + [Redis](https://redis.io/) | Job queue, Pub/Sub events, distributed lock |

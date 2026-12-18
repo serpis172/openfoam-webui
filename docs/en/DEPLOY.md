@@ -1,14 +1,15 @@
 # Production deployment
 
-This guide covers a Linux server with Docker and a TLS reverse proxy.
-For local use see the [manual](README.md).
+Guide for a Linux server with Docker and a TLS reverse proxy. For local use see
+the [manual](README.md).
 
 ## 1. Requirements
 
 - Docker Engine 24+ with the Compose plugin.
-- A DNS name that points to the server.
-- At least 4 CPUs, 16 GB of RAM and 50 GB of disk. OpenFOAM jobs use CPU and
-  disk heavily.
+- A DNS name pointing to the server.
+- At least 4 CPUs, 16 GB RAM and 50 GB disk: OpenFOAM jobs are CPU- and
+  disk-intensive.
+- A TLS reverse proxy (Caddy, nginx, Traefik).
 
 ## 2. Configuration
 
@@ -18,20 +19,27 @@ cd openfoam-webui
 cp .env.example .env
 ```
 
-Edit `.env`:
+Important `.env` variables:
 
-| Variable | Production value |
-|---|---|
-| `APP_ENV` | `production` |
-| `API_KEY` | `openssl rand -hex 32` |
-| `REDIS_PASSWORD` | long alphanumeric string |
-| `CORS_ORIGINS` | the public origin only, e.g. `https://cfd.example.com` |
-| `DATA_ROOT` | `/data` (volume) |
-| `ENABLE_TERMINAL` | `false` |
+| Variable | Production value | Why |
+|---|---|---|
+| `APP_ENV` | `production` | Enables startup checks, disables `/docs` and `/openapi.json`, adds HSTS. |
+| `API_KEY` | `openssl rand -hex 32` | Key for scripts and CI. Required in production. Never embedded in the JS bundle. |
+| `REDIS_PASSWORD` | long alphanumeric string | Compose derives `REDIS_URL`; must not need URL encoding. |
+| `AUTH_PASSWORD` (or `AUTH_PASSWORD_HASH`) | strong admin password | Bootstrap admin account; create further users in Settings → Users. |
+| `CORS_ORIGINS` | the single public origin, e.g. `https://cfd.example.com` | `*` is rejected in production. Empty = no CORS (the UI is served from the same origin). |
+| `SESSION_COOKIE_SECURE` | `true` | Session cookie only over HTTPS. With `false` the API logs a startup warning. |
+| `TRUSTED_PROXIES` | reverse proxy IP or CIDR, e.g. `172.18.0.2` | Only from these addresses does the API read `X-Forwarded-For` for the real client IP in login rate limiting. |
+| `CSRF_ENABLED` | `true` | `Origin`/`Sec-Fetch-Site` check and double-submit token on mutating requests. |
+| `DATA_ROOT` | `/data` (volume) | Cases, `users.json`, reports. |
+| `MAX_CASE_STORAGE_MB` / `MAX_TOTAL_STORAGE_MB` | e.g. `4096` / `0` (unlimited) or a disk-based value | Storage quotas; beyond them uploads answer **507**. |
+| `RESULTS_CACHE_MAX_ENTRIES` / `RESULTS_CACHE_BUDGET_MB` | `4` / `1024` | API LRU cache for VTK meshes: bounds result memory. |
+| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Automatic cleanup of old cases and interval between runs (0 = startup only). |
+| `ENABLE_TERMINAL` | `false` | Whitelisted terminal, off unless needed. |
 
-With `APP_ENV=production` the API **does not start** if `API_KEY` is empty or
-if `CORS_ORIGINS` contains `*`. This check is intentional: an open API runs
-OpenFOAM for anyone who reaches the port.
+With `APP_ENV=production` the API **refuses to start** if `API_KEY` is empty, no
+user credential exists, or `CORS_ORIGINS` contains `*`. This is deliberate: an
+open API runs OpenFOAM for anyone who can reach the port.
 
 ## 3. Start
 
@@ -41,11 +49,14 @@ docker compose ps
 curl -fsS http://127.0.0.1:8000/api/health
 ```
 
-Port 8000 must stay closed on the Internet. Access goes through the proxy.
+`/api/health` returns `redis`, `worker`, `queue`, `disk` and `auth_required`:
+use these fields for monitoring (compose already has an API healthcheck and a
+`celery inspect ping` on the worker). Port 8000 must stay closed to the
+Internet: access goes through the proxy.
 
 ## 4. TLS reverse proxy
 
-Caddy example (`/etc/caddy/Caddyfile`). Caddy gets the certificate itself:
+Caddy example (`/etc/caddy/Caddyfile`); Caddy gets the certificate by itself:
 
 ```caddyfile
 cfd.example.com {
@@ -63,14 +74,15 @@ server {
     ssl_certificate     /etc/letsencrypt/live/cfd.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/cfd.example.com/privkey.pem;
 
-    client_max_body_size 2G;   # same as or larger than MAX_UPLOAD_MB
+    client_max_body_size 2G;   # equal to or greater than MAX_UPLOAD_MB
 
     location / {
         proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        # live event WebSocket
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # WebSocket for live events
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_read_timeout 3600s;
@@ -78,23 +90,120 @@ server {
 }
 ```
 
-If you add authentication at the proxy, exclude `/api/health`: it is the
-container health check.
+**Rate limiting behind a proxy.** By default the API ignores
+`X-Forwarded-For`: without this protection anyone could forge the header and
+bypass the login attempt limit. Set `TRUSTED_PROXIES` to the proxy address as
+seen by the `api` container (usually a `172.18.0.x` address on the default
+Docker network; check with `docker network inspect`). Only requests coming from
+a trusted proxy use the header for the real client IP.
 
-## 5. Backup
+If you add proxy authentication, disable it for `/api/health`, the container
+health check.
 
-Data lives in the `cases` volume (cases and results) and `redis_data` (queue
-and locks). Redis is not critical: it holds temporary state only.
+**CSRF.** The browser automatically sends the right `Origin` and the
+`ofweb_csrf` cookie; the frontend echoes it in the `X-CSRF-Token` header. If the
+UI is served from a different domain than the API, add that domain to
+`CORS_ORIGINS`: cross-origin requests are accepted only from listed origins.
+Scripts using `X-API-Key` do not need the CSRF token.
+
+## 5. Backup and restore
+
+Persistent data lives in two volumes: `cases` (`/data`: cases and
+`users.json`) and `redis_data` (sessions, locks, queues and indexes). Redis is
+ephemeral and rebuilds itself, but a dump makes the restore cleaner;
+`users.json` and the cases are the only data that cannot be recreated.
+
+### Backup
+
+```bash
+bash scripts/backup.sh
+```
+
+The script creates `backups/openfoam-backup-<date>.tar.gz` inside the API
+container with `/data/cases` and `/data/users.json` (if present), then copies it
+to `./backups/`. Alternatively, with the stack stopped:
 
 ```bash
 docker run --rm -v openfoam-webui_cases:/data -v "$PWD":/backup \
   alpine tar czf /backup/cases-$(date +%F).tgz -C /data .
 ```
 
-Keep `.env` separately: without `API_KEY` and `REDIS_PASSWORD` the backup is
-not reusable.
+Keep `.env` separately and safely: without `API_KEY`, `REDIS_PASSWORD` and the
+user credentials the backup cannot be reused. For a Redis dump:
+`docker compose exec redis redis-cli -a "$REDIS_PASSWORD" BGSAVE`, then copy
+`/data/dump.rdb` from the `redis_data` volume.
 
-## 6. Update
+### Restore
+
+1. Stop the stack: `docker compose down`.
+2. Replace the `cases` volume content with the backup, as root (containers run
+   as root, see known limits):
+
+```bash
+docker run --rm -v openfoam-webui_cases:/data -v "$PWD:/backup" alpine \
+  sh -c 'rm -rf /data/* && tar xzf /backup/openfoam-backup-YYYY-MM-DD.tar.gz -C /data'
+```
+
+3. If you have a Redis dump, restore it into the `redis_data` volume
+   (`dump.rdb` under `/data`); otherwise leave Redis empty: indexes and sessions
+   are rebuilt and every user must log in again.
+4. Start again: `docker compose up -d`. Check `/api/health` and log in with an
+   admin account.
+5. If you restored `users.json` onto a release that changed its schema, check
+   the API log: a corrupt file is renamed to `users.json.corrupt` and the API
+   refuses to start until a valid file is restored (fail-closed by design).
+
+## 6. Credential rotation and session revocation
+
+### Rotating `API_KEY`
+
+The API key has admin-level rights: treat it like a root password.
+
+1. Generate the new key: `openssl rand -hex 32`.
+2. Replace `API_KEY` in `.env` (locally and in CI secrets).
+3. Restart the API: `docker compose up -d api`. The worker does not use
+   `API_KEY`.
+4. Update your scripts; the old key stops working immediately. Browser sessions
+   do not need to be revoked.
+
+### Rotating `REDIS_PASSWORD`
+
+Change the value in `.env` and recreate the containers:
+`docker compose up -d --force-recreate`. `REDIS_URL` is derived by compose, so
+API and worker stay aligned. Redis sessions expire by TTL or at the next
+reconnection.
+
+### Revoking sessions
+
+| Situation | What to do |
+|---|---|
+| Single user, password or role changed, account disabled | `PATCH /api/users/{username}` or Settings → Users. `auth_version` increases and every session of that user becomes invalid on the next request (`401`, `code=auth.session_revoked`). |
+| User deleted | `DELETE /api/users/{username}`: access denied immediately. |
+| Logout | `POST /api/auth/logout` deletes the current Redis session and cookies. |
+| Everyone | Delete the session keys in Redis (`redis-cli -a "$REDIS_PASSWORD" --scan --pattern 'session:*' | xargs -r redis-cli -a "$REDIS_PASSWORD" DEL`) or restart Redis with a clean volume: everyone must log in again. |
+
+`AUTH_PASSWORD` in `.env` is the bootstrap account: changing it requires an API
+restart and does not touch users stored in `users.json`.
+
+## 7. Quotas, cache and cleanup
+
+- **Uploads**: `MAX_UPLOAD_MB` limits a single file (**413**),
+  `MAX_CASE_STORAGE_MB` and `MAX_TOTAL_STORAGE_MB` limit used space (**507**
+  `storage.quota_exceeded`). Quotas are checked while streaming, so a rejected
+  file leaves no residue on disk.
+- **Results cache**: `RESULTS_CACHE_MAX_ENTRIES` and `RESULTS_CACHE_BUDGET_MB`
+  bound API memory (compose sets `mem_limit: 8g`). The worker has
+  `mem_limit: 16g` and `cpus: 8`.
+- **TTL cleanup**: `CASE_TTL_DAYS` (default 30) and
+  `CASE_CLEANUP_INTERVAL_SECONDS` (default 3600; 0 = startup only) remove
+  untouched cases and skip busy ones. An admin can trigger it immediately with
+  `POST /api/cases/cleanup?ttl_days=30` or use `scripts/cleanup.sh` (interactive
+  `find` reminder).
+- **Run history**: the terminal state lives in `case.json`; the Celery result
+  backend expires after 7 days (`RESULT_EXPIRES_SECONDS`) and the history stays
+  readable anyway.
+
+## 8. Update
 
 ```bash
 git pull
@@ -102,18 +211,23 @@ docker compose build
 docker compose up -d
 ```
 
-The volumes stay. Check `GET /api/health`: the version must change.
+Volumes are preserved. Check `GET /api/health`: the version must change. If a
+release removes Python files, rebuild without cache
+(`docker compose build --no-cache api worker`) to avoid stale modules.
 
-## 7. Known limits
+## 9. Security checklist and known limits
 
-- The API and worker containers run as root. The shared volume needs a
-  consistent user: a non-root API alone cannot write cases created by the
-  worker. If you change the user, change it on both sides and migrate the
-  volume permissions.
-- The API keeps one results mesh in memory. Very large cases need enough RAM
-  and `mem_limit` (the compose file uses 8 GB for the API).
-- `API_KEY` is no longer embedded in the JavaScript bundle: it is for scripts
-  and CI. The browser uses session-cookie login; local accounts (admin/user
-  roles, case sharing) are managed in Settings. With `API_KEY` set the UI still
-  needs an account or `AUTH_PASSWORD`. For Internet-facing cases keep a TLS
-  reverse proxy in front.
+- Do not publish port 8000; keep worker and Redis on the private compose
+  network.
+- `SESSION_COOKIE_SECURE=true` only with HTTPS, otherwise the browser refuses
+  to send the cookie.
+- Keep `ENABLE_TERMINAL=false` unless needed: commands are whitelisted but run
+  inside the worker container.
+- API and worker containers run as root. The shared volume needs a consistent
+  user: if you change the user, change it on both and migrate volume
+  permissions.
+- The GPU container is experimental: Ubuntu 22.04 with CUDA 13.5, no cfMesh and
+  not aligned with the main worker image.
+- The worker image compiles cfMesh at build time; the binary has not yet been
+  verified on a real run in the final image (see [known limitations](README.md#known-limitations)).
+- Backups do not include `.env`: keep it separately, encrypted.

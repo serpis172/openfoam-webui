@@ -51,10 +51,46 @@ class CheckError(RuntimeError):
 
 
 class ApiError(CheckError):
+    """Errore HTTP con il codice strutturato dell'API, se presente.
+
+    L'API risponde con ``{detail, message, code, params}``: ``code`` e
+    ``params`` dicono *cosa* non va (es. ``storage.quota_exceeded``) e quali
+    valori sono coinvolti, mentre ``detail`` dipende dalla lingua. Lo script
+    riporta tutti e tre nel rapporto.
+    """
+
     def __init__(self, method: str, path: str, status: int, body: str):
         self.status = status
         self.body = body
-        super().__init__(f"{method} {path} -> HTTP {status}: {body[:800]}")
+        self.code: str | None = None
+        self.params: dict | None = None
+        detail = body.strip()
+        errors_text = ""
+        try:
+            data = json.loads(body)
+        except json.JSONDecodeError:
+            data = None
+        if isinstance(data, dict):
+            message = data.get("message") or data.get("detail") or body
+            detail = str(message)
+            if data.get("code"):
+                self.code = str(data["code"])
+                detail = f"[{self.code}] {detail}"
+            if isinstance(data.get("params"), dict) and data["params"]:
+                self.params = data["params"]
+                detail += " " + json.dumps(self.params, ensure_ascii=False)
+            errors = data.get("errors")
+            if isinstance(errors, list) and errors:
+                # errori di validazione FastAPI: elenca i campi in breve
+                parts = []
+                for item in errors[:6]:
+                    if isinstance(item, dict):
+                        loc = ".".join(str(x) for x in item.get("loc", []))
+                        parts.append(f"{loc}: {item.get('msg', '')}".strip(": "))
+                if parts:
+                    errors_text = " | ".join(parts)
+        detail = (detail or "(corpo vuoto)") + (f" ({errors_text})" if errors_text else "")
+        super().__init__(f"{method} {path} -> HTTP {status}: {detail[:800]}")
 
 
 @dataclass
@@ -151,7 +187,60 @@ class Client:
         )
 
 
-def poll_job(client: Client, job_id: str, timeout: float, label: str) -> dict:
+def crash_hints(text: str) -> list[str]:
+    """Suggerimenti mirati quando un processo OpenFOAM esce per segnale."""
+    lowered = text.lower()
+    if "sigsegv" not in lowered and "rc=-11" not in lowered and "codice -11" not in lowered:
+        return []
+    return [
+        "Il processo e' terminato con SIGSEGV (-11) senza output: spesso e' "
+        "l'ASLR ad alta entropia del runner/host (vm.mmap_rnd_bits=32). "
+        "Prova `sudo sysctl -w vm.mmap_rnd_bits=28` oppure esegui con "
+        "`setarch $(uname -m) -R <comando>`.",
+        "Verifica anche le librerie: `source $OPENFOAM_BASHRC && ldd $(which blockMesh)` "
+        "deve trovare tutte le dipendenze; un misto di MPI di sistema e MPI di "
+        "OpenFOAM produce lo stesso crash.",
+    ]
+
+
+def job_log_tail(client: Client, case_id: str | None, lines: int = 40) -> str:
+    """Coda dei log del caso, da allegare a un job fallito."""
+    if not case_id:
+        return ""
+    try:
+        data = client.request("GET", f"/api/jobs/case/{case_id}/logs?tail={lines}")
+    except CheckError as exc:
+        return f"(log del caso non recuperati: {exc})"
+    if not isinstance(data, dict):
+        return ""
+    blocks = []
+    for item in (data.get("logs") or [])[:3]:
+        blocks.append(f"--- {item.get('name', '?')} ---\n" + "\n".join(item.get("tail") or []))
+    return "\n".join(blocks)[-4000:]
+
+
+def describe_job_failure(client: Client, case_id: str | None, final: dict) -> str:
+    """Messaggio leggibile per un job non riuscito: stato, errore, coda log."""
+    info = final.get("info")
+    error = None
+    if isinstance(info, dict):
+        error = info.get("error") or info.get("message")
+    if error is None:
+        error = info
+    if isinstance(error, str):
+        text = error
+    elif error is not None:
+        text = json.dumps(error, ensure_ascii=False)
+    else:
+        text = "nessun dettaglio"
+    message = f"job in stato {final.get('state')}: {text[:1200]}"
+    tail = job_log_tail(client, case_id)
+    if tail:
+        message += f"\nLog del caso:\n{tail}"
+    return message
+
+
+def poll_job(client: Client, job_id: str, timeout: float, label: str, case_id: str | None = None) -> dict:
     """Aspetta la fine di un job Celery. Fallisce con la coda del log del
     worker, che e' quello che serve per capire *perche*' e' fallito."""
     deadline = time.time() + timeout
@@ -259,13 +348,15 @@ def run_checks(args) -> list[Result]:
             results.append(Result(name, PASS, str(detail), time.time() - started))
             print(f"    PASS {detail}", flush=True)
         except CheckError as exc:
+            all_hints = list(hints or []) + crash_hints(str(exc))
             results.append(
-                Result(name, FAIL, str(exc), time.time() - started, hints or [])
+                Result(name, FAIL, str(exc), time.time() - started, all_hints)
             )
             print(f"    FAIL {exc}", flush=True)
         except Exception as exc:  # noqa: BLE001 - uno script di diagnostica non si ferma
+            all_hints = list(hints or []) + crash_hints(str(exc))
             results.append(
-                Result(name, FAIL, f"{type(exc).__name__}: {exc}", time.time() - started, hints or [])
+                Result(name, FAIL, f"{type(exc).__name__}: {exc}", time.time() - started, all_hints)
             )
             print(f"    FAIL {type(exc).__name__}: {exc}", flush=True)
 
@@ -327,48 +418,39 @@ def run_checks(args) -> list[Result]:
 
     check("5. Patch disponibili", patches)
 
-    if args.stl:
-        def upload():
-            if "case_id" not in state:
-                raise CheckError("nessun caso creato")
-            stl = Path(args.stl).expanduser()
-            if not stl.is_file():
-                raise CheckError(f"file STL non trovato: {stl}")
-            client.upload(
-                f"/api/files/{state['case_id']}/upload/constant/triSurface/"
-                f"{urllib.parse.quote(stl.name)}",
-                stl,
-            )
-            state["stl_name"] = stl.name
-            return f"{stl.name} caricato"
+    def upload():
+        if "case_id" not in state:
+            raise CheckError("nessun caso creato")
+        stl = Path(args.stl).expanduser()
+        if not stl.is_file():
+            raise CheckError(f"file STL non trovato: {stl}")
+        client.upload(
+            f"/api/files/{state['case_id']}/upload/constant/triSurface/"
+            f"{urllib.parse.quote(stl.name)}",
+            stl,
+        )
+        state["stl_name"] = stl.name
+        return f"{stl.name} caricato"
 
-        check("6. Upload geometria", upload,
-              ["Controlla MAX_UPLOAD_MB e che il volume casi sia scrivibile."])
-    else:
-        results.append(Result("6. Upload geometria", SKIP, "nessun --stl passato"))
-        print("[6. Upload geometria] SKIP", flush=True)
+    check("6. Upload geometria", upload,
+          ["Controlla MAX_UPLOAD_MB e che il volume casi sia scrivibile."])
 
     def mesh_job():
         if "case_id" not in state:
             raise CheckError("nessun caso creato")
-        if "stl_name" not in state:
-            raise CheckError("nessun STL caricato (serve --stl per snappyHexMesh/cfMesh)")
         job = client.request("POST", "/api/jobs/mesh", json_body={
             "case_id": state["case_id"], "processors": args.processors,
         })
         state["mesh_job"] = job["job_id"]
-        final = poll_job(client, job["job_id"], args.mesh_timeout, "mesh")
+        final = poll_job(client, job["job_id"], args.mesh_timeout, "mesh", state["case_id"])
         if final["state"] != "SUCCESS":
-            raise CheckError(f"job di mesh in stato {final['state']}: {final.get('info')}")
+            raise CheckError(describe_job_failure(client, state["case_id"], final))
         return f"job {job['job_id']} completato"
 
-    if args.stl:
-        check("7. Meshing", mesh_job,
-              ["Apri Esecuzione → Log, scegli log.checkMesh o log.cartesianMesh e cerca l'errore.",
-               "cfMesh: il binario cartesianMesh deve essere nell'immagine worker (worker/Dockerfile)."])
-    else:
-        results.append(Result("7. Meshing", SKIP, "nessun --stl passato"))
-        print("[7. Meshing] SKIP", flush=True)
+    check("7. Meshing", mesh_job,
+          ["Apri Esecuzione -> Log, scegli log.checkMesh o log.cartesianMesh e cerca l'errore.",
+           "cfMesh: il binario cartesianMesh e' compilato nell'immagine worker (worker/Dockerfile).",
+           "Se il log e' vuoto e il job riporta rc=-11 (SIGSEGV), vedi i suggerimenti ASLR nel rapporto."])
 
     def mesh_report():
         if "case_id" not in state:
@@ -385,12 +467,8 @@ def run_checks(args) -> list[Result]:
             )
         return f"{cells} celle, non-ortogonalita' {report.get('max_non_orthogonality', '?')}"
 
-    if args.stl:
-        check("8. Qualita' mesh", mesh_report,
-              ["Se le celle sono 0, il dominio non interseca la geometria o locationInMesh e' dentro il solido."])
-    else:
-        results.append(Result("8. Qualita' mesh", SKIP, "nessun --stl passato"))
-        print("[8. Qualita' mesh] SKIP", flush=True)
+    check("8. Qualita' mesh", mesh_report,
+          ["Se le celle sono 0, il dominio non interseca la geometria o locationInMesh e' dentro il solido."])
 
     if args.skip_run:
         for name in ("9. Solver", "10. Residui", "11. Cd/Cl/Cm e centro di pressione"):
@@ -403,9 +481,9 @@ def run_checks(args) -> list[Result]:
             job = client.request("POST", "/api/jobs/run", json_body={
                 "case_id": state["case_id"], "processors": args.processors,
             })
-            final = poll_job(client, job["job_id"], args.run_timeout, "solver")
+            final = poll_job(client, job["job_id"], args.run_timeout, "solver", state["case_id"])
             if final["state"] != "SUCCESS":
-                raise CheckError(f"solver in stato {final['state']}: {final.get('info')}")
+                raise CheckError(describe_job_failure(client, state["case_id"], final))
             return f"job {job['job_id']} completato"
 
         check("9. Solver", solver,
@@ -491,9 +569,6 @@ def run_checks(args) -> list[Result]:
                    f"caso {state['case_id']} lasciato per ispezione (usa --cleanup)")
         )
 
-    if results and all(r.status != FAIL for r in results):
-        return results
-
     return results
 
 
@@ -512,6 +587,7 @@ def write_report(results: list[Result], args, started: datetime, duration: float
         f"- URL: `{args.base_url}`",
         f"- Meshatore: `{args.mesh}`, processori: {args.processors}",
         f"- STL: `{args.stl or 'nessuno'}`",
+        f"- Rail locale: `{sys.platform}` · Python {sys.version.split()[0]}",
         f"- Durata: {duration / 60:.1f} min",
         f"- Esito: **{len(results) - len(failed) - len(skipped)} passati, "
         f"{len(failed)} falliti, {len(skipped)} saltati**",
@@ -613,9 +689,9 @@ def main() -> int:
     if not args.api_key:
         args.api_key = os.getenv("API_KEY")
     if args.mesh in ("snappyHexMesh", "cfMesh") and not args.stl:
-        print(
-            f"nota: {args.mesh} richiede una geometria. Senza --stl il controllo di meshing viene saltato.",
-            file=sys.stderr,
+        parser.error(
+            f"{args.mesh} richiede una geometria: passa --stl file.stl "
+            "(oppure usa --mesh blockMesh e un controllo base senza STL)."
         )
 
     started = datetime.now(timezone.utc)

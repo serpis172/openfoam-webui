@@ -1,14 +1,15 @@
 # Deploy in produzione
 
-Questa guida copre un server Linux con Docker e un reverse proxy con TLS.
-Per l'uso locale vedi il [manuale](README.md).
+Guida per un server Linux con Docker e un reverse proxy con TLS. Per l'uso
+locale vedi il [manuale](README.md).
 
 ## 1. Requisiti
 
 - Docker Engine 24+ con il plugin Compose.
 - Un nome DNS che punta al server.
-- Almeno 4 CPU, 16 GB di RAM e 50 GB di disco. I job OpenFOAM usano CPU e
-  disco in modo intenso.
+- Almeno 4 CPU, 16 GB di RAM e 50 GB di disco: i job OpenFOAM usano CPU e disco
+  in modo intenso.
+- Un reverse proxy con TLS (Caddy, nginx, Traefik).
 
 ## 2. Configurazione
 
@@ -18,20 +19,27 @@ cd openfoam-webui
 cp .env.example .env
 ```
 
-Modifica `.env`:
+Variabili importanti in `.env`:
 
-| Variabile | Valore in produzione |
-|---|---|
-| `APP_ENV` | `production` |
-| `API_KEY` | `openssl rand -hex 32` |
-| `REDIS_PASSWORD` | stringa alfanumerica lunga |
-| `CORS_ORIGINS` | la sola origine pubblica, es. `https://cfd.example.com` |
-| `DATA_ROOT` | `/data` (volume) |
-| `ENABLE_TERMINAL` | `false` |
+| Variabile | Valore in produzione | Perche' |
+|---|---|---|
+| `APP_ENV` | `production` | Attiva i controlli di avvio, chiude `/docs` e `/openapi.json`, aggiunge HSTS. |
+| `API_KEY` | `openssl rand -hex 32` | Chiave per script e CI. Obbligatoria in produzione. Non finisce nel bundle JS. |
+| `REDIS_PASSWORD` | stringa alfanumerica lunga | Deriva `REDIS_URL` in compose; non deve contenere caratteri da codificare in URL. |
+| `AUTH_PASSWORD` (o `AUTH_PASSWORD_HASH`) | password admin robusta | Primo account amministratore; altri utenti si creano da Impostazioni → Utenti. |
+| `CORS_ORIGINS` | la sola origine pubblica, es. `https://cfd.example.com` | `*` e' rifiutato in produzione. Vuoto = nessun CORS (la UI e' servita dalla stessa origine). |
+| `SESSION_COOKIE_SECURE` | `true` | Cookie di sessione solo su HTTPS. Con `false` l'API logga un avviso all'avvio. |
+| `TRUSTED_PROXIES` | IP o CIDR del reverse proxy, es. `172.18.0.2` | Solo da questi indirizzi l'API accetta `X-Forwarded-For` per l'IP reale nel rate limit del login. |
+| `CSRF_ENABLED` | `true` | Controllo `Origin`/`Sec-Fetch-Site` e token doppio sulle richieste mutanti. |
+| `DATA_ROOT` | `/data` (volume) | Casi, `users.json`, report. |
+| `MAX_CASE_STORAGE_MB` / `MAX_TOTAL_STORAGE_MB` | es. `4096` / `0` (illimitato) o valore del disco | Quote di archiviazione; oltre la quota l'upload risponde **507**. |
+| `RESULTS_CACHE_MAX_ENTRIES` / `RESULTS_CACHE_BUDGET_MB` | `4` / `1024` | Cache LRU delle mesh VTK nell'API: limita la memoria usata dai risultati. |
+| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Pulizia automatica dei casi vecchi e intervallo tra i giri (0 = solo all'avvio). |
+| `ENABLE_TERMINAL` | `false` | Terminale con whitelist, spento salvo necessita'. |
 
-Con `APP_ENV=production` l'API **non parte** se `API_KEY` è vuota o se
-`CORS_ORIGINS` contiene `*`. È un controllo voluto: un'API aperta esegue
-OpenFOAM per chiunque raggiunga la porta.
+Con `APP_ENV=production` l'API **non parte** se `API_KEY` e' vuota, se non esiste
+nessuna credenziale utente o se `CORS_ORIGINS` contiene `*`. E' un controllo
+voluto: un'API aperta esegue OpenFOAM per chiunque raggiunga la porta.
 
 ## 3. Avvio
 
@@ -41,7 +49,10 @@ docker compose ps
 curl -fsS http://127.0.0.1:8000/api/health
 ```
 
-La porta 8000 deve restare chiusa su Internet. L'accesso passa dal proxy.
+`/api/health` risponde con `redis`, `worker`, `queue`, `disk` e `auth_required`:
+usa questi campi nel monitoraggio (il compose ha gia' un healthcheck sul
+container API e un `celery inspect ping` sul worker). La porta 8000 deve
+restare chiusa su Internet: l'accesso passa dal proxy.
 
 ## 4. Reverse proxy con TLS
 
@@ -70,6 +81,7 @@ server {
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
         # WebSocket degli eventi live
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -78,23 +90,120 @@ server {
 }
 ```
 
-Se aggiungi autenticazione al proxy, disattivala per `/api/health`, che è il
+**Rate limit dietro proxy.** Di default l'API ignora `X-Forwarded-For`: senza
+questa precauzione chiunque potrebbe forgiare l'header e aggirare il limite dei
+tentativi di login. Imposta `TRUSTED_PROXIES` con l'indirizzo del proxy (quello
+visto dal container `api`: con la rete Docker predefinita di solito un IP
+`172.18.0.x`, controllabile con `docker network inspect`). Solo le richieste
+che arrivano da un proxy fidato usano l'header per l'IP reale del client.
+
+Se aggiungi autenticazione al proxy, disattivala per `/api/health`, che e' il
 controllo di salute del container.
 
-## 5. Backup
+**CSRF.** Il browser invia automaticamente `Origin` corretto e il cookie
+`ofweb_csrf`; il frontend rimanda il valore nell'header `X-CSRF-Token`. Se servi
+la UI su un dominio diverso da quello dell'API, aggiungi quel dominio a
+`CORS_ORIGINS`: le richieste cross-origin vengono accettate solo se l'origine e'
+in elenco. Gli script con `X-API-Key` non hanno bisogno del token CSRF.
 
-I dati stanno nel volume `cases` (casi e risultati) e `redis_data` (code e
-lock). Redis non è critico: contiene solo stato temporaneo.
+## 5. Backup e ripristino
+
+I dati persistenti stanno in due volumi: `cases` (`/data`: casi e
+`users.json`) e `redis_data` (sessioni, lock, code e indici). Redis e' stato
+temporaneo e si ricostruisce, ma un dump rende il ripristino piu' pulito;
+`users.json` e i casi sono l'unica fonte che non si ricrea.
+
+### Backup
+
+```bash
+bash scripts/backup.sh
+```
+
+Lo script crea `backups/openfoam-backup-<data>.tar.gz` dentro il container
+dell'API con `/data/cases` e `/data/users.json` (se esiste), poi lo copia in
+`./backups/`. In alternativa, a stack fermo:
 
 ```bash
 docker run --rm -v openfoam-webui_cases:/data -v "$PWD":/backup \
   alpine tar czf /backup/cases-$(date +%F).tgz -C /data .
 ```
 
-Conserva il file `.env` separatamente: senza `API_KEY` e `REDIS_PASSWORD` il
-backup non è riutilizzabile.
+Conserva il file `.env` separatamente (e in un posto sicuro): senza
+`API_KEY`, `REDIS_PASSWORD` e credenziali il backup non e' riutilizzabile.
+Per un dump Redis: `docker compose exec redis redis-cli -a "$REDIS_PASSWORD" BGSAVE`
+e copia di `/data/dump.rdb` dal volume `redis_data`.
 
-## 6. Aggiornamento
+### Ripristino
+
+1. Ferma lo stack: `docker compose down`.
+2. Sostituisci il contenuto del volume `cases` con il backup, come root (i
+   container girano come root, vedi i limiti noti):
+
+```bash
+docker run --rm -v openfoam-webui_cases:/data -v "$PWD:/backup" alpine \
+  sh -c 'rm -rf /data/* && tar xzf /backup/openfoam-backup-AAAA-MM-GG.tar.gz -C /data'
+```
+
+3. Se usi un dump Redis, ripristinalo nel volume `redis_data` (`dump.rdb` in
+   `/data`), oppure lascia Redis vuoto: indici e sessioni si ricostruiscono e
+   tutti gli utenti dovranno rifare il login.
+4. Riavvia: `docker compose up -d`. Verifica `/api/health` e accedi con un
+   account amministratore.
+5. Se hai ripristinato `users.json` su una versione che ha cambiato lo schema,
+   controlla il log dell'API: un file corrotto viene rinominato in
+   `users.json.corrupt` e l'API non parte finche' non viene ripristinato un
+   file valido (comportamento fail-closed voluto).
+
+## 6. Rotazione delle credenziali e revoca delle sessioni
+
+### Ruotare `API_KEY`
+
+La chiave API ha gli stessi permessi di un amministratore: trattala come una
+password di root.
+
+1. Genera la nuova chiave: `openssl rand -hex 32`.
+2. Sostituisci `API_KEY` in `.env` (in locale e sui secret della CI).
+3. Riavvia l'API: `docker compose up -d api`. Il worker non usa `API_KEY`.
+4. Aggiorna gli script; la vecchia chiave smette di funzionare subito. Non e'
+   necessario revocare le sessioni browser.
+
+### Ruotare `REDIS_PASSWORD`
+
+Cambia il valore in `.env` e ricrea i container: `docker compose up -d --force-recreate`.
+`REDIS_URL` viene derivato in compose, quindi API e worker restano allineati.
+Le sessioni in Redis decadono con TTL o alla prima riconnessione.
+
+### Revocare le sessioni
+
+| Situazione | Cosa fare |
+|---|---|
+| Utente singolo, password o ruolo cambiati, account disattivato | `PATCH /api/users/{username}` o Impostazioni → Utenti. `auth_version` viene incrementato e tutte le sessioni di quell'utente diventano invalide alla richiesta successiva (`401`, `code=auth.session_revoked`). |
+| Utente eliminato | `DELETE /api/users/{username}`: accesso negato immediatamente. |
+| Logout | `POST /api/auth/logout` cancella la sessione corrente in Redis e i cookie. |
+| Tutti gli utenti | Cancella le chiavi di sessione in Redis (`redis-cli -a "$REDIS_PASSWORD" --scan --pattern 'session:*' | xargs -r redis-cli -a "$REDIS_PASSWORD" DEL`) oppure riavvia Redis con un volume pulito: tutti devono rifare il login. |
+
+`AUTH_PASSWORD` nel `.env` e' l'account di bootstrap: cambiarlo richiede il
+riavvio dell'API e non tocca gli utenti salvati in `users.json`.
+
+## 7. Quote, cache e pulizia
+
+- **Upload**: `MAX_UPLOAD_MB` limita il singolo file (**413**),
+  `MAX_CASE_STORAGE_MB` e `MAX_TOTAL_STORAGE_MB` limitano lo spazio occupato
+  (**507** `storage.quota_exceeded`). Le quote sono controllate durante lo
+  streaming, quindi un file rifiutato non lascia residui sul disco.
+- **Cache risultati**: `RESULTS_CACHE_MAX_ENTRIES` e `RESULTS_CACHE_BUDGET_MB`
+  limitano la memoria dell'API (compose imposta `mem_limit: 8g`). Il worker ha
+  `mem_limit: 16g` e `cpus: 8`.
+- **Pulizia TTL**: `CASE_TTL_DAYS` (default 30) e
+  `CASE_CLEANUP_INTERVAL_SECONDS` (default 3600; 0 = solo all'avvio) rimuovono i
+  casi non aggiornati, saltando quelli con un job attivo. Un amministratore
+  puo' lanciarla subito con `POST /api/cases/cleanup?ttl_days=30` o usare
+  `scripts/cleanup.sh` (promemoria interattivo via `find`).
+- **Cronologia run**: lo stato terminale e' in `case.json`; il result backend
+  Celery scade dopo 7 giorni (`RESULT_EXPIRES_SECONDS`) e lo storico resta
+  comunque leggibile.
+
+## 8. Aggiornamento
 
 ```bash
 git pull
@@ -102,18 +211,24 @@ docker compose build
 docker compose up -d
 ```
 
-I volumi restano. Controlla `GET /api/health`: la versione deve cambiare.
+I volumi restano. Controlla `GET /api/health`: la versione deve cambiare. Se
+una release rimuove file Python, ricostruisci le immagini senza cache
+(`docker compose build --no-cache api worker`) per evitare moduli vecchi.
 
-## 7. Limiti noti
+## 9. Controlli di sicurezza e limiti noti
 
+- Non pubblicare la porta 8000; tieni worker e Redis sulla rete privata di
+  compose.
+- `SESSION_COOKIE_SECURE=true` solo con HTTPS, altrimenti il browser non invia
+  il cookie.
+- `ENABLE_TERMINAL=false` salvo necessita': i comandi sono whitelisted ma
+  girano nel container del worker.
 - I container API e worker girano come root. Il volume condiviso richiede un
-  utente coerente: un utente non root solo sull'API non può scrivere i casi
-  creati dal worker. Se cambi utente, cambialo su entrambi e migra i
-  permessi del volume.
-- L'API tiene in memoria una sola mesh di risultati. Con casi molto grandi
-  servono RAM e `mem_limit` adeguati (il compose usa 8 GB per l'API).
-- `API_KEY` non finisce più nel bundle JavaScript: è per script e CI. Il
-  browser usa il login con cookie di sessione; gli account locali (ruoli
-  admin/user, condivisione dei casi) si gestiscono da Impostazioni. Con
-  `API_KEY` impostata serve comunque un account o `AUTH_PASSWORD` per la UI.
-  Per casi esposti a Internet metti comunque davanti un reverse proxy con TLS.
+  utente coerente: se cambi utente, fallo su entrambi e migra i permessi del
+  volume.
+- Il container GPU e' sperimentale: base Ubuntu 22.04 con CUDA 13.5, senza
+  cfMesh e non allineato all'immagine worker principale.
+- L'immagine worker compila cfMesh in fase di build; il binario non e' ancora
+  stato verificato su una run reale nell'immagine finale (vedi
+  [limiti](README.md#limiti-noti)).
+- Il backup non include `.env`: conservalo a parte, cifrato.

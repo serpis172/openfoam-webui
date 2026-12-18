@@ -21,39 +21,71 @@ not as a library.
 
 This tool runs real CFD jobs on your machine:
 
-* Local accounts live in `DATA_ROOT/users.json` (scrypt hashes) with roles
-  `admin` and `user`. Admins see and manage all cases and users; standard users
-  see their own cases and those shared with them. Sessions are stored in Redis
-  (in-memory fallback), use an HttpOnly cookie, login is rate limited and a
-  disabled/deleted account loses access immediately. `AUTH_USERNAME`/
-  `AUTH_PASSWORD` remain as a bootstrap admin.
-* `API_KEY` is for scripts and CI only (`X-API-Key` header, WebSocket first
+* **Accounts and roles.** Local accounts live in `DATA_ROOT/users.json`
+  (scrypt hashes) with roles `admin` and `user`. Admins see and manage all cases
+  and users; standard users see their own cases and those shared with them.
+  `AUTH_USERNAME`/`AUTH_PASSWORD` remain as a bootstrap admin. A corrupt
+  `users.json` is renamed to `.corrupt` and the API refuses to open (fail-closed)
+  instead of silently starting without users.
+* **Sessions.** Login creates an HttpOnly, `SameSite=Lax` cookie backed by a
+  Redis session (in-memory fallback when Redis is unavailable). Set
+  `SESSION_COOKIE_SECURE=true` only behind HTTPS. Each user has an
+  `auth_version`: changing password or role, or disabling the account, revokes
+  every session of that user immediately. Logout deletes the session. Login is
+  rate limited by **IP + username** with progressive backoff and `Retry-After`;
+  behind a reverse proxy set `TRUSTED_PROXIES` so `X-Forwarded-For` is used only
+  from trusted addresses. Without it, forged headers are ignored.
+* **CSRF.** With `CSRF_ENABLED=true` (default), mutating requests must carry a
+  matching `Origin`/`Sec-Fetch-Site` or the double-submit token
+  (`ofweb_csrf` cookie and `X-CSRF-Token` header). Scripts using `X-API-Key` are
+  exempt because they do not rely on ambient cookies.
+* **`API_KEY`.** For scripts and CI only (`X-API-Key` header, WebSocket first
   message). It is **not** embedded in the browser bundle: the UI authenticates
-  with a session cookie. With `API_KEY` set, a browser user still needs a local
-  account or `AUTH_PASSWORD`. For Internet-facing deployments put a reverse
-  proxy with TLS in front and do not publish port 8000.
-* Set `SESSION_COOKIE_SECURE=true` only behind HTTPS.
-* Without `API_KEY` and without any account every `/api` route is open to anyone
-  who can reach the host. The API logs a warning at startup; it is meant for
-  local development.
-* Jobs execute OpenFOAM in the worker container. File names, solver names,
-  boundary-condition names, dictionary values and terminal commands are all
-  validated or whitelisted on both sides (API and worker), because a value
-  that reaches `argv` or a generated dictionary is code execution.
-* File access is confined to the case directory: every path goes through
-  `safe_join` (no `..`, no symlink escaping) and the static file handler
-  checks `is_relative_to`. Uploads are size-limited (`MAX_UPLOAD_MB`).
-* `ENABLE_TERMINAL` is off by default. When enabled, only a fixed whitelist of
-  commands runs, with fixed arguments.
+  with the session cookie. With `API_KEY` set, a browser user still needs a
+  local account or `AUTH_PASSWORD`. The key grants full admin access: treat it
+  like a root password, keep it out of logs and rotate it if it leaks.
+* **Open mode.** Without `API_KEY` and without any account every `/api` route
+  is open to anyone who can reach the host. The API logs a warning at startup;
+  this mode is for local development only.
+* **Production hardening.** With `APP_ENV=production` the API refuses to start
+  without `API_KEY`, a user credential and `CORS_ORIGINS` without `*`. It
+  disables `/docs` and `/openapi.json`, adds HSTS, and sends security headers
+  (nosniff, X-Frame-Options, Referrer-Policy, CSP) on every response. A startup
+  warning is logged when `SESSION_COOKIE_SECURE` is off.
+* **OpenFOAM safety.** Jobs execute OpenFOAM in the worker container. File
+  names, solver names, boundary-condition names, dictionary values and terminal
+  commands are validated or whitelisted on both sides (API and worker), because
+  a value that reaches `argv` or a generated dictionary is code execution.
+  Generated dictionaries are re-parsed with foamlib.
+* **File access and quotas.** Every path goes through `safe_join` (no `..`, no
+  symlink escaping) and the static handler checks `is_relative_to`. Uploads are
+  size-limited (`MAX_UPLOAD_MB`) and quota-limited per case and total
+  (`MAX_CASE_STORAGE_MB`, `MAX_TOTAL_STORAGE_MB`, HTTP 507), written atomically.
+  `case.json` cannot be deleted through the file endpoint.
+* **Terminal.** `ENABLE_TERMINAL` is off by default. When enabled, only a fixed
+  whitelist of commands runs with fixed arguments, as a Celery job in the
+  worker container.
+* **Errors and logs.** API errors are `{detail, message, code, params}` with a
+  stable `code`; unexpected exceptions answer 500 with a generic message, while
+  the real stack trace is logged server-side only.
 
 ## Hardening checklist for a deployment
 
-1. Set `API_KEY` (e.g. `openssl rand -hex 32`), `REDIS_PASSWORD`
-   (alphanumeric) and an admin `AUTH_PASSWORD` in `.env` before the first start,
-   then create any additional users from Settings.
+1. Set `API_KEY` (`openssl rand -hex 32`), `REDIS_PASSWORD` (alphanumeric) and
+   an admin `AUTH_PASSWORD` (or `AUTH_PASSWORD_HASH`) in `.env` before the first
+   start, then create additional users from Settings → Users. Set
+   `APP_ENV=production`.
 2. Set `CORS_ORIGINS` to the exact origin you serve from, never `*`.
-3. Keep the worker and Redis on a private network; expose only the API port
-   (and only through your reverse proxy).
-4. Keep `ENABLE_TERMINAL=false` unless you need the whitelisted console.
-5. Update regularly: Dependabot opens weekly PRs, and a scheduled CI job runs
+3. Put a TLS reverse proxy in front, set `SESSION_COOKIE_SECURE=true`, do not
+   publish port 8000, and set `TRUSTED_PROXIES` to the proxy IP/CIDR so login
+   rate limiting sees the real client address.
+4. Keep the worker and Redis on a private network; expose only the API through
+   the proxy. Use `GET /api/health` (fields `redis`, `worker`, `queue`, `disk`)
+   for monitoring.
+5. Keep `ENABLE_TERMINAL=false` unless you need the whitelisted console.
+6. Back up `DATA_ROOT` (cases and `users.json`) with `scripts/backup.sh` and
+   keep `.env` separately, encrypted. See `docs/it/DEPLOY.md` / `docs/en/DEPLOY.md`
+   for restore and credential rotation (`API_KEY`, `REDIS_PASSWORD`, session
+   revocation).
+7. Update regularly: Dependabot opens weekly PRs, and a scheduled CI job runs
    `pip-audit` and `npm audit`.

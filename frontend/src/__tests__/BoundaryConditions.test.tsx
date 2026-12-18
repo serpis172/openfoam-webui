@@ -50,7 +50,7 @@ describe('BoundaryConditionsPage', () => {
   })
 
   it('non salva una BC senza nome o patch', () => {
-    const { container } = render(<BoundaryConditionsPage />)
+    render(<BoundaryConditionsPage />)
 
     fireEvent.click(screen.getByText('Pressure Outlet'))
     const dialog = document.querySelector('.fixed.inset-0') as HTMLElement

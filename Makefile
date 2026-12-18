@@ -10,7 +10,7 @@ help:
 	@echo "  make test      - esegue tutti i test (backend, worker, frontend)"
 	@echo "  make lint      - ruff (Python) + eslint (frontend)"
 	@echo "  make coverage  - test con report di copertura (fallisce sotto soglia)"
-	@echo "  make check-real - verifica end-to-end su macchina vera (STL=x.stl MESH=cfMesh)"
+	@echo "  make check-real - verifica end-to-end su macchina vera (STL=x.stl MESH=cfMesh; senza STL usa blockMesh)"
 	@echo "  make backup    - backup dei casi"
 	@echo "  make clean     - rimuove volumi e cache"
 
@@ -46,7 +46,7 @@ coverage:
 # Verifica completa su macchina vera: mesh reale, solver reale, permessi e
 # endpoint veri. Scrive un rapporto in reports/. Richiede lo stack avviato.
 check-real:
-	python3 scripts/real_machine_check.py --mesh $(or $(MESH),cfMesh) $(if $(STL),--stl $(STL),)
+	python3 scripts/real_machine_check.py --mesh $(or $(MESH),$(if $(STL),cfMesh,blockMesh)) $(if $(STL),--stl $(STL),)
 
 backup:
 	bash scripts/backup.sh

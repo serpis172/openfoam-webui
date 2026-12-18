@@ -12,7 +12,7 @@ describe('ConfirmDialog', () => {
   it('conferma, annulla e si chiude con Esc o clic sullo sfondo', () => {
     const onConfirm = vi.fn()
     const onCancel = vi.fn()
-    const { container, rerender } = render(
+    const { rerender } = render(
       <ConfirmDialog
         open
         title="Eliminare?"

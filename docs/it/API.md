@@ -1,133 +1,225 @@
 # Riferimento API
 
-> 🇬🇧 [English version](../en/API.md) · documentazione interattiva su `/docs` (Swagger) quando l'API è attiva.
+> 🇬🇧 [English version](../en/API.md) · [Manuale](README.md) · [Architettura](ARCHITECTURE.md)
 
-URL base `http://localhost:8000/api`. Per script e client esterni, se `API_KEY` è impostata invia `X-API-Key: <chiave>` a ogni richiesta HTTP (la WebSocket accetta `{"type":"auth","api_key":"…"}` come primo messaggio). Il browser non usa l'header: fa login con cookie di sessione HttpOnly; con `API_KEY` impostata serve un account (`AUTH_PASSWORD` o utenti creati da `/api/users`).
-Gli errori sono JSON `{"detail": "…"}`; gli errori di validazione (422) elencano i campi errati.
+Base URL: `http://localhost:8000/api`. Con lo stack avviato, la documentazione
+interattiva (OpenAPI) e' su `/docs`; in produzione (`APP_ENV=production`)
+`/docs` e `/openapi.json` sono chiusi.
 
-## Health
+Tutte le rotte tranne `/api/health` e `/api/auth/*` richiedono l'autenticazione:
 
-| | |
+* **Browser** — login con cookie di sessione `ofw_session` (HttpOnly,
+  `SameSite=Lax`, `Secure` con `SESSION_COOKIE_SECURE=true`). La UI usa solo il
+  cookie; la chiave API non viene mai inclusa nel bundle JavaScript.
+* **Script e CI** — header `X-API-Key: <API_KEY>` su ogni richiesta HTTP. La
+  WebSocket accetta come **primo messaggio** `{"type":"auth","api_key":"…"}`.
+* Senza `API_KEY` e senza account configurati l'API e' aperta: e' pensata solo
+  per lo sviluppo locale.
+
+## Formato degli errori
+
+Ogni errore HTTP ha lo stesso corpo JSON:
+
+```json
+{
+  "detail": "Quota di archiviazione del caso superata",
+  "message": "Quota di archiviazione del caso superata",
+  "code": "storage.quota_exceeded",
+  "params": {}
+}
+```
+
+* `detail` e `message` contengono lo stesso testo (italiano, per compatibilita'
+  con i client esistenti).
+* `code` e' stabile e indipendente dalla lingua: il frontend lo traduce in
+  italiano o inglese. I codici principali sono `auth.required`,
+  `auth.not_configured`, `auth.invalid_credentials`, `auth.rate_limited`,
+  `auth.disabled`, `auth.session_revoked`, `csrf.blocked`, `case.not_found`,
+  `case.forbidden`, `case.forbidden_owner`, `job.forbidden`, `admin.required`,
+  `file.not_found`, `file.too_large`, `storage.quota_exceeded`,
+  `config.invalid`, `user.exists`, `user.not_found`, `error`.
+* `params` porta i valori utili alla UI (per esempio `retry_after` nel rate
+  limit, `patches` quando una boundary condition cita una patch inesistente).
+* Gli errori di validazione Pydantic rispondono **422** con
+  `{"detail": [{loc, msg, type}, …]}` e il campo `errors` non e' ripetuto.
+
+Codici HTTP usati di frequente: **400** richiesta non valida, **401**
+autenticazione mancante o scaduta, **403** accesso negato o CSRF, **404** caso,
+file o run inesistente, **409** caso occupato da un job o conflitto, **413**
+file oltre `MAX_UPLOAD_MB`, **422** configurazione o parametri non validi,
+**429** rate limit (`Retry-After` in secondi), **507** quota di archiviazione
+superata.
+
+### CSRF e rate limit
+
+Con `CSRF_ENABLED=true` (default) le richieste mutanti (`POST`, `PUT`, `PATCH`,
+`DELETE`) devono avere `Origin`/`Sec-Fetch-Site` coerenti con l'host oppure il
+token doppio: cookie `ofweb_csrf` e header `X-CSRF-Token` con lo stesso valore.
+Il browser lo fa da solo dopo il login; per gli script basta `X-API-Key`.
+
+Il login e' limitato per combinazione **IP + username** con backoff
+progressivo. Dietro un reverse proxy configuara `TRUSTED_PROXIES` (IP o CIDR):
+solo se la connessione arriva da un proxy fidato l'API usa `X-Forwarded-For`
+per ottenere l'IP reale del client.
+
+## Salute e metadati
+
+| Metodo e percorso | Descrizione |
 |---|---|
-| `GET /health` | `{status, app, version, redis, auth_required}`; nessuna autenticazione richiesta. |
+| `GET /api/health` | Nessuna autenticazione. `{status, app, version, redis, worker, queue, disk, auth_required}`: `redis` e' booleano, `worker` e' `true` se almeno un worker Celery risponde al ping, `queue` e' la lunghezza della coda Celery (o `null`), `disk` e' `{free_mb, total_mb, used_percent}` (o `null`), `auth_required` dice se serve un login o una chiave. |
+| `GET /api/meta` | Contratto unico per la UI: `{solvers[], terminal_commands[], geometry_extensions[]}`. |
 
-## Autenticazione
+## Autenticazione e utenti
 
-| | |
+| Metodo e percorso | Descrizione |
 |---|---|
-| `GET /auth/mode` | `{required, username, session_ttl_hours, store}`: se serve il login (account locale o `API_KEY`). |
-| `POST /auth/login` | `{username, password}` → imposta il cookie `ofw_session` HttpOnly. Rate limit (10 tentativi / 5 min per IP). |
-| `POST /auth/logout` | Revoca la sessione. |
-| `GET /auth/session` | `{authenticated, username, role, expires_at, required}` per il cookie corrente. |
-| `GET /users/` | Elenco utenti (solo admin): `{users:[{username, role, disabled, created_at}]}`. |
-| `POST /users/` | `{username, password, role}` (admin). Password ≥ 8 caratteri; **409** se esiste, **422** se non valido. |
-| `PATCH /users/{username}` | `{password?, role?, disabled?}` (admin). Non si può disattivare/eliminare l'ultimo admin attivo. |
-| `DELETE /users/{username}` | Elimina un utente (admin). |
+| `GET /api/auth/mode` | `{required, username, session_ttl_hours, store}`. `required` e' vero se `API_KEY` e' impostata o esiste almeno un account; `store` indica dove stanno gli utenti (`local`). |
+| `POST /api/auth/login` | `{username, password}`. Imposta i cookie `ofw_session` e `ofweb_csrf` e risponde `{authenticated, username, role, expires_at}`. **401** `auth.invalid_credentials`, **429** `auth.rate_limited` con `Retry-After`, **409** `auth.not_configured` se non esiste alcuna password. |
+| `POST /api/auth/logout` | Revoca la sessione in Redis e cancella i cookie. |
+| `GET /api/auth/session` | Sempre **200**: `{authenticated, username, role, expires_at, required}`. Se l'account e' stato disattivato, eliminato o la password e' cambiata, `authenticated` e' `false`. |
+| `GET /api/users/` | Solo amministratori. `{users: [{username, role, disabled, created_at}]}`. |
+| `POST /api/users/` | Solo amministratori. `{username, password, role}`; password di almeno 8 caratteri, ruolo `admin` o `user`. **409** `user.exists`, **422** dati non validi. |
+| `PATCH /api/users/{username}` | Solo amministratori. `{password?, role?, disabled?}`. L'ultimo amministratore attivo non puo' essere disattivato o declassato. Cambio password, ruolo o disattivazione incrementano `auth_version` e revocano tutte le sessioni di quell'utente. |
+| `DELETE /api/users/{username}` | Solo amministratori. **409** se e' l'ultimo amministratore attivo. |
+
+I ruoli sono due: `admin` vede e gestisce tutti i casi e gli utenti; `user`
+vede i propri casi e quelli condivisi con lui. Un caso senza `owner` (creato
+prima dei ruoli) e' visibile a tutti e modificabile solo dagli amministratori.
+Solo il proprietario o un amministratore possono rinominare, condividere ed
+eliminare un caso; un utente condiviso puo' usarlo (file, configurazione, job).
 
 ## Casi
 
-| Method & path | Notes |
+| Metodo e percorso | Descrizione |
 |---|---|
-| `POST /cases/` | `{name, description?, solver}` → meta del caso (`id`, `owner`, `shared_with`). |
-| `GET /cases/` | Elenco con meta, filtrato per utente (admin: tutti; utente: propri e condivisi; casi legacy senza `owner`: tutti). Query: `q`, `solver`, `status`, `updated_after`, `page`, `size`. |
-| `GET /cases/{id}` | Meta + `config`. |
-| `PATCH /cases/{id}` | `{name?, description?}`. **409** se un job è in corso. |
-| `GET /cases/{id}/patches` | Patch della mesh disponibili per questo caso (usate dalla UI per la scelta delle BC). |
-| `POST /cases/{id}/config` | Body `CaseConfig`. Genera tutti i dizionari. **409** se un job è in corso, **422** se non valido. |
-| `PUT /cases/{id}/share` | `{users:[username]}`: sostituisce gli utenti con cui il caso è condiviso (solo proprietario/admin). Un utente condiviso vede e usa il caso; solo il proprietario/admin rinomina, elimina e condivide. |
-| `POST /cases/{id}/clone?new_name=` | Copia senza storico run (il clone appartiene a chi lo crea). |
-| `DELETE /cases/{id}` | 409 se un job è in corso. |
+| `POST /api/cases/` | `{name, description?, solver, template?}` → metadati del caso (`id`, `owner`, `shared_with`, ...). Crea `case.json` e una configurazione iniziale. **422** se il solver non e' in whitelist. |
+| `GET /api/cases/` | Elenco filtrato per accesso (admin: tutti; user: propri e condivisi; casi legacy senza owner: tutti). Query: `q`, `solver`, `status`, `updated_after`, `page`, `size`. |
+| `GET /api/cases/{id}` | Metadati del caso piu' `config` (quest'ultima e' `null` se manca `config.json`). |
+| `PATCH /api/cases/{id}` | `{name?, description?}`. Solo proprietario o admin; **409** se un job e' in corso. |
+| `DELETE /api/cases/{id}` | Elimina il caso e i suoi file. Solo proprietario o admin; **409** se un job e' in corso. |
+| `GET /api/cases/{id}/patches` | Nomi delle patch disponibili per la scelta delle boundary condition (dalla mesh o dai dizionari generati). |
+| `POST /api/cases/{id}/config` | Corpo `CaseConfig`. Valida tutto con Pydantic, genera `system/`, `constant/` e `0/`, rilegge ogni dizionario con foamlib e riallinea il solver in `case.json`. **409** se un job e' in corso, **422** `config.invalid` se non valido. |
+| `PUT /api/cases/{id}/share` | `{users: [username]}`: sostituisce l'elenco degli utenti con cui il caso e' condiviso. Solo proprietario o admin. **404** `user.not_found` se un nome non esiste. |
+| `POST /api/cases/{id}/clone?new_name=` | Copia il caso senza storico run, risultati VTK e cartelle `processor*`; il clone appartiene a chi lo crea. |
+| `POST /api/cases/cleanup?ttl_days=` | Solo amministratori. Elimina i casi non aggiornati da piu' di `ttl_days` giorni (default `CASE_TTL_DAYS`), saltando quelli con un job attivo. → `{status, removed[], count}`. |
+| `GET /api/cases/{id}/geometry?stl_file=` | Statistiche dell'STL (bounding box, lunghezza caratteristica, chiusura della superficie, unita' sospette). Se `stl_file` e' vuoto usa il primo STL del caso. |
+| `POST /api/cases/{id}/geometry/repair?stl_file=` | Scrive `<nome>_repaired.stl` accanto all'originale (non lo sovrascrive), saldando vertici, rimuovendo triangoli degeneri e riallineando le normali; i buchi restano segnalati. |
+| `POST /api/cases/{id}/domain-suggestion` | `{stl_file?, upstream, downstream, lateral, vertical, cell_size?}` (margini in lunghezze di riferimento, limiti 0–20 o 0–50) → dominio suggerito e `locationInMesh` sicuro. |
+
+### Geometria (analisi con riparazione)
+
+`POST /api/geometry/{id}/analyze` — body `{stl_file, velocity=10, nu=1.5e-5, target_yplus=1, repair=false}`.
+Con `repair=true` l'STL viene riscritto sul posto (conservando l'originale in
+`constant/triSurface/.original/`), quindi la richiesta e' bloccata con **409**
+se un job e' in corso; la sola analisi resta permessa.
+
+```json
+{
+  "repair": {"applied": false, "watertight_before": true, "watertight_after": true, "actions": []},
+  "metrics": {"characteristic_length": 1.0, "frontal_area": 0.78, "watertight": true,
+              "bounding_box": {"min": [], "max": []}},
+  "flow": {"reynolds": 666666, "regime": "turbulent", "turbulence_model": "kOmegaSST",
+           "first_cell_height_yplus1": 3.4e-5, "suggested_first_layer_thickness": 3.4e-5},
+  "suggested": {"domain_min": [], "domain_max": [], "location_in_mesh": [],
+                "cells": [], "surface_refinement": 4, "blockage_ratio": 0.02},
+  "warnings": []
+}
+```
 
 ## File
 
-| | |
+| Metodo e percorso | Descrizione |
 |---|---|
-| `GET /files/{id}/list?prefix=` | `{files:[{path,size}]}`; `prefix` limita a una sottocartella. |
-| `POST /files/{id}/upload/{path}` | multipart `file`; si applicano i limiti di estensione/dimensione. **409** se un job è in corso. |
-| `GET /files/{id}/download/{path}` · `GET /files/{id}/download-all` | File / ZIP. |
-| `GET|PUT /files/{id}/text/{path}` | Legge / scrive testo (`{content}`). La scrittura risponde **409** se un job è in corso (`ui_state.json` escluso: OpenFOAM non lo legge). |
-| `DELETE /files/{id}/delete/{path}` | **409** se un job è in corso. |
+| `GET /api/files/{id}/list` | `{files: [{path, size}]}`. Query: `prefix` (sottocartella), `exclude` (prefisso o pattern da escludere), `depth` (0 = tutto, altrimenti profondita' massima). |
+| `POST /api/files/{id}/upload/{path}` | Multipart con campo `file`. Scrittura atomica (file temporaneo + rename), lock del caso per tutta la durata, **409** se un job e' in corso, **413** `file.too_large`, **507** `storage.quota_exceeded` (quota per caso `MAX_CASE_STORAGE_MB` o totale `MAX_TOTAL_STORAGE_MB`). Per le estensioni geometriche vale `ALLOWED_GEOMETRY_EXTENSIONS`. |
+| `GET /api/files/{id}/download/{path}` | Scarica un file del caso. |
+| `DELETE /api/files/{id}/delete/{path}` | Elimina file o sottocartella;**403** per `case.json`, **409** se un job e' in corso. |
+| `GET /api/files/{id}/text/{path}` | Legge un file di testo (`{content}`). |
+| `PUT /api/files/{id}/text/{path}` | Scrive un file di testo (`{content}`). Se il file e' `config.json` viene validato prima di scrivere (**422** se non valido). **409** se un job e' in corso, tranne `ui_state.json` che OpenFOAM non legge mai. File oltre il limite dell'editor → **413** `file.too_large`. |
+| `GET /api/files/{id}/download-all` | ZIP del caso in streaming. Restano fuori `VTK/`, `processor*/` e le miniature `postProcessing/thumb_*`. |
 
-## Geometria
+## Job e risultati della simulazione
 
-`POST /geometry/{id}/analyze` — body `{stl_file, velocity=10, nu=1.5e-5, target_yplus=1, repair=false}`.
-Con `repair=true` l'STL viene riscritto in place, quindi risponde **409** se un job è in corso; la sola analisi resta disponibile.
-Risposta (abbreviata):
-
-```json
-{ "repair": {"applied": false, "watertight_before": true, "watertight_after": true, "actions": []},
-  "metrics": {"characteristic_length": 1.0, "frontal_area": 0.78, "watertight": true, "bounding_box": {"min": [], "max": []}},
-  "flow": {"reynolds": 666666, "regime": "turbulent", "turbulence_model": "kOmegaSST",
-           "first_cell_height_yplus1": 3.4e-5, "suggested_first_layer_thickness": 3.4e-5},
-  "suggested": {"domain_min": [], "domain_max": [], "location_in_mesh": [], "cells": [], "surface_refinement": 4, "blockage_ratio": 0.02},
-  "warnings": [] }
-```
-
-## Job
-
-| | |
+| Metodo e percorso | Descrizione |
 |---|---|
-| `POST /jobs/mesh` · `POST /jobs/run` | `{case_id, processors?}` → `{job_id, case_id}`. **409** occupato · **422** `config.json` non valido · **404** · **429** oltre `JOB_RATE_LIMIT_PER_MINUTE` avvii sullo stesso caso in un minuto. |
-| `GET /jobs/{job_id}` | Stato Celery + `cancelled` (true se la run è stata fermata da un cancel esplicito). |
-| `POST /jobs/{job_id}/cancel` | Annullamento cooperativo: imposta `cancel:<job>`; il worker ferma il process group e registra `cancelled:<job>`. |
-| `DELETE /jobs/case/{id}/runs/{run_id}` | Rimuove una run conclusa dallo storico (non i file del caso). **404** run sconosciuta · **409** se la run è in coda o in corso. |
-| `GET /jobs/case/{id}/runs` | Storico run con stato mappato: `queued, preparing, meshing, running, postprocessing, completed, failed, cancelled`. Una run annullata chiude in Celery `FAILURE`: lo stato `cancelled` viene dal marcatore del worker. |
-| `GET /jobs/case/{id}/residuals` | `{residuals: {field: [initial residuals…]}}`. |
-| `GET /jobs/case/{id}/logs?tail=` | `{logs: [{name, size, tail}]}`, ultime righe di ogni file `log.*`. |
-| `GET /jobs/case/{id}/log/{name}?tail=&q=` | Coda di un log. Con `q` solo le righe che contengono la stringa (maiuscole/minuscole ignorate) nella coda esaminata, più `matches` e `scanned`. |
-| `GET /jobs/case/{id}/log/{name}/download` | File di log intero (il viewer mostra solo la coda). |
-| `GET /jobs/case/{id}/forces?velocity=&area=&rho=&chord=&drag_axis=&lift_axis=&moment_axis=` | `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Coefficienti con `0,5·ρ·V²·A`; `center_of_pressure = (F × M)/|F|²`; `balance` è il momento residuo rispetto a quel punto (rollio attorno all'asse della forza). I riferimenti vengono da `physics`/`forces` del caso. **422** asse non valido o area/corda non positive. |
-| `GET /jobs/case/{id}/mesh-report` · `/report` | Report JSON. `mesh_valid=false` + `quality_issues` per mesh inutilizzabili. |
+| `POST /api/jobs/mesh` · `POST /api/jobs/run` | `{case_id, processors?}` (1–64) → `{job_id, case_id}`. **409** se il caso e' occupato o prenotato in coda, **422** `config.invalid`, **429** oltre `JOB_RATE_LIMIT_PER_MINUTE` avvii nello stesso minuto. |
+| `GET /api/jobs/{job_id}` | Stato Celery (`PENDING`, `STARTED`, `RETRY`, `SUCCESS`, `FAILURE`, `REVOKED`) piu' `info` (step, codice di uscita, errore) e `cancelled`. |
+| `POST /api/jobs/{job_id}/cancel` | Annullamento cooperativo: imposta `cancel:<job>`; il worker termina il process group e registra `cancelled:<job>`. |
+| `GET /api/jobs/case/{id}/runs` | Storico run con stato mappato: `queued`, `preparing`, `meshing`, `running`, `postprocessing`, `completed`, `failed`, `cancelled`. Lo stato terminale e' anche persistito in `case.json`, quindi sopravvive alla scadenza del result backend. |
+| `DELETE /api/jobs/case/{id}/runs/{run_id}` | Rimuove una run conclusa dallo storico (non tocca i file del caso). **404** run sconosciuta, **409** se in coda o in corso. |
+| `GET /api/jobs/case/{id}/residuals` | `{residuals: {campo: [residui iniziali…]}}` dal log del solver. |
+| `GET /api/jobs/case/{id}/logs?tail=` | `{logs: [{name, size, tail}]}`: ultime righe di ogni `log.*` (default 100). |
+| `GET /api/jobs/case/{id}/log/{log_name}?tail=&q=` | Coda di un log. Con `q` restituisce solo le righe che contengono la stringa (case-insensitive) dentro la coda analizzata, con `matches` e `scanned`. |
+| `GET /api/jobs/case/{id}/log/{log_name}/download` | Scarica il log intero. |
+| `GET /api/jobs/case/{id}/export/{kind}.csv` | CSV scaricabile: `kind` = `forces` oppure `residuals`. **404** per altri valori. |
+| `GET /api/jobs/case/{id}/forces` | Coefficienti nel tempo. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis` (default dal caso). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Con forza risultante nulla il centro di pressione e' `null`. **422** per assi non validi o area/corda non positive. |
+| `GET /api/jobs/case/{id}/compare?run_a=&run_b=` | Confronto tra due run archiviate in `postProcessing/runs/<job_id>.json`: residui e forze pronti per i grafici. **404** se una run non esiste o non ha un archivio. |
+| `GET /api/jobs/case/{id}/report` | Report JSON dell'ultima run (o `report: null` se non ancora prodotta). |
+| `GET /api/jobs/case/{id}/mesh-report` | Report JSON della mesh (`cells`, `max_non_orthogonality`, `mesh_valid`, `quality_issues`). |
+| `GET /api/jobs/case/{id}/report/export` | Report PDF del caso: mesh, boundary condition, residui e Cd/Cl/Cm. |
 
-**Mesh 2D:** `mesh.dimension = "2d"` è accettato solo con `mesh.mesh_type = "blockMesh"`, che genera i patch `front` e `back` di tipo `empty`. Con `snappyHexMesh` o `cfMesh` la configurazione viene rifiutata (**422**) con un messaggio che dice perché: quei mesher non creano quei patch e il solver fallirebbe subito.
+**Mesh 2D e wedge:** `mesh.dimension = "2d"` e `"wedge"` sono accettati solo con
+`mesh.mesh_type = "blockMesh"` (patch `front`/`back` di tipo `empty` o
+`wedge`). Con `snappyHexMesh` o `cfMesh` la configurazione viene rifiutata con
+**422** e un messaggio che spiega il motivo.
 
-### WebSocket `/jobs/case/{id}/ws`
+### WebSocket `/api/jobs/case/{id}/ws`
 
-1. Connettiti. Il browser manda il cookie di sessione; per script, se `API_KEY` è impostata, invia **per primo** `{"type":"auth","api_key":"…"}` (altrimenti chiusura con 4401). Un utente senza accesso al caso viene chiuso con 4400.
-2. Ricevi `{"type":"snapshot","residuals":{…},"logs":[{name,tail}]}` poi gli eventi:
+La WebSocket sostituisce il vecchio polling SSE: gli eventi arrivano dal
+worker su Redis Pub/Sub e sono inoltrati al client appena pubblicati.
+
+1. Connettiti. Il browser manda il cookie di sessione; per script, se
+   `API_KEY` e' impostata, invia **per primo**
+   `{"type":"auth","api_key":"…"}` (altrimenti chiusura **4401**). Un utente
+   senza accesso al caso viene chiuso con **4400**.
+2. Ricevi `{"type":"snapshot","residuals":{…},"logs":[{name,tail}]}` e poi:
 
 | `type` | Payload |
 |---|---|
 | `step` | `{step, state: started\|done\|failed, returncode?}` |
 | `log` | `{step, lines: string[]}` (blocchi ≤ 200 righe, ogni ~0,5 s) |
-| `residuals` | `{step, values: {field: number[]}}` — solo i punti nuovi |
+| `residuals` | `{step, values: {campo: number[]}}` — solo i punti nuovi |
 | `mesh` | `{mesh_valid}` |
 | `done` | `{status: "completed"}` |
 
-Codici di chiusura: 4404 caso inesistente, 4401 chiave errata, 4400 id non valido, 1011 Redis non disponibile.
+Codici di chiusura: **4404** caso inesistente, **4401** chiave errata, **4400**
+id non valido o accesso negato, **1011** Redis non disponibile.
 
 ## Validazione
 
-| | |
+| Metodo e percorso | Descrizione |
 |---|---|
-| `POST /validation/{id}/validate` | Controlla i dizionari obbligatori, le graffe bilanciate, le boundary condivise tra `blockMeshDict` e `0/U`→`0/p`, la presenza della mesh (warning). → `{valid, errors[], warnings[]}`; **404** se il caso non esiste. |
+| `POST /api/validation/{id}/validate` | Controlla i dizionari obbligatori, le graffe bilanciate, le boundary condivise tra `blockMeshDict` e `0/U`–`0/p` e la presenza della mesh (warning). → `{valid, errors[], warnings[]}`; **404** se il caso non esiste. |
 
 ## Risultati
 
-Tutti accettano `time` opzionale (indice da `/times`; default l'ultimo).
+Tutti gli endpoint accettano `time` opzionale (indice da `/times`, default
+l'ultimo). La cache delle mesh e' LRU con limite di voci
+(`RESULTS_CACHE_MAX_ENTRIES`) e di memoria (`RESULTS_CACHE_BUDGET_MB`).
 
-| | |
+| Metodo e percorso | Descrizione |
 |---|---|
-| `GET /results/{id}/times` | `{times:[{index,time,file}]}` |
-| `GET /results/{id}/fields` | bounds, numero di celle, campi con `min/max` (vettori per modulo). |
-| `GET /results/{id}/surface` | Superficie di bordo (binario). |
-| `GET /results/{id}/slice?normal=x\|y\|z&position=0..1` | Piano di taglio (binario). |
-| `GET /results/{id}/clip?normal=&position=&invert=` | Superficie del volume tagliato (binario). |
-| `GET /results/{id}/streamlines?seeds=2..30` | Linee (binario). |
-| `GET /results/{id}/isosurface?field=&value=` | Isosuperficie (binario); 422 fuori range. |
+| `GET /api/results/{id}/times` | `{times: [{index, time, file}]}`. |
+| `GET /api/results/{id}/fields` | `bounds`, `n_cells`, campi con `min/max` (vettori secondo il modulo). |
+| `GET /api/results/{id}/surface` | Superficie di bordo (binario OFB1). |
+| `GET /api/results/{id}/slice?normal=x\|y\|z&position=0..1` | Piano di taglio (binario). |
+| `GET /api/results/{id}/clip?normal=&position=&invert=` | Superficie del volume tagliato (binario). |
+| `GET /api/results/{id}/streamlines?seeds=2..30&max_length=` | Linee di flusso (binario). |
+| `GET /api/results/{id}/isosurface?field=&value=` | Isosuperficie (binario); **422** se `value` e' fuori range o il campo non esiste. |
 
 ### Formato binario OFB1
 
-`"OFB1"` (4 byte) · `header_len` u32 LE · header JSON (allineato a 4 byte) · buffer.
-Header: `{kind: "surface"|"lines", n_points, n_indices, buffers:{name:{offset,length,type:"f32"|"u32"}}, fields:{name:{buffer,min,max}}}`.
-Buffer: `positions` (f32 ×3), `indices` (u32; triangoli o segmenti), `f:<campo>` (f32 per punto). Decoder di riferimento: `backend/app/results_service.py::decode` (Python), `frontend/src/lib/ofb.ts` (TypeScript).
+`"OFB1"` (4 byte) · `header_len` u32 LE · header JSON (allineato a 4 byte) ·
+buffer. Header: `{kind: "surface"|"lines", n_points, n_indices,
+buffers: {nome: {offset, length, type: "f32"|"u32"}}, fields: {nome: {buffer,
+min, max}}}`. Buffer: `positions` (f32 × 3), `indices` (u32; triangoli o
+segmenti), `f:<campo>` (f32 per punto). Decoder di riferimento:
+`backend/app/results_service.py::decode` (Python) e
+`frontend/src/lib/ofb.ts` (TypeScript).
 
 ## Terminale (disattivato di default)
 
-`GET /terminal/commands`, `POST /terminal/exec` — solo comandi in whitelist; richiede `ENABLE_TERMINAL=true`.
-
-
-## Turbolenza e mesh
-
-- `physics.turbulence` accetta `kOmegaSST`, `kEpsilon`, `SpalartAllmaras`, `realizableKE`, `RNGkEpsilon`, `WALE`, `Smagorinsky` (LES), `kOmegaSSTDES`, `SpalartAllmarasDES` (DES). LES e DES generano `simulationType LES` con `LESModel` e i campi richiesti (`nut`, più `k`/`omega` o `nuTilda`).
-- `mesh.dimension` accetta `3d`, `2d` (solo blockMesh, patch `front`/`back` empty) e `wedge` (solo blockMesh, settore assialsimmetrico di 5° attorno all'asse x, patch `front`/`back` di tipo wedge).
+| Metodo e percorso | Descrizione |
+|---|---|
+| `GET /api/terminal/commands` | `{enabled, commands}`: elenco dei comandi consentiti. |
+| `POST /api/terminal/exec` | `{case_id, command}`. Richiede `ENABLE_TERMINAL=true`, altrimenti **403**; comando fuori whitelist → **400**. Accoda un job Celery come mesh/run e risponde `{case_id, command, job_id}`: lo stato si segue con `GET /api/jobs/{job_id}`. |

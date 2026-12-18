@@ -5,6 +5,37 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ## [Unreleased]
 
 ### Added
+- **15° ciclo — Fasi A–F (18/12/2026)**
+  - **Fase A**: header di sicurezza, `/docs`/`openapi.json` chiusi in produzione, controlli di avvio
+    (`API_KEY`, credenziali, CORS), `users.json` fail-closed con backup `.corrupt`, revoca sessioni con
+    `auth_version`, rate limit IP+username con backoff e `TRUSTED_PROXIES`, CSRF (`Origin`/`Sec-Fetch-Site`
+    + token doppio `ofweb_csrf`/`X-CSRF-Token`), `SESSION_COOKIE_SECURE` con avviso all'avvio.
+  - **Fasi B–C**: errori di caricamento distinti (404 vs errore reale, retry/backoff, Riprova), migrazione
+    `ui_state.json` con `version`, passi del progetto da dati reali, dialoghi e menu accessibili (Escape,
+    focus trap, ruoli ARIA), UI utenti completa con ruoli/sessione/scadenza, command palette.
+  - **Fase D**: UI bilingue IT/EN con selettore lingua e 131 nuove chiavi; errori API strutturati
+    `{detail, message, code, params}` (`errors.py`) tradotti dal frontend; nuovi test `phaseBCDE.test.tsx`.
+  - **Fase E**: `/api/meta` unico per la UI, whitelist condivise (`constants.py`), worker diviso in
+    `mesh_pipeline.py`, `run_pipeline.py`, `postprocessing.py`, `terminal.py`; cache risultati LRU con
+    voci e budget (`RESULTS_CACHE_MAX_ENTRIES`, `RESULTS_CACHE_BUDGET_MB`) e cache superficie; quote
+    (`MAX_CASE_STORAGE_MB`, `MAX_TOTAL_STORAGE_MB`, 507), pulizia TTL periodica
+    (`CASE_CLEANUP_INTERVAL_SECONDS`), health con `worker`/`queue`/`disk`, `list_files` con
+    `prefix`/`exclude`/`depth`, debounce ricerca dashboard e vista persistente.
+  - **Fase F**: API IT/EN riscritte (tutte le rotte, `/api/auth/*`, ruoli/condivisione, forze, confronto,
+    report, WebSocket, errori strutturati); ARCHITECTURE con versioni reali, mappa security e Celery;
+    cfMesh con una sola verità (compilato nell'immagine worker, non ancora verificato su run reale);
+    ROADMAP con indice/stato e cicli 1–14 in `docs/archive/`; DEPLOY con backup/ripristino `users.json`,
+    rotazione `API_KEY`/`REDIS_PASSWORD`, revoca sessioni, rate limit dietro proxy, quote/cache/TTL.
+    Test di accettazione in `backend/tests/test_docs.py`.
+- **Verifica su macchina vera**: `scripts/real_machine_check.py` ora mostra `code`/`params` degli errori,
+  allega la coda dei log del caso ai job falliti, aggiunge suggerimenti ASLR/librerie per crash con
+  segnale (`rc=-11`) e richiede `--stl` per snappyHexMesh/cfMesh (`make check-real` usa blockMesh senza STL).
+- **Archivi**: `MESHING_FIXES.md` e `docs/AUDIT_PROMPTS.md` spostati in `docs/archive/`; rimosso lo stub
+  `ARCHITECTURE.md` di root (restano `docs/it/ARCHITECTURE.md` e `docs/en/ARCHITECTURE.md`).
+- **CI**: job worker con copertura su tutti i moduli (nuovi test `worker/tests/test_split_modules.py`,
+  copertura 92% con soglia 85%); job `openfoam-integration` con diagnostica di ambiente e workaround
+  ASLR (`vm.mmap_rnd_bits=28`, `setarch -R`) per il SIGSEGV di `blockMesh` sui runner; corretti i due
+  errori eslint nei test frontend (`container` inutilizzato).
 - **14° ciclo — race case.json e indice metadati per list_cases**: lock su file
   (`case_json_lock` in `fsutil`, rientrante nello stesso thread) attorno a ogni
   read-modify-write di `case.json` (API e worker); cache dei metadati per caso

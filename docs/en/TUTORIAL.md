@@ -110,7 +110,8 @@ wrong coefficients: check speed, area, density and chord before you read the num
 
 Tips: switch the *field* to `U` for speed; use *Range manuale* to compare two runs with
 identical colour scales; **Screenshot PNG** saves the current view; **Residui (CSV)** exports
-the convergence history.
+the convergence history. In the run history you can **compare two runs** (residuals and
+forces side by side) and download the case **PDF report**.
 
 ## 8. Inspect and edit the dictionaries
 

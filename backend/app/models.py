@@ -131,7 +131,7 @@ ALLOWED_PATCH_TYPES = {
 
 class BoundaryCondition(BaseModel):
     # ponytail: pattern allargato da ^[a-zA-Z0-9_]+$ a includere '.' e '-'
-    # (vedi Bug #3/MESHING_FIXES.md, test_stl_with_multiple_dots): il nome
+    # (vedi docs/archive/MESHING_FIXES.md, test_stl_with_multiple_dots): il nome
     # patch per snappyHexMesh viene derivato dal filename STL senza
     # estensione (Path.stem), e file STL reali hanno spesso nomi come
     # "geometry.v2.final.stl". Punto e trattino non abilitano l'injection
@@ -411,7 +411,7 @@ class CaseConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_boundary_patches_exist(self):
-        """Bug #3 (MESHING_FIXES.md): una boundary condition che referenzia
+        """Bug #3 (docs/archive/MESHING_FIXES.md): una boundary condition che referenzia
         un patch inesistente passava questa validazione e falliva molto più
         tardi, con un errore OpenFOAM criptico ("cannot find patch ...")
         durante l'inizializzazione del solver - non durante la generazione

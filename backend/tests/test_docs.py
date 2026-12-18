@@ -1,0 +1,319 @@
+"""Fase F del 15° ciclo: documentazione allineata al codice.
+
+Verifica automaticamente i punti di accettazione F1–F5 di ROADMAP §15.7:
+- F1: ogni rotta API reale compare in docs/it/API.md e docs/en/API.md, che
+  citano /api/auth e gli errori strutturati;
+- F2: le versioni in ARCHITECTURE IT/EN coincidono con Dockerfile e
+  requirements; security e Celery sono documentati;
+- F3: cfMesh ha una sola verità nei README (compilato nell'immagine, non
+  ancora verificato su run reale) senza frasi contraddittorie;
+- F4: ROADMAP sotto i 60 KB, con indice/stato e link agli archivi esistenti;
+- F5: DEPLOY IT/EN coprono backup/ripristino users.json, rotazione API_KEY,
+  revoca sessioni, rate limit dietro proxy, quote/cache/TTL.
+"""
+
+import os
+import re
+import tempfile
+from pathlib import Path
+
+os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
+os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
+
+import pytest
+from app.main import app
+from fastapi.routing import APIRoute
+from starlette.routing import WebSocketRoute
+
+ROOT = Path(__file__).resolve().parents[2]
+PARAM = re.compile(r"\{[^}]+\}")
+
+
+def normalize_params(text: str) -> str:
+    return PARAM.sub("{}", text)
+
+
+def api_routes() -> list[tuple[str, str]]:
+    routes: list[tuple[str, str]] = []
+    for route in app.routes:
+        path = getattr(route, "path", "")
+        if not path.startswith("/api/"):
+            continue
+        if isinstance(route, APIRoute):
+            for method in sorted(route.methods):
+                if method != "HEAD":
+                    routes.append((method, normalize_params(path)))
+        elif isinstance(route, WebSocketRoute):
+            routes.append(("WS", normalize_params(path)))
+    return routes
+
+
+def doc_paths(text: str) -> set[str]:
+    """Percorsi /api/... citati nel documento, con parametri normalizzati."""
+    return {normalize_params(p) for p in re.findall(r"/api/[A-Za-z0-9_{}/.\-]+", text)}
+
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def requirement_version(path: str, package: str) -> str:
+    text = read(path)
+    match = re.search(rf"^{re.escape(package)}==([^\s#]+)", text, re.MULTILINE)
+    assert match, f"{package} non trovato in {path}"
+    return match.group(1)
+
+
+# ------------------------------------------------------------------ F1: API
+
+
+@pytest.mark.parametrize("doc", ["docs/it/API.md", "docs/en/API.md"])
+def test_api_docs_cover_every_route(doc):
+    routes = api_routes()
+    assert routes, "nessuna rotta /api trovata"
+    documented = doc_paths(read(doc))
+    missing = sorted({f"{method} {path}" for method, path in routes if path not in documented})
+    assert not missing, f"rotte mancanti in {doc}: {missing}"
+
+
+@pytest.mark.parametrize("doc", ["docs/it/API.md", "docs/en/API.md"])
+def test_api_docs_cover_auth_roles_errors_and_websocket(doc):
+    text = read(doc)
+    assert "/api/auth" in text
+    for needle in (
+        "/api/auth/mode",
+        "/api/auth/login",
+        "/api/auth/logout",
+        "/api/auth/session",
+        "/api/users/",
+        "shared_with",
+        "PATCH /api/cases/{id}",
+        "/api/cases/{id}/patches",
+        "/api/jobs/case/{id}/forces",
+        "/api/jobs/case/{id}/compare",
+        "/api/jobs/case/{id}/report/export",
+        "/api/jobs/case/{case_id}/ws" if "{case_id}" in text else "/api/jobs/case/{id}/ws",
+        "storage.quota_exceeded",
+        "auth.session_revoked",
+        "params",
+        "WebSocket",
+        "SSE",
+    ):
+        if "{case_id}" in needle and "{case_id}" not in text:
+            continue
+        assert needle in text, f"{needle!r} manca in {doc}"
+
+
+# ------------------------------------------------------------------ F2: ARCHITECTURE
+
+
+def expected_versions() -> list[str]:
+    return [
+        "python:3.15-slim",
+        "node:26-slim",
+        "ubuntu:26.04",
+        "nvidia/cuda:13.5.0-devel-ubuntu22.04",
+        f"vtk=={requirement_version('backend/requirements.txt', 'vtk')}",
+        f"pyvista=={requirement_version('backend/requirements.txt', 'pyvista')}",
+        f"foamlib=={requirement_version('backend/requirements.txt', 'foamlib')}",
+        requirement_version("backend/requirements.txt", "fastapi"),
+        requirement_version("backend/requirements.txt", "celery[redis]"),
+        requirement_version("backend/requirements.txt", "redis"),
+        requirement_version("backend/requirements.txt", "trimesh"),
+        requirement_version("worker/requirements.txt", "trimesh"),
+    ]
+
+
+@pytest.mark.parametrize("doc", ["docs/it/ARCHITECTURE.md", "docs/en/ARCHITECTURE.md"])
+def test_architecture_versions_match_real_files(doc):
+    text = read(doc)
+    for version in expected_versions():
+        assert version in text, f"versione {version!r} mancante in {doc}"
+
+    worker = read("worker/Dockerfile")
+    assert "FROM ubuntu:26.04" in worker
+    assert "vtk==" + requirement_version("backend/requirements.txt", "vtk") in read(
+        "backend/requirements.txt"
+    )
+
+
+@pytest.mark.parametrize("doc", ["docs/it/ARCHITECTURE.md", "docs/en/ARCHITECTURE.md"])
+def test_architecture_security_and_celery_map(doc):
+    text = read(doc)
+    for needle in (
+        "users.json",
+        "auth_version",
+        "TRUSTED_PROXIES",
+        "SESSION_COOKIE_SECURE",
+        "CSRF",
+        "shared_with",
+        "foamlib",
+        "task_acks_late",
+        "worker_prefetch_multiplier",
+        "lock:case",
+        "queued_case_reservation",
+        "RESULTS_CACHE_BUDGET_MB",
+    ):
+        assert needle in text, f"{needle!r} manca in {doc}"
+
+
+# ------------------------------------------------------------------ F3: cfMesh
+
+CFMESH_TRUTH = {
+    "README.md": ("compiled into the worker image", "not yet verified on a real run"),
+    "docs/it/README.md": ("compilato nell'immagine worker", "non e' ancora stato verificato"),
+    "docs/en/README.md": ("built into the worker image", "has not yet been verified on a real run"),
+}
+STALE_PHRASES = (
+    "not in the worker image yet",
+    "non in worker image yet",
+    "non compila ancora cfMesh",
+    "does not compile cfMesh yet",
+    "does not build cfMesh yet",
+    "non compila cfMesh",
+    "UI language is Italian",
+    "The UI language is Italian",
+    "solo in italiano",
+    "python:3.12-slim",
+    "OpenFOAM 2412",
+)
+
+
+def test_cfmesh_single_truth_in_readmes():
+    for path, needles in CFMESH_TRUTH.items():
+        text = read(path)
+        for needle in needles:
+            assert needle in text, f"{needle!r} manca in {path}"
+        if path == "README.md":
+            assert "see `ROADMAP.md` |" not in text
+
+
+@pytest.mark.parametrize(
+    "doc",
+    [
+        "README.md",
+        "SECURITY.md",
+        "CHANGELOG.md",
+        "docs/it/README.md",
+        "docs/en/README.md",
+        "docs/it/ARCHITECTURE.md",
+        "docs/en/ARCHITECTURE.md",
+        "docs/it/API.md",
+        "docs/en/API.md",
+        "docs/it/DEPLOY.md",
+        "docs/en/DEPLOY.md",
+        "docs/it/TUTORIAL.md",
+        "docs/en/TUTORIAL.md",
+    ],
+)
+def test_no_stale_or_contradictory_documentation(doc):
+    text = read(doc)
+    lowered = text.lower()
+    for phrase in STALE_PHRASES:
+        assert phrase.lower() not in lowered, f"frase obsoleta {phrase!r} in {doc}"
+
+
+# ------------------------------------------------------------------ F4: ROADMAP
+
+
+def test_roadmap_is_compact_and_links_archives():
+    roadmap = ROOT / "ROADMAP.md"
+    size = roadmap.stat().st_size
+    assert size < 60_000, f"ROADMAP.md e' {size} byte (limite ~60 KB)"
+    text = roadmap.read_text(encoding="utf-8")
+    assert "## Indice" in text
+    assert "## Stato attuale" in text
+    assert "## Archivio dei cicli" in text
+    assert "Fase F" in text and "completata (18/12/2026)" in text
+
+    archives = sorted((ROOT / "docs" / "archive").glob("ROADMAP-*.md"))
+    assert len(archives) >= 2
+    assert any("1-10" in p.name for p in archives)
+    for archive in archives:
+        assert archive.name in text, f"{archive.name} non e' linkato in ROADMAP.md"
+        assert archive.stat().st_size > 1000
+
+
+def test_markdown_links_in_current_docs_point_to_existing_files():
+    files = [
+        ROOT / "README.md",
+        ROOT / "SECURITY.md",
+        ROOT / "CHANGELOG.md",
+        *sorted((ROOT / "docs" / "it").glob("*.md")),
+        *sorted((ROOT / "docs" / "en").glob("*.md")),
+    ]
+    link = re.compile(r"\]\(([^)\s]+\.md)(?:#[^)]*)?\)")
+    broken: list[str] = []
+    for file in files:
+        for target in link.findall(file.read_text(encoding="utf-8")):
+            if target.startswith(("http://", "https://")):
+                continue
+            resolved = (file.parent / target).resolve()
+            if not resolved.exists():
+                broken.append(f"{file.relative_to(ROOT)} -> {target}")
+    assert not broken, f"link markdown rotti: {broken}"
+
+
+def test_deprecated_root_stub_removed():
+    assert not (ROOT / "ARCHITECTURE.md").exists()
+    assert (ROOT / "docs/archive/MESHING_FIXES.md").exists()
+    assert (ROOT / "docs/archive/AUDIT_PROMPTS.md").exists()
+    assert not (ROOT / "MESHING_FIXES.md").exists()
+    assert not (ROOT / "docs/AUDIT_PROMPTS.md").exists()
+
+
+# ------------------------------------------------------------------ F5: DEPLOY
+
+
+@pytest.mark.parametrize("doc", ["docs/it/DEPLOY.md", "docs/en/DEPLOY.md"])
+def test_deploy_covers_backup_rotation_sessions_and_limits(doc):
+    text = read(doc)
+    for needle in (
+        "users.json",
+        "API_KEY",
+        "TRUSTED_PROXIES",
+        "SESSION_COOKIE_SECURE",
+        "CSRF",
+        "auth_version",
+        "X-Forwarded-For",
+        "MAX_CASE_STORAGE_MB",
+        "RESULTS_CACHE_MAX_ENTRIES",
+        "CASE_CLEANUP_INTERVAL_SECONDS",
+        "scripts/backup.sh",
+        "Ripristino" if doc.startswith("docs/it") else "Restore",
+    ):
+        assert needle in text, f"{needle!r} manca in {doc}"
+
+    backup = read("scripts/backup.sh")
+    assert "users.json" in backup
+    assert "cases" in backup
+
+
+def test_real_machine_check_script_handles_structured_errors_and_crash_hints():
+    script = read("scripts/real_machine_check.py")
+    for needle in (
+        "storage.quota_exceeded" if "storage.quota_exceeded" in script else "self.code",
+        "crash_hints",
+        "SIGSEGV",
+        "mmap_rnd_bits",
+        "describe_job_failure",
+        "parser.error",
+    ):
+        assert needle in script
+    # la configurazione di default dello script deve restare valida per il modello
+    import importlib.util
+    import sys
+
+    from app.models import CaseConfig
+
+    spec = importlib.util.spec_from_file_location(
+        "real_machine_check", ROOT / "scripts/real_machine_check.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+        config = CaseConfig(**module.default_config("blockMesh", None, 2))
+    finally:
+        sys.modules.pop(spec.name, None)
+    assert config.physics.solver == "simpleFoam"

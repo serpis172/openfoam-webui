@@ -62,7 +62,9 @@ jobs:
       - name: Test worker (sotto display virtuale)
         run: >
           cd worker && xvfb-run -a pytest tests -v
-          --cov=tasks --cov=case_lock --cov=fsutil --cov=file_locking
+          --cov=tasks --cov=constants --cov=postprocessing
+          --cov=mesh_pipeline --cov=run_pipeline --cov=terminal
+          --cov=case_lock --cov=fsutil --cov=file_locking
           --cov=mesh_validation --cov=mesh_export --cov=thumbnails
           --cov-report=term-missing:skip-covered --cov-fail-under=85
 
@@ -90,7 +92,7 @@ jobs:
         run: cd frontend && npm run lint
       - name: Test (vitest)
         run: cd frontend && npm test
-      - name: Coverage (vitest, solo Node 20)
+      - name: Coverage (vitest, solo Node 22)
         if: matrix.node == '22'
         run: cd frontend && npm run test:coverage
       # `npm run build` rifarebbe `tsc`: qui il typecheck e' gia' passato, serve
@@ -179,6 +181,24 @@ jobs:
           echo "OPENFOAM_BASHRC=$found" >> "$GITHUB_ENV"
       - name: Installa dipendenze Python
         run: pip install -r backend/requirements-dev.txt
+      - name: Diagnostica ambiente OpenFOAM
+        # Il runner ubuntu-latest ha ASLR ad alta entropia (vm.mmap_rnd_bits=32):
+        # alcune build di OpenFOAM/MPI vanno in SIGSEGV (-11) senza output,
+        # perche' gli indirizzi mappati non entrano in 28 bit. Qui si registra
+        # l'ambiente e si prova a ridurre l'entropia; sotto si esegue pytest
+        # con `setarch -R` (ASLR disattivato per il processo) come secondo
+        # rimedio, senza dipendere dal permesso di sysctl.
+        run: |
+          uname -a
+          echo "mmap_rnd_bits=$(sysctl -n vm.mmap_rnd_bits 2>/dev/null || echo 'non disponibile')"
+          source "$OPENFOAM_BASHRC"
+          which blockMesh
+          ldd "$(which blockMesh)" | head -40 || true
+          echo "--- blockMesh -help ---"
+          blockMesh -help >/dev/null && echo "blockMesh -help ok" || echo "blockMesh -help fallito: rc=$?"
+          echo "--- tentativo sysctl ---"
+          sudo sysctl -w vm.mmap_rnd_bits=28 || echo "sysctl non consentito (si usera' setarch -R)"
+
       - name: Test di integrazione (blockMesh, snappyHexMesh, solver)
         # Con OpenFOAM installato nessun test deve essere saltato: uno skip
         # renderebbe il job verde senza aver provato niente, che era
@@ -186,9 +206,24 @@ jobs:
         run: |
           cd backend
           set -o pipefail
-          pytest tests/integration -v 2>&1 | tee integration.log
+          if command -v setarch >/dev/null 2>&1; then
+            # setarch -R disattiva l'ASLR solo per questo processo e i suoi
+            # figli; se il comando non e' supportato si torna a pytest diretto.
+            setarch "$(uname -m)" -R pytest tests/integration -v 2>&1 | tee integration.log || true
+            if [ ! -s integration.log ] || grep -q "Operation not permitted" integration.log; then
+              echo "setarch non utilizzabile: eseguo pytest senza workaround"
+              rm -f integration.log
+              pytest tests/integration -v 2>&1 | tee integration.log
+            fi
+          else
+            pytest tests/integration -v 2>&1 | tee integration.log
+          fi
+          grep -q "passed" integration.log
           if grep -q "SKIPPED" integration.log; then
             echo "OpenFOAM e' installato ma alcuni test sono stati saltati" >&2
+            exit 1
+          fi
+          if grep -q "failed" integration.log; then
             exit 1
           fi
       - name: Allega i log dei test se falliscono

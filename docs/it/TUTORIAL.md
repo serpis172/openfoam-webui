@@ -5,6 +5,8 @@
 Obiettivo: simulare un flusso stazionario, incomprimibile e turbolento (k-ω SST) attorno a un
 STL a 10 m/s, osservare pressione e linee di flusso e capire ogni scelta. Calcola ~30 minuti più il tempo del solver.
 
+L'interfaccia e' disponibile in italiano e inglese (selettore IT/EN nell'intestazione, vicino allo stato *Salvato*).
+
 > Gli screenshot usano un dataset sintetico di flusso potenziale attorno a una sfera
 > (`scripts/demo_data.py`) per avere ogni pannello popolato. I numeri di una vera run OpenFOAM saranno diversi.
 
@@ -16,8 +18,9 @@ vicino all'origine, con direzione del flusso lungo **+X**. Se il modello è in m
 
 ## 1. Crea il progetto
 
-In dashboard premi **Nuovo Progetto**, scegli nome e solver (`simpleFoam` per lo stazionario
-incomprimibile). Più avanti la card mostrerà una miniatura automatica del campo di pressione.
+Dopo il login (se `AUTH_PASSWORD` e' impostata) in dashboard premi **Nuovo Progetto**, scegli nome e solver
+(`simpleFoam` per lo stazionario incomprimibile). Più avanti la card mostrerà una miniatura automatica del campo
+di pressione. La ricerca in dashboard e' ritardata (~250 ms) e la vista griglia/lista viene ricordata.
 
 ![Dashboard](images/01-dashboard.png)
 
@@ -100,6 +103,8 @@ sbagliati: controlla velocità, area, densità e corda prima di leggere i numeri
 
 Suggerimenti: cambia il *campo* in `U` per la velocità; usa *Range manuale* per confrontare due run con la stessa scala
 colori; **Screenshot PNG** salva la vista corrente; **Residui (CSV)** esporta la storia di convergenza.
+Nello storico delle run puoi anche **confrontare due run** (residui e forze affiancati) e scaricare il **report PDF**
+del caso.
 
 ## 8. Ispeziona e modifica i dizionari
 

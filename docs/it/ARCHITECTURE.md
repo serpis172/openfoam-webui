@@ -17,101 +17,190 @@ flowchart LR
   A -- PyVista --> V
 ```
 
-Tre servizi persistenti più Redis:
+Tre servizi persistenti piu' Redis:
 
-| Servizio | Immagine | Responsabilità |
+| Servizio | Immagine | Responsabilita' |
 |---|---|---|
-| `api` | python:3.12-slim | REST + WebSocket, generazione dei dizionari (`foam_templates/`), analisi geometria (`geometry_analysis.py`), post-processing dei risultati (`results_service.py`), frontend statico. |
-| `worker` | Ubuntu 22.04 + OpenFOAM ESI v2406 | Esegue `blockMesh`, `snappyHexMesh`, `checkMesh`, solver, `foamToVTK`; esporta anteprima mesh (GLB) e miniature; pubblica eventi live. |
-| `redis` | redis:7 | Broker/result backend Celery, eventi Pub/Sub, lock per caso, flag di annullamento. |
+| `api` | `python:3.15-slim` (frontend costruito in `node:26-slim`) | REST + WebSocket, generazione dei dizionari (`foam_templates/`), analisi geometria (`stl_geometry.py`), post-processing dei risultati (`results_service.py`), report PDF, frontend statico. |
+| `worker` | `ubuntu:26.04` + OpenFOAM ESI v2406 (`openfoam2406-default`) | Esegue `blockMesh`, `snappyHexMesh`, `cfMesh`, `checkMesh`, il solver, `foamToVTK`; esporta l'anteprima mesh (GLB) e le miniature; pubblica eventi live. `worker/Dockerfile` compila cfMesh dal fork `Codeynamics/cfMesh-Installation-v2406` e verifica `cartesianMesh -help` in build; il binario non e' ancora stato verificato su una run reale nell'immagine finale. |
+| `redis` | `redis:7-alpine` | Broker e result backend Celery, eventi Pub/Sub, lock per caso, prenotazione della coda, flag di annullamento, sessioni, rate limit e indici (`job:case-index`, `case:metadata-index`). |
 
-API e worker condividono il volume `cases` (`/data/cases/<case_id>/`). **Non esiste più un servizio viewer separato**
-(il container trame è stato rimosso).
+Il container GPU sperimentale (`docker-compose.gpu.yml`) usa
+`nvidia/cuda:13.5.0-devel-ubuntu22.04` con OpenFOAM 2406 e OGL: non e'
+allineato all'immagine worker principale e non include cfMesh.
+
+API e worker condividono il volume `cases` (`/data/cases/<case_id>/`). Non
+esiste un servizio viewer separato.
+
+## Dipendenze principali (versioni reali)
+
+| Componente | Versione | Dove |
+|---|---|---|
+| FastAPI | 0.165.1 | `backend/requirements.txt` |
+| Uvicorn | 0.55.0 | `backend/requirements.txt` |
+| Pydantic | 2.14.4 | `backend/requirements.txt` |
+| Celery | 5.7.0 | `backend/requirements.txt`, `worker/requirements.txt` |
+| redis-py | 8.2.0 | `backend/requirements.txt`, `worker/requirements.txt` |
+| foamlib | 1.10.7 | `backend/requirements.txt` |
+| PyVista | 0.49.3 | `backend/requirements.txt`, `worker/requirements.txt` |
+| VTK | 9.7.2 | `backend/requirements.txt`, `worker/requirements.txt` |
+| trimesh | 4.4.9 (backend), 5.2.2 (worker) | analisi/riparazione STL, export GLB |
+| numpy | `>=2,<2.3` (backend), `>=2.5.5,<2.6` (worker) | calcolo numerico |
+| OpenFOAM ESI | v2406 (`openfoam2406-default`) | `worker/Dockerfile`, integrazione CI |
+
+Versioni fissate nei requirements: `foamlib==1.10.7`, `pyvista==0.49.3`,
+`vtk==9.7.2`, FastAPI `0.165.1`, Celery `5.7.0`, redis `8.2.0`.
+`pyvista==0.49.3` e `vtk==9.7.2` vanno aggiornati insieme: l'API di PyVista
+dipende dalla versione di VTK.
 
 ## Vita di un caso
 
 1. **Crea** — `POST /api/cases/` crea `case.json` e un `config.json` di default.
-2. **Upload** — STL in `constant/triSurface/`. **Analisi** — `POST /api/geometry/{id}/analyze` (con `repair=true`
-   riscrive l'STL, quindi risponde 409 se un job è in corso).
-3. **Salva configurazione** — `POST /api/cases/{id}/config` valida l'intero `CaseConfig` (Pydantic), rifiuta se il caso è
-   occupato (409), genera ogni dizionario per `config.physics.solver` (e riallinea il `solver` in `case.json`) e rilegge
-   ciascuno con foamlib (`assert_parses`).
-4. **Mesh / Run** — `POST /api/jobs/mesh|run`: l'API rivalida `config.json` (422 se errato), controlla il lock Redis (409 se
-   occupato), accoda il task Celery.
-5. **Worker** — acquisisce `lock:case:<id>` (`SET NX EX 120`, rinnovato ogni ≥10 s, rilasciato da uno script Lua
-   compare-and-delete), esegue ogni step OpenFOAM in un process group dedicato e, mentre il processo gira, legge in coda il log
-   e pubblica eventi `log` / `residuals` / `step` su `case:<id>:events`.
-6. **Post** — `foamToVTK`, parsing di `checkMesh`, `mesh_report.json` / `report.json`, miniature.
-7. **Osserva** — la WebSocket del browser riceve uno snapshot (residui + code dei log) poi gli eventi live.
-8. **Risultati** — `/api/results/{id}/…` legge il volume VTK (una sola voce in cache, senza array di cella dopo la conversione
-   cella→punto), calcola slice/clip/streamline/iso su richiesta e restituisce geometria binaria compatta (`OFB1`).
+   Il proprietario e' l'utente autenticato (o nessuno in modalita' aperta).
+2. **Upload** — STL in `constant/triSurface/`; la scrittura e' atomica e sotto
+   lock del caso. **Analisi** — `POST /api/geometry/{id}/analyze` (con
+   `repair=true` riscrive l'STL e quindi richiede il lock, **409** se un job e'
+   in corso).
+3. **Salva configurazione** — `POST /api/cases/{id}/config` valida l'intero
+   `CaseConfig` (Pydantic), rifiuta se il caso e' occupato (**409**), genera
+   ogni dizionario per `config.physics.solver` e rilegge ciascuno con foamlib.
+4. **Mesh / Run** — `POST /api/jobs/mesh|run`: l'API rivalida `config.json`
+   (**422**), prenota il caso in coda, controlla il lock Redis (**409**) e
+   accoda il task Celery.
+5. **Worker** — acquisisce `lock:case:<id>` (`SET NX EX 120`, rinnovato durante
+   gli step, rilasciato da uno script Lua compare-and-delete), esegue ogni step
+   OpenFOAM in un process group dedicato e pubblica eventi `log` / `residuals`
+   / `step` su `case:<id>:events`.
+6. **Post** — `foamToVTK`, parsing di `checkMesh`, `mesh_report.json` /
+   `report.json`, archivio run (`postProcessing/runs/<job_id>.json`), miniature.
+7. **Osserva** — la WebSocket del browser riceve uno snapshot (residui + code
+   dei log) e poi gli eventi live; se la WebSocket cade, la UI torna al polling.
+8. **Risultati** — `/api/results/{id}/…` legge il volume VTK da una cache LRU
+   (voci `RESULTS_CACHE_MAX_ENTRIES`, budget `RESULTS_CACHE_BUDGET_MB`), calcola
+   slice/clip/streamline/isosuperficie su richiesta e restituisce geometria
+   binaria compatta (`OFB1`).
+
+## Sicurezza
+
+| Area | Meccanismo |
+|---|---|
+| Autenticazione | Account locali in `DATA_ROOT/users.json` con hash scrypt, ruoli `admin` e `user`; `AUTH_USERNAME`/`AUTH_PASSWORD` (o `AUTH_PASSWORD_HASH`) come admin di bootstrap. `API_KEY` per script e CI (`X-API-Key` o primo messaggio WebSocket); mai nel bundle JS. |
+| Sessioni | Cookie `ofw_session` HttpOnly, `SameSite=Lax`, `Secure` con `SESSION_COOKIE_SECURE=true`; sessione in Redis con TTL `SESSION_TTL_HOURS`. Ogni utente ha `auth_version`: cambio password, cambio ruolo o disattivazione revocano tutte le sue sessioni. Logout cancella la sessione. |
+| Autorizzazione | `security.require_auth` autentica ogni richiesta; `check_case_access` / `require_case_owner` filtrano per proprietario, `shared_with` e ruolo. Admin vedono tutto; i casi senza proprietario sono in sola lettura per gli utenti. |
+| CSRF | `CSRF_ENABLED=true`: `Origin`/`Sec-Fetch-Site` coerenti con l'host oppure token doppio (`ofweb_csrf` + `X-CSRF-Token`). |
+| Rate limit | Login per IP + username con backoff e `Retry-After`; `TRUSTED_PROXIES` decide se usare `X-Forwarded-For`. Avvii di job per caso limitati da `JOB_RATE_LIMIT_PER_MINUTE`. |
+| Produzione | `APP_ENV=production` richiede `API_KEY`, una credenziale utente e `CORS_ORIGINS` senza `*`; chiude `/docs` e `/openapi.json`; aggiunge HSTS. Header di sicurezza su tutte le risposte (nosniff, X-Frame-Options, Referrer-Policy, CSP), `Cache-Control: no-store` su `index.html` e `immutable` su `/assets/*`. Avviso all'avvio se `SESSION_COOKIE_SECURE` non e' attivo. |
+| File | Ogni percorso passa da `safe_join` (niente `..`, niente symlink fuori dal caso), id caso validati; upload atomici con limiti di estensione, dimensione (`MAX_UPLOAD_MB`) e quota (`MAX_CASE_STORAGE_MB`, `MAX_TOTAL_STORAGE_MB`); `POST /upload` e editor bloccati mentre un job gira, tranne `ui_state.json`. |
+| Dizionari e comandi | Valori tipizzati o in whitelist lato API e worker; nessun testo libero in `argv` o nei dizionari; terminale spento di default e con whitelist fissa. |
+| Errori | `errors.py` converte ogni errore in `{detail, message, code, params}`: il client traduce `code`, il log del server tiene il dettaglio. |
 
 ## Scelte progettuali principali
 
-### La generazione dei dizionari è tipizzata, poi verificata
-Nessun testo libero arriva a un file OpenFOAM: i numeri sono tipizzati da Pydantic, i nomi devono rispettare una regex o una
-whitelist (`FunctionObject.name/patches/fields`, solver, tipi di BC). Dopo la scrittura ogni dizionario è riletto con foamlib;
-un errore di sintassi diventa un HTTP 422 con il nome del file. I file dei campi (`0/*`) sono scritti nativamente con foamlib;
-`blockMeshDict`/`snappyHexMeshDict` restano template perché foamlib non rappresenta le liste eterogenee `blocks`/`vertices` di
-OpenFOAM: la verifica sostituisce l'ideale «niente f-string».
+### Dizionari tipizzati, poi verificati
+Nessun testo libero arriva a un file OpenFOAM: i numeri sono tipizzati da
+Pydantic, i nomi devono rispettare una regex o una whitelist. Dopo la scrittura
+ogni dizionario e' riletto con foamlib; un errore di sintassi diventa **422** con
+il nome del file. `blockMeshDict` e `snappyHexMeshDict` restano template perche'
+foamlib non rappresenta le liste eterogenee `blocks`/`vertices`: la verifica con
+foamlib sostituisce l'ideale «niente f-string».
 
-### Lock del caso su Redis (non `fcntl`)
-Un lock su file protegge solo processi che condividono il kernel e non vede un job in coda. Il lock Redis è atomico, ha un TTL
-breve rinnovato dallo step in corso (un worker morto libera il caso entro 2 minuti) e rilascia solo se il token coincide. L'API
-controlla la stessa chiave per rispondere subito 409, per ogni scrittura nel caso: salvataggio configurazione, editor dei
-dizionari, upload, cancellazione file, riparazione STL. Solo `ui_state.json` è esente dal controllo, perché OpenFOAM non
-lo legge mai e bloccarlo romperebbe soltanto l'autosave del wizard. Il TTL viene rinnovato dentro `run_step` e attorno alle
-fasi lunghe senza subprocess (miniature, export GLB, parsing dei log), che altrimenti potevano superare i 120 s con il job
-ancora in corso.
+### Lock del caso su Redis e coda
+Un lock su file protegge solo processi che condividono il kernel. Il lock Redis
+e' atomico, ha TTL breve rinnovato dagli step e viene rilasciato solo se il
+token coincide. In piu' `queued_case_reservation` prenota il caso mentre il job
+e' in coda, cosi' due richieste consecutive non superano entrambe il controllo
+**409**. `case.json` ha inoltre un lock su file (`fsutil.case_json_lock`) per
+serializzare le read-modify-write concorrenti tra API e worker.
 
 ### Annullamento cooperativo
-`revoke(terminate=True)` uccide il processo del pool Celery *prima* che possa fermare OpenFOAM, lasciando `mpirun` orfano. Il
-cancel imposta quindi `cancel:<job>`; `run_step` lo legge ogni 250 ms e invia SIGTERM (poi SIGKILL dopo 5 s) al **process group**.
+`revoke(terminate=True)` ucciderebbe il processo del pool Celery lasciando
+`mpirun` orfano. Il cancel imposta `cancel:<job>`; `run_step` lo legge ogni
+250 ms e invia SIGTERM (poi SIGKILL dopo 5 s) all'intero **process group**.
+
+### Configurazione Celery
+Backend e worker condividono la stessa configurazione: `task_acks_late=True`,
+`worker_prefetch_multiplier=1`, `task_track_started=True`, soft time limit
+`JOB_TIMEOUT_SECONDS`, hard time limit +600 s, `result_expires=7 giorni`,
+serializzazione JSON. Il worker gira con `--concurrency=2`: due casi diversi in
+parallelo, due job sullo stesso caso sempre esclusi dal lock.
 
 ### Residui iniziali
-I grafici mostrano l'*Initial residual* del solver: è il criterio di convergenza. Il *Final residual* dipende dalla tolleranza del
-solver lineare e resta piatto (es. 10⁻³ per p) anche quando la soluzione non converge.
+I grafici mostrano l'*Initial residual* del solver: e' il criterio di
+convergenza. Il *Final residual* dipende dalla tolleranza del solver lineare e
+resta piatto anche quando la soluzione non converge.
 
 ### Anteprima mesh senza GPU/display
-L'anteprima è scritta in GLB con trimesh a partire da buffer numpy. L'implementazione precedente usava una finestra di rendering VTK,
-che richiede un display X anche «off screen» e falliva in silenzio nell'immagine del worker. Le miniature invece renderizzano, quindi il
-worker parte sotto `xvfb-run`.
+L'anteprima e' scritta in GLB con trimesh a partire da buffer numpy. Le
+miniature renderizzano con VTK e richiedono un display X, percio' il worker parte
+sotto `xvfb-run`.
 
 ### Risultati lato server
-vtk.js non ha un reader per `vtkUnstructuredGrid` (il formato di `internal.vtu`), quindi il browser non può caricare il volume. Il
-server calcola la geometria; il client la colora (le colormap si applicano nel browser: cambiare colormap o range è istantaneo e non
-richiede richieste).
+vtk.js non ha un reader per `vtkUnstructuredGrid` (`internal.vtu`), quindi il
+browser non puo' caricare il volume. Il server calcola la geometria e la cache
+LRU ne limita la memoria; il client colora (le colormap si applicano nel
+browser: cambiare colormap o range e' istantaneo).
 
-### Pin di `vtk==9.3.1`
-`pyvista==0.43.2` va in crash con `vtk >= 9.4` (`AttributeError: _association_complex_names`); il pin è nei requirements di
-`backend/` e `worker/`.
+### Pulizia e quote
+La pulizia TTL (`CASE_TTL_DAYS`, `CASE_CLEANUP_INTERVAL_SECONDS`) elimina i casi
+non aggiornati saltando quelli occupati; `POST /api/cases/cleanup` fa lo stesso
+su richiesta dell'admin. Le quote di archiviazione rispondono **507**; le
+risorse in cache (mesh, utenti, client Redis) hanno limiti o invalidazione.
 
 ### Persistenza dello stato
-Lo stato del wizard vive in uno store Zustand idratato da `ui_state.json` (un file nel caso) e salvato con debounce; `config.json`
-resta la rappresentazione per OpenFOAM, con perdita di informazione rispetto alla UI.
+Lo stato del wizard vive in uno store Zustand idratato da `ui_state.json` e
+salvato con debounce; `config.json` resta la rappresentazione per OpenFOAM.
+Errori di caricamento e 404 sono distinti; lo schema ha un campo `version` per
+le migrazioni.
 
 ## Mappa delle cartelle
 
 ```
 backend/app/
-  main.py                 app factory, CORS, health, router
-  models.py               CaseConfig e correlati (tutta la validazione)
-  security.py             API key, safe_join, validazione case-id
+  main.py                 app factory, CORS, header di sicurezza, health, error handler
+  config.py               impostazioni da ambiente
+  models.py               CaseConfig e correlati (validazione)
+  constants.py            whitelist condivise (solver, comandi)
+  errors.py               codici errore stabili {detail, message, code, params}
+  security.py             autenticazione, ruoli, accesso ai casi, safe_join
+  users.py, sessions.py   utenti locali (scrypt, auth_version), sessioni Redis, rate limit
   foam_templates/         dicts.py (system/constant), fields.py (0/*), solver_info.py
-  geometry_analysis.py    metriche/riparazione STL, flusso, suggerimenti dominio
-  results_service.py      VTK → slice/clip/streamline/iso, codec OFB1
-  routers/                cases, files, jobs (+WebSocket), geometry, results, terminal, validation
+  stl_geometry.py         metriche/riparazione STL, flusso, suggerimenti dominio
+  results_service.py      VTK → slice/clip/streamline/iso, codec OFB1, cache LRU
+  case_series.py, report_pdf.py   serie forze/residui, report PDF
+  routers/                auth, users, cases, files, jobs (+WebSocket), geometry,
+                          results, terminal, validation, meta
 worker/
-  tasks.py                task Celery, run_step, tailing dei log, parsing checkMesh
+  tasks.py                entry point Celery, run_step, orchestrazione job
+  run_pipeline.py         run completa (mesh, solver, post)
+  mesh_pipeline.py        pipeline di solo meshing
+  postprocessing.py       parsing log/checkMesh/residui, archivio run
+  terminal.py             comando whitelisted come job
   case_lock.py            lock Redis
-  mesh_export.py          ispezione mesh + export GLB
+  mesh_export.py          ispezione mesh ed export GLB
+  mesh_validation.py      validazione qualita' mesh
+  file_locking.py, fsutil.py   lock su file e utilita' filesystem
   thumbnails.py           miniature dei risultati
 frontend/src/
   components/layout/      AppShell, ProjectLayout (3 pannelli)
   components/viewport/    ProjectViewport, ResultsScene, OfbLayers, loader STL/GLTF
-  features/               geometry, mesh, physics, boundaryConditions, simulation, results, files, projects
-  stores/ hooks/ lib/     wizardStore, resultsStore, viewportStore; hook di persistenza e WebSocket; ofb/colormaps/config mapping
+  features/               geometry, mesh, physics, boundaryConditions, simulation, results, files, projects, settings
+  stores/ hooks/ lib/     wizardStore, resultsStore, viewportStore; persistenza, WebSocket; ofb/colormap/config mapping
+  i18n/                   dizionari IT/EN e helper di traduzione
+scripts/
+  setup.sh, backup.sh, cleanup.sh, real_machine_check.py, demo_data.py, gpu_benchmark.py
+docs/
+  it/, en/, images/, archive/
 ```
+
+## CI
+
+`.github/workflows/ci.yml` esegue: `lint` (ruff), `backend` (pytest con
+copertura minima 80%), `worker` (pytest sotto `xvfb-run` con copertura su tutti
+i moduli Python del worker, soglia 85%), `frontend` (Node 22 e 24: typecheck,
+eslint, vitest, coverage su Node 22, build), `openfoam-integration` (OpenFOAM
+ESI 2406 su runner Ubuntu, con diagnostica ASLR perché alcuni runner ad alta
+entropia mandano `blockMesh` in SIGSEGV), `e2e` (Playwright + axe), `docker`
+(build compose) e l'audit settimanale delle dipendenze.
 
 ## Limiti noti
 
