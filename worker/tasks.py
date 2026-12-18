@@ -197,10 +197,17 @@ def find_openfoam_bashrc() -> Path:
 
 
 def foam_command(args):
+    # I parametri posizionali vanno azzerati prima di `source`: etc/bashrc
+    # passa "$@" a config.sh/setup e, se resta il percorso di bashrc, si
+    # richiama in ricorsione fino a esaurire lo stack (SIGSEGV).
+    runner = (
+        'bashrc="$1"; shift; cmd=("$@"); set --; '
+        'source "$bashrc" >/dev/null 2>&1 || true; exec "${cmd[@]}"'
+    )
     return [
         "/bin/bash",
         "-lc",
-        'source "$1" >/dev/null 2>&1 || true; shift; exec "$@"',
+        runner,
         "openfoam-runner",
         str(find_openfoam_bashrc()),
         *args,

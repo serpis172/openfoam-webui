@@ -33,9 +33,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 - **Archivi**: `MESHING_FIXES.md` e `docs/AUDIT_PROMPTS.md` spostati in `docs/archive/`; rimosso lo stub
   `ARCHITECTURE.md` di root (restano `docs/it/ARCHITECTURE.md` e `docs/en/ARCHITECTURE.md`).
 - **CI**: job worker con copertura su tutti i moduli (nuovi test `worker/tests/test_split_modules.py`,
-  copertura 92% con soglia 85%); job `openfoam-integration` con diagnostica di ambiente e workaround
-  ASLR (`vm.mmap_rnd_bits=28`, `setarch -R`) per il SIGSEGV di `blockMesh` sui runner; corretti i due
-  errori eslint nei test frontend (`container` inutilizzato).
+  copertura 92% con soglia 85%); corretti i due errori eslint nei test frontend (`container`
+  inutilizzato). Il SIGSEGV di `blockMesh` in CI e nel worker era causato dal wrapper
+  `bash -c 'source "$1"; ...'`: OpenFOAM inoltra `"$@"` a `config.sh/setup` e con il percorso di
+  bashrc in `$1` richiama se stesso fino allo stack overflow. `foam_command` e i test di integrazione
+  ora azzerano i parametri posizionali prima di `source`; il job `openfoam-integration` pubblica
+  l'estratto dei fallimenti come annotazione; docker compose copia `.env.example` in `.env`.
 - **14° ciclo — race case.json e indice metadati per list_cases**: lock su file
   (`case_json_lock` in `fsutil`, rientrante nello stesso thread) attorno a ogni
   read-modify-write di `case.json` (API e worker); cache dei metadati per caso

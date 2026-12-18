@@ -122,6 +122,28 @@ def test_bashrc_missing_gives_actionable_error(tmp_path, monkeypatch):
         tasks.find_openfoam_bashrc()
 
 
+def test_foam_command_clears_positional_args_before_sourcing_bashrc(tmp_path, monkeypatch):
+    """Un bashrc che riceve "$@" (come etc/bashrc) non deve ricevere il
+    proprio percorso: altrimenti si richiama in ricorsione fino a SIGSEGV."""
+    import subprocess
+
+    args_file = tmp_path / "source_args"
+    bashrc = tmp_path / "bashrc"
+    bashrc.write_text('printf "%s" "$#" > "$SOURCE_ARGS_FILE"\nexport FAKE_FOAM=1\n')
+    monkeypatch.setattr(tasks, "find_openfoam_bashrc", lambda: bashrc)
+    env = {**os.environ, "SOURCE_ARGS_FILE": str(args_file)}
+    proc = subprocess.run(
+        tasks.foam_command(["bash", "-c", 'test "$FAKE_FOAM" = 1 && echo ok']),
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "ok" in proc.stdout
+    assert args_file.read_text() == "0"
+
+
 def test_run_stops_on_invalid_mesh(tmp_path, monkeypatch):
     import fakeredis
 

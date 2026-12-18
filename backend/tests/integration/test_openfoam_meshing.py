@@ -38,7 +38,18 @@ pytestmark = pytest.mark.skipif(
 
 def run_foam(case_dir: Path, *cmd: str, timeout: int = 900) -> str:
     proc = subprocess.run(
-        ["bash", "-c", 'source "$1" >/dev/null 2>&1; shift; exec "$@"', "foam", BASHRC, *cmd],
+        [
+            "bash",
+            "-c",
+            # Azzera i parametri posizionali prima di source: etc/bashrc passa
+            # "$@" a config.sh/setup e con il percorso di bashrc in $1 si
+            # richiama in ricorsione fino a SIGSEGV.
+            'bashrc="$1"; shift; cmd=("$@"); set --; '
+            'source "$bashrc" >/dev/null 2>&1; exec "${cmd[@]}"',
+            "foam",
+            BASHRC,
+            *cmd,
+        ],
         cwd=case_dir,
         capture_output=True,
         text=True,

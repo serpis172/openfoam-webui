@@ -33,7 +33,17 @@ pytestmark = pytest.mark.skipif(
 
 def _run(case_dir: Path, *cmd: str) -> None:
     proc = subprocess.run(
-        ["bash", "-c", 'source "$1" >/dev/null 2>&1; shift; exec "$@"', "foam", BASHRC, *cmd],
+        [
+            "bash",
+            "-c",
+            # Vedi test_openfoam_meshing.run_foam: azzera "$@" prima di
+            # source, altrimenti etc/bashrc ricorre su se stesso.
+            'bashrc="$1"; shift; cmd=("$@"); set --; '
+            'source "$bashrc" >/dev/null 2>&1; exec "${cmd[@]}"',
+            "foam",
+            BASHRC,
+            *cmd,
+        ],
         cwd=case_dir,
         capture_output=True,
         text=True,

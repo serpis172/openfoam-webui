@@ -193,9 +193,13 @@ def crash_hints(text: str) -> list[str]:
     if "sigsegv" not in lowered and "rc=-11" not in lowered and "codice -11" not in lowered:
         return []
     return [
-        "Il processo e' terminato con SIGSEGV (-11) senza output: spesso e' "
-        "l'ASLR ad alta entropia del runner/host (vm.mmap_rnd_bits=32). "
-        "Prova `sudo sysctl -w vm.mmap_rnd_bits=28` oppure esegui con "
+        "Il processo e' terminato con SIGSEGV (-11) senza output: controlla "
+        "che lo script che carica bashrc non passi parametri posizionali a "
+        "`source`: etc/bashrc inoltra \"$@\" a config.sh/setup e con il percorso "
+        "di bashrc in $1 richiama se stesso fino allo stack overflow.",
+        "Se il wrapper e' corretto, l'altra causa frequente e' l'ASLR ad alta "
+        "entropia del runner/host (vm.mmap_rnd_bits=32): prova "
+        "`sudo sysctl -w vm.mmap_rnd_bits=28` oppure esegui con "
         "`setarch $(uname -m) -R <comando>`.",
         "Verifica anche le librerie: `source $OPENFOAM_BASHRC && ldd $(which blockMesh)` "
         "deve trovare tutte le dipendenze; un misto di MPI di sistema e MPI di "

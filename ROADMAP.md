@@ -28,7 +28,7 @@
 | i18n ed errori (Fase D) | UI e documentazione IT/EN, errori strutturati `{detail, message, code, params}` tradotti dal frontend. |
 | Contratto e worker (Fase E) | `/api/meta` unico per la UI, whitelist condivise, worker diviso in moduli piccoli, cache risultati LRU con budget, quote (507), pulizia TTL periodica, health con worker/coda/disco. |
 | Documentazione (Fase F) | API, ARCHITECTURE, DEPLOY, README e SECURITY allineati al codice; ROADMAP con indice e archivi; verifiche automatiche in `backend/tests/test_docs.py`. |
-| CI | `lint`, `backend`, `worker` (copertura 92% su tutti i moduli), `frontend` (Node 22/24), `openfoam-integration` con diagnostica ASLR, `e2e`, `docker`, audit dipendenze. |
+| CI | `lint`, `backend`, `worker` (copertura 92% su tutti i moduli), `frontend` (Node 22/24), `openfoam-integration` con OpenFOAM reale e annotazioni dei fallimenti, `e2e`, `docker`, audit dipendenze. |
 
 **Completamento stimato: 94% complessivo, ~96% pronto multiutente** (stime
 pesate del 15° ciclo, §15.8). Nessun P0/P1 di prodotto e sicurezza e' aperto.
@@ -410,9 +410,11 @@ scompattata con archivi; DEPLOY con backup/ripristino `users.json`, rotazione
 `API_KEY`, revoca sessioni, rate limit dietro proxy, quote/cache/TTL. Test di
 accettazione in `backend/tests/test_docs.py`, script di verifica su macchina
 vera `scripts/real_machine_check.py` aggiornato (errori strutturati, log del
-caso, suggerimenti SIGSEGV/ASLR). Chiusi anche i due rossi di CI: copertura
-worker 92% su tutti i moduli (nuovi test in `worker/tests/test_split_modules.py`)
-e `openfoam-integration` con diagnostica ASLR e `setarch -R`.
+caso, suggerimenti SIGSEGV/ASLR). Chiusi anche i rossi di CI: copertura worker
+92% su tutti i moduli (nuovi test in `worker/tests/test_split_modules.py`),
+`openfoam-integration` (il SIGSEGV era una ricorsione di `etc/bashrc` causata dal
+passaggio di `"$@"` a `source`; il wrapper ora azzera i parametri), `e2e`
+(contrasto nome accessibile del pulsante Cerca) e `docker` (`.env` da esempio).
 
 | # | Task | File | Test / Done |
 |---|---|---|---|

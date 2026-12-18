@@ -240,8 +240,11 @@ Lo script legge `.env` per credenziali e `API_KEY`, si adatta a
 coda dei log del caso quando un job fallisce e include i log dei container
 (`docker compose logs --tail`) se un controllo fallisce. Per i crash con
 segnale (es. `blockMesh` con `rc=-11`, SIGSEGV) aggiunge suggerimenti su ASLR e
-librerie: e' lo stesso schema osservato in CI, dove il runner ad alta entropia
-richiede `vm.mmap_rnd_bits=28` o `setarch -R`.
+librerie. Un `SIGSEGV` senza output puo' anche venire da uno script che passa
+parametri posizionali a `source` di `etc/bashrc`: OpenFOAM inoltra `"$@"` a
+`config.sh/setup` e, se in `$1` resta il percorso di bashrc, richiama se stesso
+fino a esaurire lo stack. Il wrapper del worker e dei test azzera i parametri
+prima di `source`.
 
 ## Risoluzione dei problemi
 
@@ -260,7 +263,7 @@ richiede `vm.mmap_rnd_bits=28` o `setarch -R`.
 |---|---|
 | Mesh con 0 celle | `locationInMesh` dentro il solido o dominio che non interseca l'STL: applica i suggerimenti di Geometria. |
 | Job fallito con `cartesianMesh: command not found` | Immagine worker vecchia: ricostruisci con `docker compose build --no-cache worker`. |
-| Job fallito con `rc=-11` e log vuoto | SIGSEGV: prova `sudo sysctl -w vm.mmap_rnd_bits=28` o `setarch $(uname -m) -R <comando>`; controlla `ldd $(which blockMesh)` con l'ambiente OpenFOAM caricato. |
+| Job fallito con `rc=-11` e log vuoto | SIGSEGV: controlla `ldd $(which blockMesh)` con l'ambiente OpenFOAM caricato e che il wrapper non passi argomenti a `source` di bashrc. Se resta, prova `sudo sysctl -w vm.mmap_rnd_bits=28` o `setarch $(uname -m) -R <comando>`. |
 | 507 `storage.quota_exceeded` | Aumenta `MAX_CASE_STORAGE_MB`/`MAX_TOTAL_STORAGE_MB` o elimina file/vecchi casi. |
 
 ### Simulazione
@@ -287,10 +290,9 @@ copertura 80%), `worker` (copertura su tutti i moduli Python del worker, soglia
 85%), `frontend` su Node 22 e 24, i test di integrazione con OpenFOAM ESI 2406,
 e2e Playwright + axe, build Docker e audit settimanale delle dipendenze. Il job
 `openfoam-integration` gira su Ubuntu con OpenFOAM installato dal repository
-ufficiale: include diagnostica di ambiente e workaround ASLR per evitare i
-SIGSEGV di `blockMesh` sui runner ad alta entropia. I test di integrazione
-usano `OPENFOAM_BASHRC`: senza quella variabile sono saltati; in CI lo skip e'
-considerato un errore.
+ufficiale; se i test falliscono, l'estratto del log viene pubblicato come
+annotazione del run. I test di integrazione usano `OPENFOAM_BASHRC`: senza
+quella variabile sono saltati; in CI lo skip e' considerato un errore.
 
 ## Sicurezza
 

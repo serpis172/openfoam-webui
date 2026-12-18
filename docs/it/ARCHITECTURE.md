@@ -198,8 +198,8 @@ docs/
 copertura minima 80%), `worker` (pytest sotto `xvfb-run` con copertura su tutti
 i moduli Python del worker, soglia 85%), `frontend` (Node 22 e 24: typecheck,
 eslint, vitest, coverage su Node 22, build), `openfoam-integration` (OpenFOAM
-ESI 2406 su runner Ubuntu, con diagnostica ASLR perché alcuni runner ad alta
-entropia mandano `blockMesh` in SIGSEGV), `e2e` (Playwright + axe), `docker`
+ESI 2406 su runner Ubuntu; i test devono passare senza skip e il log del
+fallimento viene pubblicato come annotazione), `e2e` (Playwright + axe), `docker`
 (build compose) e l'audit settimanale delle dipendenze.
 
 ## Limiti noti

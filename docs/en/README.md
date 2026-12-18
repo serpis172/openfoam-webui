@@ -239,9 +239,12 @@ The script reads `.env` for credentials and `API_KEY`, adapts to
 `/api/auth/mode`, prints the `code` and `params` of structured errors, attaches
 the case log tail when a job fails and includes container logs
 (`docker compose logs --tail`) when a check fails. For signal crashes (e.g.
-`blockMesh` with `rc=-11`, SIGSEGV) it adds hints about ASLR and libraries: the
-same pattern seen in CI, where high-entropy runners need
-`vm.mmap_rnd_bits=28` or `setarch -R`.
+`blockMesh` with `rc=-11`, SIGSEGV) it adds hints about ASLR and libraries. An
+empty-output `SIGSEGV` can also come from a script that passes positional
+arguments to `source` of `etc/bashrc`: OpenFOAM forwards `"$@"` to
+`config.sh/setup` and, if `$1` is still the bashrc path, it sources itself
+until the stack overflows. The worker and test wrapper clears positional
+arguments before `source`.
 
 ## Troubleshooting
 
@@ -260,7 +263,7 @@ same pattern seen in CI, where high-entropy runners need
 |---|---|
 | Mesh with 0 cells | `locationInMesh` inside the solid or domain not intersecting the STL: apply the Geometry suggestions. |
 | Job failed with `cartesianMesh: command not found` | Old worker image: rebuild with `docker compose build --no-cache worker`. |
-| Job failed with `rc=-11` and an empty log | SIGSEGV: try `sudo sysctl -w vm.mmap_rnd_bits=28` or `setarch $(uname -m) -R <command>`; check `ldd $(which blockMesh)` with the OpenFOAM environment loaded. |
+| Job failed with `rc=-11` and an empty log | SIGSEGV: check `ldd $(which blockMesh)` with the OpenFOAM environment loaded and that the wrapper does not pass arguments to `source` of bashrc. If it still fails, try `sudo sysctl -w vm.mmap_rnd_bits=28` or `setarch $(uname -m) -R <command>`. |
 | 507 `storage.quota_exceeded` | Raise `MAX_CASE_STORAGE_MB`/`MAX_TOTAL_STORAGE_MB` or delete files/old cases. |
 
 ### Simulation
@@ -287,10 +290,9 @@ threshold), `worker` (coverage over every Python module of the worker, 85%
 threshold), `frontend` on Node 22 and 24, OpenFOAM ESI 2406 integration tests,
 Playwright + axe e2e, Docker build and the weekly dependency audit. The
 `openfoam-integration` job runs on Ubuntu with OpenFOAM from the official
-repository: it includes environment diagnostics and an ASLR workaround to avoid
-`blockMesh` SIGSEGV on high-entropy runners. Integration tests use
-`OPENFOAM_BASHRC`: without it they are skipped; in CI a skip is treated as a
-failure.
+repository; if the tests fail, the log excerpt is published as a run
+annotation. Integration tests use `OPENFOAM_BASHRC`: without it they are
+skipped; in CI a skip is treated as a failure.
 
 ## Security
 

@@ -196,8 +196,8 @@ docs/
 coverage 80%), `worker` (pytest under `xvfb-run` with coverage over every Python
 module of the worker, threshold 85%), `frontend` (Node 22 and 24: typecheck,
 eslint, vitest, coverage on Node 22, build), `openfoam-integration` (OpenFOAM ESI
-2406 on an Ubuntu runner, with ASLR diagnostics because high-entropy runners
-make `blockMesh` crash with SIGSEGV), `e2e` (Playwright + axe), `docker`
+2406 on an Ubuntu runner; tests must pass without skips and a failing log is
+published as an annotation), `e2e` (Playwright + axe), `docker`
 (compose build) and the weekly dependency audit.
 
 ## Known limits
