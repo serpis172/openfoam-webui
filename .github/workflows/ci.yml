@@ -274,10 +274,16 @@ jobs:
           # annotazione: il log del job richiede un login, l'annotazione no.
           if ! docker compose build --progress=plain 2>&1 | tee /tmp/docker-build.log; then
             python3 - <<'PY'
-          import pathlib
+          import pathlib, re
           text = pathlib.Path("/tmp/docker-build.log").read_text(errors="replace")
-          lines = [ln for ln in text.splitlines() if ln.strip()][-80:]
-          msg = "\n".join(lines)[-6000:].replace("%", "%25").replace("\n", "%0A")
+          lines = [ln for ln in text.splitlines() if ln.strip()]
+          # righe di errore di QUALSIASI servizio (le build girano in
+          # parallelo: l'errore puo' stare prima del tail) + coda del log.
+          pat = re.compile(r"ERROR|error:|Error:|failed|Failed|No such|not found|Permission denied|Killed|did not complete|failed to solve")
+          errs = [ln for ln in lines if pat.search(ln)][-15:]
+          tail = lines[-20:]
+          msg = "\n".join(errs + ["--- tail ---"] + tail)[-3500:]
+          msg = msg.replace("%", "%25").replace("\n", "%0A")
           print(f"::error title=Docker build failure::{msg}")
           PY
             exit 1
