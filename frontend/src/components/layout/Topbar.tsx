@@ -1,11 +1,11 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { 
-  Box, 
-  Search, 
-  Moon, 
-  Sun, 
-  Settings, 
+import {
+  Box,
+  Search,
+  Moon,
+  Sun,
+  Settings,
   Command,
   HelpCircle,
   LogOut,
@@ -16,8 +16,10 @@ import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useI18n } from '@/i18n'
 
-/** Documentazione utente: file nel repository, non una pagina della SPA. */
-const DOCS_URL = 'https://github.com/serpis172/openfoam-webui/blob/main/docs/it/README.md'
+/** Documentazione utente nel repository, nella lingua dell'interfaccia. */
+export function docsUrl(language: 'it' | 'en'): string {
+  return `https://github.com/serpis172/openfoam-webui/blob/main/docs/${language}/README.md`
+}
 
 export function Topbar() {
   const { theme, setTheme, setCommandPalette } = useUIStore()
@@ -52,6 +54,7 @@ export function Topbar() {
         size="sm"
         className="gap-2 text-muted-foreground"
         onClick={() => setCommandPalette(true)}
+        aria-label={t('Cerca...')}
       >
         <Search className="w-4 h-4" />
         <span className="hidden md:inline">{t('Cerca...')}</span>
@@ -66,6 +69,7 @@ export function Topbar() {
         size="icon"
         onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         title={theme === 'dark' ? t('Passa al tema chiaro') : t('Passa al tema scuro')}
+        aria-label={theme === 'dark' ? t('Passa al tema chiaro') : t('Passa al tema scuro')}
       >
         {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
       </Button>
@@ -83,10 +87,11 @@ export function Topbar() {
 
       {/* Aiuto: la documentazione è nel repository, non serve una pagina nuova. */}
       <a
-        href={DOCS_URL}
+        href={docsUrl(language)}
         target="_blank"
         rel="noreferrer"
         title={t('Apri la documentazione')}
+        aria-label={t('Apri la documentazione')}
         className="inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
       >
         <HelpCircle className="w-4 h-4" />
@@ -95,19 +100,20 @@ export function Topbar() {
       <Link
         to="/settings"
         title={t('Impostazioni')}
+        aria-label={t('Impostazioni')}
         className="inline-flex h-9 w-9 items-center justify-center rounded-md hover:bg-accent hover:text-accent-foreground"
       >
         <Settings className="w-4 h-4" />
       </Link>
 
-      {/* Utente: con una sessione attiva il bottone fa il logout (senza,
-       * non c'e' modo di uscire se non cancellando il cookie a mano). */}
+      {/* Utente: con una sessione attiva il bottone fa il logout */}
       {status === 'authenticated' ? (
         <Button
           variant="ghost"
           size="sm"
           className="gap-2"
           title={t('Esci ({user})', { user: username ?? 'utente' })}
+          aria-label={t('Esci ({user})', { user: username ?? 'utente' })}
           onClick={() => void logout()}
         >
           <span className="hidden md:inline text-xs">{username}</span>

@@ -1266,7 +1266,9 @@ async def case_ws(websocket: WebSocket, case_id: str):
         if session_record is not None:
             from app import security as security_mod
             try:
-                identity = security_mod._session_identity(session_record["username"])
+                identity = security_mod._session_identity(
+                    session_record["username"], session_record.get("auth_version", 0)
+                )
             except HTTPException:
                 await websocket.close(code=4401)
                 return

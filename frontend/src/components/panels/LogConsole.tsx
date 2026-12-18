@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react'
+import { useI18n } from '@/i18n'
 
 interface LogFile {
   name: string
@@ -11,6 +12,7 @@ interface LogConsoleProps {
 }
 
 export function LogConsole({ logs }: LogConsoleProps) {
+  const { t } = useI18n()
   const consoleRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export function LogConsole({ logs }: LogConsoleProps) {
       className="h-64 overflow-y-auto bg-viewport rounded-lg p-3 font-mono text-xs space-y-3"
     >
       {logs.length === 0 ? (
-        <p className="text-muted-foreground">Nessun log disponibile</p>
+        <p className="text-muted-foreground">{t('Nessun log disponibile')}</p>
       ) : (
         // ponytail: prima leggeva log.content (sempre undefined) e
         // mostrava JSON grezzo dell'intero oggetto {name, size} al posto
@@ -40,7 +42,7 @@ export function LogConsole({ logs }: LogConsoleProps) {
                 {log.tail.join('\n')}
               </pre>
             ) : (
-              <p className="text-muted-foreground text-xs">File vuoto</p>
+              <p className="text-muted-foreground text-xs">{t('File vuoto')}</p>
             )}
           </div>
         ))

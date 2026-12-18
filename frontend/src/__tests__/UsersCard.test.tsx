@@ -63,6 +63,8 @@ describe('UsersCard', () => {
     await waitFor(() => expect(update).toHaveBeenCalledWith('bob', { disabled: false }))
 
     fireEvent.click(screen.getByRole('button', { name: /Elimina bob/ }))
+    expect(remove).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Elimina utente' }))
     await waitFor(() => expect(remove).toHaveBeenCalledWith('bob'))
   })
 

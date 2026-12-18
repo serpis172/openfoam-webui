@@ -47,21 +47,21 @@ describe('CreateProjectModal', () => {
   afterEach(cleanup)
 
   it('non si chiude senza un nome', () => {
-    const { container } = renderModal()
+    renderModal()
 
     const submit = screen.getByText('Crea Progetto').closest('button') as HTMLButtonElement
     expect(submit.disabled).toBe(true)
-    fireEvent.change(container.querySelector('input')!, { target: { value: 'Auto' } })
+    fireEvent.change(document.querySelector('input')!, { target: { value: 'Auto' } })
     expect(submit.disabled).toBe(false)
   })
 
   it('crea il progetto con il solver del template scelto', async () => {
-    const { container, onOpenChange } = renderModal()
+    const { onOpenChange } = renderModal()
 
-    fireEvent.change(container.querySelector('input')!, { target: { value: 'Auto' } })
-    fireEvent.change(container.querySelector('textarea')!, { target: { value: 'aero' } })
+    fireEvent.change(document.querySelector('input')!, { target: { value: 'Auto' } })
+    fireEvent.change(document.querySelector('textarea')!, { target: { value: 'aero' } })
     fireEvent.click(screen.getByText('Scambio Termico'))
-    fireEvent.submit(container.querySelector('form')!)
+    fireEvent.submit(document.querySelector('form')!)
 
     await waitFor(() =>
       expect(create.mock.calls[0]?.[0]).toEqual({
@@ -77,11 +77,11 @@ describe('CreateProjectModal', () => {
   })
 
   it('usa simpleFoam quando il template non è tra quelli noti', async () => {
-    const { container } = renderModal()
+    renderModal()
 
-    fireEvent.change(container.querySelector('input')!, { target: { value: 'Caso' } })
+    fireEvent.change(document.querySelector('input')!, { target: { value: 'Caso' } })
     fireEvent.click(screen.getByText('Aerodinamica Esterna'))
-    fireEvent.submit(container.querySelector('form')!)
+    fireEvent.submit(document.querySelector('form')!)
 
     await waitFor(() =>
       expect(create.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ solver: 'simpleFoam', template: 'external_aero' })),
@@ -90,10 +90,10 @@ describe('CreateProjectModal', () => {
 
   it('mostra l\'errore e chiude con Annulla', async () => {
     create.mockRejectedValue(new Error('nome già usato'))
-    const { container, onOpenChange } = renderModal()
+    const { onOpenChange } = renderModal()
 
-    fireEvent.change(container.querySelector('input')!, { target: { value: 'Auto' } })
-    fireEvent.submit(container.querySelector('form')!)
+    fireEvent.change(document.querySelector('input')!, { target: { value: 'Auto' } })
+    fireEvent.submit(document.querySelector('form')!)
 
     expect(await screen.findByText('nome già usato')).toBeTruthy()
 

@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 from app.celery_app import celery_app
 from app.config import settings
+from app.constants import TERMINAL_COMMANDS
 from app.routers.jobs import queued_case_reservation
 from app.security import check_case_access, safe_join, validate_case_id
 
@@ -13,13 +14,7 @@ router = APIRouter(tags=["terminal"])
 # di difesa reale (qui e' solo il primo filtro, comodo per dare un 400
 # immediato invece di aspettare che il job fallisca). Se aggiungi un
 # comando qui, aggiungilo anche li' con la stessa chiave e lo stesso argv.
-ALLOWED_COMMANDS = {
-    "ls": "Lista i file del caso",
-    "pwd": "Mostra il percorso di lavoro corrente",
-    "foamInfo": "Informazioni sull'installazione OpenFOAM",
-    "checkMesh": "Verifica la qualita' della mesh",
-    "foamToVTK": "Esporta l'ultimo timestep in VTK",
-}
+ALLOWED_COMMANDS = TERMINAL_COMMANDS
 
 
 class TerminalRequest(BaseModel):

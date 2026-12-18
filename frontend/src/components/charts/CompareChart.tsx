@@ -5,6 +5,7 @@ import { LineChart } from 'echarts/charts'
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { EChartsOption } from 'echarts'
+import { useI18n } from '@/i18n'
 
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
@@ -26,10 +27,12 @@ export function CompareChart({
   logY?: boolean
   xName?: string
 }) {
+  const { t } = useI18n()
+  const xLabel = xName === 'tempo' ? t('tempo') : xName
   if (series.length === 0) {
     return (
       <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">
-        Nessun dato da confrontare
+        {t('Nessun dato da confrontare')}
       </div>
     )
   }
@@ -40,7 +43,7 @@ export function CompareChart({
     grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
     xAxis: {
       type: 'value',
-      name: xName,
+      name: xLabel,
       nameTextStyle: { color: '#9ca3af' },
       axisLine: { lineStyle: { color: '#374151' } },
       axisLabel: { color: '#9ca3af' },

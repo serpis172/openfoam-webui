@@ -335,11 +335,14 @@ describe('ProjectLayout', () => {
     expect(screen.getByText(/Caricamento progetto/)).toBeTruthy()
   })
 
-  it('torna alla lista se il progetto non arriva', async () => {
+  it('mostra un errore con Riprova e il link alla lista se il progetto non arriva', async () => {
     getProject.mockRejectedValue(new Error('404'))
     renderLayout()
 
-    expect(await screen.findByText('lista progetti')).toBeTruthy()
+    expect(await screen.findByText('Impossibile aprire il progetto')).toBeTruthy()
+    expect(screen.getByText('Riprova')).toBeTruthy()
+    const back = screen.getByText('Torna ai progetti').closest('a') as HTMLAnchorElement
+    expect(back.getAttribute('href')).toBe('/projects')
   })
 
   it('mostra i passi con il loro stato e il pannello corrente', async () => {

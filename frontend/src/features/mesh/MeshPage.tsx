@@ -12,8 +12,10 @@ import { meshApi } from '@/api/mesh'
 import { formatApiError } from '@/api/client'
 import { runsApi } from '@/api/runs'
 import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
+import { useI18n } from '@/i18n'
 
 export function MeshPage() {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings, functionObjects } = useWizardStore()
@@ -38,12 +40,12 @@ export function MeshPage() {
   useEffect(() => {
     if (meshJobState === 'SUCCESS' && meshJobId) {
       queryClient.invalidateQueries({ queryKey: ['meshReport', currentProject?.id] })
-      toast({ title: 'Mesh generata', description: 'La mesh è pronta, guarda il preview qui sotto.' })
+      toast({ title: t('Mesh generata'), description: t('La mesh è pronta, guarda il preview qui sotto.') })
     }
     if (meshJobState === 'FAILURE' && meshJobId) {
       toast({
-        title: 'Meshing fallito',
-        description: 'Controlla i log nella sezione Esecuzione per i dettagli.',
+        title: t('Meshing fallito'),
+        description: t('Controlla i log nella sezione Esecuzione per i dettagli.'),
         variant: 'destructive',
       })
     }
@@ -52,7 +54,7 @@ export function MeshPage() {
 
   const generateMeshMutation = useMutation({
     mutationFn: async () => {
-      if (!currentProject) throw new Error('Nessun progetto selezionato')
+      if (!currentProject) throw new Error(t('Nessun progetto selezionato'))
 
       // ponytail: salvo prima la config accumulata nel wizard, cosi' il
       // worker legge sempre lo stato piu' recente, non uno vecchio
@@ -75,7 +77,7 @@ export function MeshPage() {
       const message = err instanceof ConfigMappingError
         ? err.message
         : formatApiError(err)
-      toast({ title: 'Impossibile avviare il meshing', description: message, variant: 'destructive' })
+      toast({ title: t('Impossibile avviare il meshing'), description: message, variant: 'destructive' })
     },
   })
 
@@ -87,18 +89,18 @@ export function MeshPage() {
     <div className="p-4 space-y-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold">Mesh</h2>
-          <p className="text-sm text-muted-foreground">Configura e genera la mesh; il risultato compare nel viewport.</p>
+          <h2 className="text-xl font-bold">{t('Mesh')}</h2>
+          <p className="text-sm text-muted-foreground">{t('Configura e genera la mesh; il risultato compare nel viewport.')}</p>
         </div>
         <Button onClick={() => generateMeshMutation.mutate()} disabled={isGenerating || !currentProject} className="gap-2 shrink-0">
           {isGenerating ? <Loader className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-          {isGenerating ? 'Generazione…' : 'Genera Mesh'}
+          {isGenerating ? t('Generazione…') : t('Genera Mesh')}
         </Button>
       </div>
 
       {report?.valid === false && (
         <div role="alert" className="rounded-md bg-bad/15 text-bad-strong p-3 text-sm space-y-1">
-          <p className="font-medium">La mesh generata non è utilizzabile</p>
+          <p className="font-medium">{t('La mesh generata non è utilizzabile')}</p>
           <ul className="list-disc pl-4">{report.issues.map((i) => <li key={i}>{i}</li>)}</ul>
         </div>
       )}

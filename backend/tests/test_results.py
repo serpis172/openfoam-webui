@@ -114,9 +114,10 @@ def test_loaded_mesh_keeps_only_point_data_and_single_cache_entry(case_id):
 
     assert entry["time"] == 100
     assert mesh.point_data.keys() and not mesh.cell_data.keys()
-    # una sola mesh in cache, e liberabile: la cache esplicita sostituisce
-    # l'lru_cache(maxsize=1), che non era ne' thread-safe ne' svuotabile
-    assert rs.cache_info() == {"size": 1, "maxsize": 1}
+    # cache LRU esplicita (E3): piu' voci entro tetto di memoria, liberabile
+    info = rs.cache_info()
+    assert 1 <= info["size"] <= info["maxsize"] and info["maxsize"] >= 2
+    assert info["bytes"] > 0 and info["budget_bytes"] >= info["bytes"]
     rs.clear_cache()
     assert rs.cache_info()["size"] == 0
 

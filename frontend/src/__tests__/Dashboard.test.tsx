@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const list = vi.fn()
-vi.mock('@/api/projects', () => ({ projectsApi: { list: (...a: unknown[]) => list(...a) } }))
+vi.mock('@/api/projects', () => ({ projectsApi: { list: (params?: unknown) => list(params) } }))
 vi.mock('@/hooks/useAuthedUrl', () => ({ useAuthedObjectUrl: () => null }))
 vi.mock('@/features/projects/CreateProjectModal', () => ({ CreateProjectModal: () => null }))
 
@@ -149,5 +149,31 @@ describe('Dashboard', () => {
 
     expect(await screen.findByText('Nessun progetto corrisponde ai filtri. Prova ad azzerarli.')).toBeTruthy()
     fireEvent.click(screen.getByText('Crea Progetto'))
+  })
+
+  it('persiste la vista griglia/elenco in localStorage (E4)', async () => {
+    localStorage.removeItem('ofw.viewMode')
+    const first = renderDashboard()
+    await screen.findByText('Caso uno')
+    fireEvent.click(screen.getByLabelText('Vista a elenco'))
+    expect(localStorage.getItem('ofw.viewMode')).toBe('list')
+    first.unmount()
+
+    renderDashboard()
+    await screen.findByText('Caso uno')
+    expect(screen.getByLabelText('Vista a elenco').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('fa una sola richiesta di ricerca dopo tasti ravvicinati (debounce)', async () => {
+    renderDashboard()
+    await screen.findByText('Caso uno')
+    list.mockClear()
+    const search = screen.getByPlaceholderText('Cerca progetti...')
+    fireEvent.change(search, { target: { value: 'c' } })
+    fireEvent.change(search, { target: { value: 'ca' } })
+    fireEvent.change(search, { target: { value: 'cas' } })
+    await waitFor(() => expect(list.mock.calls.some((c) => (c[0] as { q?: string })?.q === 'cas')).toBe(true))
+    const searches = list.mock.calls.filter((c) => (c[0] as { q?: string })?.q)
+    expect(searches).toHaveLength(1)
   })
 })

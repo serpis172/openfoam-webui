@@ -45,8 +45,13 @@ function normalizeProject(raw: RawCaseMeta): Project {
 }
 
 export const projectsApi = {
-  list: async (params?: { q?: string; solver?: string; status?: string; page?: number; size?: number }): Promise<ProjectListResponse> => {
-    const res = await get<{ items: RawCaseMeta[]; total: number; page: number; size: number }>('/cases/', params)
+  list: async (
+    params?: { q?: string; solver?: string; status?: string; page?: number; size?: number },
+    signal?: AbortSignal,
+  ): Promise<ProjectListResponse> => {
+    const res = signal
+      ? await get<{ items: RawCaseMeta[]; total: number; page: number; size: number }>('/cases/', params, { signal })
+      : await get<{ items: RawCaseMeta[]; total: number; page: number; size: number }>('/cases/', params)
     return { ...res, items: res.items.map(normalizeProject) }
   },
 

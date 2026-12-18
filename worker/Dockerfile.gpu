@@ -33,6 +33,6 @@ RUN git clone --depth 1 https://github.com/hpsim/OGL.git /opt/OGL \
 WORKDIR /app
 COPY requirements.txt .
 RUN pip3 install --no-cache-dir -r requirements.txt
-COPY tasks.py case_lock.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
+COPY tasks.py constants.py postprocessing.py mesh_pipeline.py run_pipeline.py terminal.py case_lock.py fsutil.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
 
 CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=2", "--prefetch-multiplier=1"]

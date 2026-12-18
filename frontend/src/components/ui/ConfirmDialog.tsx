@@ -27,12 +27,11 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onCancel() }}>
-      <DialogContent className="w-[min(28rem,calc(100vw-2rem))] p-5">
+      <DialogContent className="w-[min(28rem,calc(100vw-2rem))] p-5" ariaLabel={title}>
         <div
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="confirm-title"
-          onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}
         >
           <h3 id="confirm-title" className="text-lg font-semibold">{title}</h3>
           {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}

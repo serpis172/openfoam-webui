@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react'
-import { Box, Lock } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Box, Lock, Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { useAuthStore } from '@/stores/authStore'
+import { useUIStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
 
 /**
@@ -12,17 +13,39 @@ import { useI18n } from '@/i18n'
  */
 export function LoginPage() {
   const { login, busy, error, sessionStore } = useAuthStore()
-  const { t } = useI18n()
+  const { language, setLanguage, t } = useI18n()
+  const { theme, setTheme } = useUIStore()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const usernameRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
-    // Il campo password e' l'unico che conta: focus diretto risparmia un tab.
-    document.getElementById('login-password')?.focus()
+    // Focus sul primo campo vuoto (username): chi arriva da sloggato parte da qui.
+    usernameRef.current?.focus()
   }, [])
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-6">
+    <div className="min-h-screen flex items-center justify-center bg-background p-6 relative">
+      <div className="absolute top-4 right-4 flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          title={theme === 'dark' ? t('Passa al tema chiaro') : t('Passa al tema scuro')}
+          aria-label={theme === 'dark' ? t('Passa al tema chiaro') : t('Passa al tema scuro')}
+        >
+          {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setLanguage(language === 'it' ? 'en' : 'it')}
+          aria-label={`${t('Lingua dell\'interfaccia')}: ${language.toUpperCase()}`}
+        >
+          {language.toUpperCase()}
+        </Button>
+      </div>
+
       <div className="w-full max-w-sm rounded-xl border bg-card p-6 shadow-sm">
         <div className="flex items-center gap-2 mb-6">
           <Box className="w-6 h-6 text-primary" />
@@ -44,6 +67,8 @@ export function LoginPage() {
           <label className="block">
             <span className="block text-sm font-medium mb-1">{t('Utente')}</span>
             <input
+              ref={usernameRef}
+              id="login-username"
               type="text"
               autoComplete="username"
               placeholder="admin"
@@ -54,7 +79,7 @@ export function LoginPage() {
           </label>
 
           <label className="block">
-            <span className="block text-sm font-medium mb-1">Password</span>
+            <span className="block text-sm font-medium mb-1">{t('Password')}</span>
             <input
               id="login-password"
               type="password"
@@ -66,7 +91,7 @@ export function LoginPage() {
           </label>
 
           {error && (
-            <p className="text-sm text-destructive flex items-start gap-2">
+            <p role="alert" aria-live="assertive" className="text-sm text-destructive flex items-start gap-2">
               <Lock className="w-4 h-4 mt-0.5 shrink-0" />
               {error}
             </p>
@@ -79,7 +104,7 @@ export function LoginPage() {
 
         <p className="text-[11px] text-muted-foreground mt-6">
           {t('Usa un account locale (gestito in Impostazioni) oppure AUTH_USERNAME e AUTH_PASSWORD del backend.')}{' '}
-          {sessionStore && `Sessione: ${sessionStore}.`}
+          {sessionStore && t('Sessione: {store}.', { store: sessionStore })}
         </p>
       </div>
     </div>

@@ -33,7 +33,7 @@ describe('ConfirmDialog', () => {
     fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
     expect(onCancel).toHaveBeenCalledTimes(2)
 
-    fireEvent.click(container.querySelector('.bg-black\\/50')!)
+    fireEvent.click(document.querySelector('.bg-black\\/50')!)
     expect(onCancel).toHaveBeenCalledTimes(3)
 
     rerender(<ConfirmDialog open={false} title="x" onConfirm={onConfirm} onCancel={onCancel} />)

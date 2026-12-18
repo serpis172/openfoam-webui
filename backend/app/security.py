@@ -1,24 +1,36 @@
 import hmac
+import ipaddress
 import json
 import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import HTTPException
-from starlette.requests import HTTPConnection
+from starlette.requests import HTTPConnection, Request
 
 from app import sessions
 from app.config import settings
+from app.errors import ApiError
 
 
-def _session_identity(username: str) -> dict:
-    """Identità dalla sessione: l'utente deve esistere ancora ed essere attivo."""
+def _session_identity(username: str, auth_version: int | None = None) -> dict:
+    """Identità dalla sessione: l'utente deve esistere ancora ed essere attivo.
+
+    ``auth_version`` confronta la versione salvata nella sessione con quella
+    corrente dell'utente: cambio password, ruolo o stato la incrementano e
+    tutte le vecchie sessioni decadono.
+    """
 
     from app import users
 
     record = users.get_user(username)
     if record is not None:
         if record.get("disabled", False):
-            raise HTTPException(status_code=401, detail="Account disattivato")
+            raise ApiError(401, "auth.disabled", "Account disattivato")
+        if auth_version is not None:
+            current = int(record.get("auth_version", 0) or 0)
+            if int(auth_version or 0) != current:
+                raise ApiError(401, "auth.session_revoked", "Sessione non più valida")
         return {
             "username": record["username"],
             "role": record.get("role", "user"),
@@ -30,7 +42,7 @@ def _session_identity(username: str) -> dict:
         return {"username": env_user, "role": "admin", "source": "session"}
 
     # Utente cancellato dopo il login (o sessione di un account non più valido).
-    raise HTTPException(status_code=401, detail="Autenticazione richiesta")
+    raise ApiError(401, "auth.required", "Autenticazione richiesta")
 
 
 def require_auth(conn: HTTPConnection) -> str:
@@ -66,7 +78,7 @@ def require_auth(conn: HTTPConnection) -> str:
 
     record = sessions.get_session(conn.cookies.get(sessions.SESSION_COOKIE))
     if record is not None:
-        identity = _session_identity(record["username"])
+        identity = _session_identity(record["username"], record.get("auth_version", 0))
         conn.state.identity = identity
         return identity["username"]
 
@@ -78,7 +90,7 @@ def require_auth(conn: HTTPConnection) -> str:
         }
         return "anonymous"
 
-    raise HTTPException(status_code=401, detail="Autenticazione richiesta")
+    raise ApiError(401, "auth.required", "Autenticazione richiesta")
 
 
 def require_api_key(conn: HTTPConnection) -> None:
@@ -136,7 +148,7 @@ def check_case_access(conn: HTTPConnection, case_id: str, *, owner_only: bool = 
         # caso legacy senza proprietario: visibile a tutti, modificabile
         # solo da un admin (owner_only)
         if owner_only:
-            raise HTTPException(status_code=403, detail="Solo il proprietario può eseguire questa operazione")
+            raise ApiError(403, "case.forbidden_owner", "Solo il proprietario può eseguire questa operazione")
         return
 
     if owner == username:
@@ -145,7 +157,7 @@ def check_case_access(conn: HTTPConnection, case_id: str, *, owner_only: bool = 
     if not owner_only and username in shared:
         return
 
-    raise HTTPException(status_code=403, detail="Accesso negato a questo caso")
+    raise ApiError(403, "case.forbidden", "Accesso negato a questo caso")
 
 
 def find_case_for_job(job_id: str) -> str | None:
@@ -204,7 +216,7 @@ def require_case_access(conn: HTTPConnection) -> None:
             return
         case_id = find_case_for_job(job_id)
         if case_id is None:
-            raise HTTPException(status_code=403, detail="Accesso negato a questo job")
+            raise ApiError(403, "job.forbidden", "Accesso negato a questo job")
 
     check_case_access(conn, case_id)
 
@@ -249,3 +261,99 @@ def validate_case_id(case_id: str) -> str:
     if not re.match(r"^[a-zA-Z0-9_-]{6,64}$", case_id):
         raise HTTPException(status_code=400, detail="case_id non valido")
     return case_id
+
+
+def _trusted_networks() -> list:
+    nets = []
+    for entry in settings.trusted_proxies_list:
+        try:
+            nets.append(ipaddress.ip_network(entry, strict=False))
+        except ValueError:
+            continue
+    return nets
+
+
+def _is_trusted(host: str, nets: list) -> bool:
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return any(addr in net for net in nets)
+
+
+def client_ip(request: Request) -> str:
+    """IP reale del client: X-Forwarded-For solo se viene da un proxy fidato."""
+    direct = request.client.host if request.client else "unknown"
+    nets = _trusted_networks()
+    if not nets or not _is_trusted(direct, nets):
+        return direct
+    forwarded = request.headers.get("x-forwarded-for", "")
+    for candidate in reversed([p.strip() for p in forwarded.split(",") if p.strip()]):
+        try:
+            ipaddress.ip_address(candidate)
+        except ValueError:
+            continue
+        if not _is_trusted(candidate, nets):
+            return candidate
+    return forwarded.split(",")[0].strip() if forwarded.strip() else direct
+
+
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+def _normalize_origin(value: str) -> str | None:
+    try:
+        parsed = urlparse(value.strip())
+    except ValueError:
+        return None
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}".lower()
+
+
+def _origin_allowed(source: str, host: str, allowed: set[str]) -> bool:
+    origin = _normalize_origin(source)
+    if origin is None:
+        return False
+    if origin.split("://", 1)[1] == (host or "").strip().lower():
+        return True
+    return origin in allowed
+
+
+def _csrf_token_valid(request: Request) -> bool:
+    header = request.headers.get("x-csrf-token", "")
+    cookie = request.cookies.get(sessions.CSRF_COOKIE, "")
+    return bool(header and cookie) and hmac.compare_digest(header, cookie)
+
+
+def csrf_allowed(request: Request) -> bool:
+    """Controllo CSRF per le mutazioni: Origin/Referer/Sec-Fetch-Site.
+
+    Le richieste senza questi header (script, curl, test) passano; i browser
+    li mandano sempre sulle richieste cross-origin. Stessa origine o origine
+    in CORS_ORIGINS o token doppio (cookie + header X-CSRF-Token).
+    """
+    if not settings.csrf_enabled:
+        return True
+    if request.method.upper() not in UNSAFE_METHODS:
+        return True
+
+    host = request.headers.get("host", "")
+    allowed = {
+        o.strip().rstrip("/").lower()
+        for o in settings.cors_origins.split(",")
+        if o.strip() and o.strip() != "*"
+    }
+    origin = request.headers.get("origin")
+    referer = request.headers.get("referer")
+    fetch_site = request.headers.get("sec-fetch-site", "").strip().lower()
+
+    if fetch_site in {"same-origin", "none"}:
+        return True
+    if not origin and not referer and not fetch_site:
+        return True
+
+    source = origin or referer or ""
+    if source and source.strip().lower() != "null" and _origin_allowed(source, host, allowed):
+        return True
+    return _csrf_token_valid(request)

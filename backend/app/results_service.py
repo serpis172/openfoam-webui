@@ -20,10 +20,13 @@ import json
 import re
 import struct
 import threading
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
 import pyvista as pv
+
+from app.config import settings
 
 MAGIC = b"OFB1"
 MAX_TRIANGLES = 400_000
@@ -68,28 +71,60 @@ def list_times(case_dir: Path) -> list[dict]:
             for i, p in enumerate(files)]
 
 
-# Una sola mesh in cache: un volume da milioni di celle occupa centinaia di
-# MB, e con 3 voci la API (nessun limite di memoria nel compose prima di
-# questo) poteva essere uccisa dall'OOM mentre si sfogliavano i risultati.
-CACHE_MAXSIZE = 1
-_CACHE: dict[tuple[str, float, int], pv.DataSet] = {}
-# Gli endpoint dei risultati sono ``def`` (sync): FastAPI li esegue nel
-# threadpool, quindi due richieste possono leggere lo stesso file insieme.
-# Con ``lru_cache`` non c'era nessun lock attorno alla lettura e nessun modo
-# di liberare la mesh se non aspettando una chiave diversa; qui la cache e'
-# esplicita, serializzata e svuotabile.
+# Cache LRU per mesh con budget di memoria configurabile (E3): piu' casi
+# possono restare in cache senza sganciarsi a vicenda, ma il budget evita
+# l'OOM. Lock per chiave: due richieste sullo stesso file leggono una volta
+# sola (coalescing), file diversi procedono in parallelo.
+_CACHE: OrderedDict[tuple[str, float, int], tuple[pv.DataSet, int]] = OrderedDict()
 _CACHE_LOCK = threading.Lock()
+_CACHE_KEY_LOCKS: dict[tuple[str, float, int], threading.Lock] = {}
+# Superfici ricavate dalle mesh in cache (file, mtime, size) -> PolyData.
+_SURFACE_CACHE: OrderedDict[int, pv.PolyData] = OrderedDict()
+_SURFACE_MAXSIZE = 8
 
 
 def clear_cache() -> None:
     """Libera la mesh in memoria (usato dai test e dopo un nuovo foamToVTK)."""
     with _CACHE_LOCK:
         _CACHE.clear()
+        _SURFACE_CACHE.clear()
+
+
+def _estimate_bytes(mesh: pv.DataSet) -> int:
+    n_points = int(getattr(mesh, "n_points", 0) or 0)
+    n_cells = int(getattr(mesh, "n_cells", 0) or 0)
+    n_fields = len(mesh.point_data.keys()) if hasattr(mesh, "point_data") else 0
+    # coordinate (3 float32) + un float32 per campo + struttura (celle ~20 B)
+    return n_points * (12 + 4 * max(1, n_fields)) + n_cells * 20
 
 
 def cache_info() -> dict:
     with _CACHE_LOCK:
-        return {"size": len(_CACHE), "maxsize": CACHE_MAXSIZE}
+        return {
+            "size": len(_CACHE),
+            "maxsize": max(1, int(settings.results_cache_max_entries)),
+            "bytes": sum(size for _, size in _CACHE.values()),
+            "budget_bytes": max(1, int(settings.results_cache_budget_mb)) * 1024 * 1024,
+        }
+
+
+def _key_lock(key) -> threading.Lock:
+    with _CACHE_LOCK:
+        lock = _CACHE_KEY_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _CACHE_KEY_LOCKS[key] = lock
+        return lock
+
+
+def _evict_locked() -> None:
+    max_entries = max(1, int(settings.results_cache_max_entries))
+    budget = max(1, int(settings.results_cache_budget_mb)) * 1024 * 1024
+    total = sum(size for _, size in _CACHE.values())
+    while _CACHE and (len(_CACHE) > max_entries or total > budget):
+        old_key, (old_mesh, old_size) = _CACHE.popitem(last=False)
+        _SURFACE_CACHE.pop(id(old_mesh), None)
+        total -= old_size
 
 
 def _read_cached(path: str, mtime: float, size: int) -> pv.DataSet:
@@ -97,26 +132,33 @@ def _read_cached(path: str, mtime: float, size: int) -> pv.DataSet:
     # su filesystem con timestamp grossolani il solo mtime poteva non cambiare.
     key = (path, mtime, size)
     with _CACHE_LOCK:
-        cached = _CACHE.get(key)
-    if cached is not None:
-        return cached
+        entry = _CACHE.get(key)
+        if entry is not None:
+            _CACHE.move_to_end(key)
+            return entry[0]
 
-    # lettura fuori dal lock: e' la parte lenta e non deve bloccare gli altri
-    # endpoint. Due richieste sullo stesso file possono duplicare il lavoro
-    # una volta sola, ma non si pestano i piedi.
-    loaded = pv.read(path)
-    mesh = loaded.combine() if isinstance(loaded, pv.MultiBlock) else loaded
-    # i campi OpenFOAM sono per cella: i filtri (contour, streamlines,
-    # colorazione liscia) vogliono dati ai punti. pass_cell_data=False
-    # perche' qui si legge solo point_data (field_info, _scalar, encode):
-    # tenere anche gli array di cella raddoppiava la memoria per nulla.
-    if mesh.n_cells and mesh.cell_data.keys():
-        mesh = mesh.cell_data_to_point_data(pass_cell_data=False)
-
-    with _CACHE_LOCK:
-        _CACHE.clear()  # maxsize=1: una sola mesh alla volta
-        _CACHE[key] = mesh
-    return mesh
+    # Lock per chiave: la seconda richiesta sullo stesso file aspetta la
+    # prima e poi trova la mesh in cache (nessuna doppia pv.read).
+    with _key_lock(key):
+        with _CACHE_LOCK:
+            entry = _CACHE.get(key)
+            if entry is not None:
+                _CACHE.move_to_end(key)
+                return entry[0]
+        loaded = pv.read(path)
+        mesh = loaded.combine() if isinstance(loaded, pv.MultiBlock) else loaded
+        # i campi OpenFOAM sono per cella: i filtri (contour, streamlines,
+        # colorazione liscia) vogliono dati ai punti. pass_cell_data=False
+        # perche' qui si legge solo point_data (field_info, _scalar, encode):
+        # tenere anche gli array di cella raddoppiava la memoria per nulla.
+        if mesh.n_cells and mesh.cell_data.keys():
+            mesh = mesh.cell_data_to_point_data(pass_cell_data=False)
+        estimate = _estimate_bytes(mesh)
+        with _CACHE_LOCK:
+            _CACHE[key] = (mesh, estimate)
+            _CACHE.move_to_end(key)
+            _evict_locked()
+        return mesh
 
 
 def load_mesh(case_dir: Path, time_index: int | None) -> tuple[pv.DataSet, dict]:
@@ -159,7 +201,21 @@ def _decimate(surface: pv.PolyData) -> pv.PolyData:
 
 
 def surface_of(mesh: pv.DataSet) -> pv.PolyData:
-    return _decimate(mesh.extract_surface().triangulate())
+    # Cache per mesh (file, mtime, size): la superficie non si ricalcola a
+    # ogni richiesta di visualizzazione.
+    key = id(mesh)
+    with _CACHE_LOCK:
+        cached = _SURFACE_CACHE.get(key)
+        if cached is not None:
+            _SURFACE_CACHE.move_to_end(key)
+            return cached
+    surface = _decimate(mesh.extract_surface().triangulate())
+    with _CACHE_LOCK:
+        _SURFACE_CACHE[key] = surface
+        _SURFACE_CACHE.move_to_end(key)
+        while len(_SURFACE_CACHE) > _SURFACE_MAXSIZE:
+            _SURFACE_CACHE.popitem(last=False)
+    return surface
 
 
 def slice_of(mesh: pv.DataSet, normal: str, position: float) -> pv.PolyData:

@@ -1,10 +1,13 @@
+import secrets
 import time
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app import sessions
+from app import sessions, users
 from app.config import settings
+from app.errors import ApiError
+from app.security import _session_identity, client_ip
 
 router = APIRouter(tags=["auth"])
 
@@ -14,12 +17,28 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=256)
 
 
-def _client_key(request: Request) -> str:
-    # Dietro un reverse proxy request.client e' il proxy: X-Forwarded-For
-    # e' spoofabile, quindi il rate limit resta per-IP reale. Meglio
-    # proteggere il login diretto che fidarsi di un header chiunque puo'
-    # inventare.
-    return request.client.host if request.client else "unknown"
+def _attempt_keys(request: Request, username: str) -> list[str]:
+    """Chiavi del rate limit: IP reale + username normalizzato.
+
+    L'IP da solo non ferma un attacco distribuito sullo stesso account;
+    l'username da solo permette di bloccare gli altri da un solo IP. Si
+    controllano entrambi: ogni chiave ha la sua finestra e il suo backoff.
+    """
+    ip = client_ip(request)
+    name = users.normalize_username(username)
+    return [f"ip:{ip}", f"user:{name}"]
+
+
+def _csrf_cookie(response: Response, token: str, max_age: int) -> None:
+    response.set_cookie(
+        sessions.CSRF_COOKIE,
+        token,
+        max_age=max_age,
+        httponly=False,  # il JS lo legge per mandare X-CSRF-Token
+        samesite="lax",
+        secure=settings.session_cookie_secure,
+        path="/",
+    )
 
 
 @router.get("/mode")
@@ -42,28 +61,32 @@ def auth_mode():
 @router.post("/login")
 def login(payload: LoginRequest, request: Request, response: Response):
     if not sessions.has_credentials():
-        raise HTTPException(
-            status_code=409,
-            detail=(
-                "Autenticazione non configurata: imposta AUTH_PASSWORD (o "
-                "AUTH_PASSWORD_HASH) nel .env del backend."
-            ),
+        raise ApiError(
+            409,
+            "auth.not_configured",
+            "Autenticazione non configurata: imposta AUTH_PASSWORD (o "
+            "AUTH_PASSWORD_HASH) nel .env del backend.",
         )
 
-    client_key = _client_key(request)
-
-    if sessions.too_many_attempts(client_key):
-        raise HTTPException(
-            status_code=429,
-            detail="Troppi tentativi di accesso: riprova tra qualche minuto.",
+    keys = _attempt_keys(request, payload.username)
+    retry_after = max((sessions.login_retry_after(key) for key in keys), default=0)
+    if retry_after > 0:
+        raise ApiError(
+            429,
+            "auth.rate_limited",
+            "Troppi tentativi di accesso: riprova tra qualche minuto.",
+            params={"retry_after": retry_after},
+            headers={"Retry-After": str(retry_after)},
         )
 
     username = sessions.authenticate_user(payload.username, payload.password)
     if not username:
-        sessions.register_failed_attempt(client_key)
-        raise HTTPException(status_code=401, detail="Utente o password non corretti")
+        for key in keys:
+            sessions.register_failed_attempt(key)
+        raise ApiError(401, "auth.invalid_credentials", "Utente o password non corretti")
 
-    sessions.reset_attempts(client_key)
+    for key in keys:
+        sessions.reset_attempts(key)
     session = sessions.create_session(username)
 
     response.set_cookie(
@@ -75,6 +98,7 @@ def login(payload: LoginRequest, request: Request, response: Response):
         secure=settings.session_cookie_secure,
         path="/",
     )
+    _csrf_cookie(response, secrets.token_urlsafe(32), session["ttl"])
 
     return {
         "authenticated": True,
@@ -88,6 +112,7 @@ def login(payload: LoginRequest, request: Request, response: Response):
 def logout(request: Request, response: Response):
     sessions.delete_session(request.cookies.get(sessions.SESSION_COOKIE))
     response.delete_cookie(sessions.SESSION_COOKIE, path="/")
+    response.delete_cookie(sessions.CSRF_COOKIE, path="/")
 
     return {"authenticated": False}
 
@@ -99,12 +124,19 @@ def current_session(request: Request):
     avvio dell'app)."""
 
     record = sessions.get_session(request.cookies.get(sessions.SESSION_COOKIE))
+    identity = None
+    if record is not None:
+        try:
+            identity = _session_identity(record["username"], record.get("auth_version", 0))
+        except HTTPException:
+            # utente disattivato, eliminato o sessione revocata: non autenticato
+            identity = None
+            record = None
 
-    role = sessions.role_for(record["username"]) if record else None
     return {
-        "authenticated": record is not None,
-        "username": record["username"] if record else None,
-        "role": role,
+        "authenticated": identity is not None,
+        "username": identity["username"] if identity else None,
+        "role": identity["role"] if identity else None,
         "expires_at": record["expires_at"] if record else None,
         "required": sessions.auth_enabled() or bool(settings.api_key),
         "now": int(time.time()),

@@ -43,17 +43,17 @@ describe('SettingsPage', () => {
 
     await waitFor(() => expect(screen.getByText('OpenFOAM Web UI 5.1.0')).toBeTruthy())
     expect(screen.getByText('raggiungibile')).toBeTruthy()
-    expect(screen.getByText('API key richiesta')).toBeTruthy()
+    expect(screen.getByText('Sessione o chiave richiesta')).toBeTruthy()
   })
 
-  it('mostra Redis assente e nessuna API key', async () => {
+  it('mostra Redis assente e accesso aperto', async () => {
     get.mockResolvedValue({
       status: 'ok', app: 'OpenFOAM Web UI', version: '5.1.0', redis: false, auth_required: false,
     })
     renderPage()
 
     expect(await screen.findByText('non raggiungibile')).toBeTruthy()
-    expect(screen.getByText('nessuna API key')).toBeTruthy()
+    expect(screen.getByText('Accesso aperto')).toBeTruthy()
   })
 
   it('cambia lingua tra italiano e inglese', async () => {

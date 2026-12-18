@@ -15,7 +15,7 @@ import { useI18n } from '@/i18n'
 
 export function CommandPalette() {
   const { t } = useI18n()
-  const { commandPaletteOpen, setCommandPalette } = useUIStore()
+  const { commandPaletteOpen, setCommandPalette, setCreateProjectOpen } = useUIStore()
   const { currentProject } = useProjectStore()
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
@@ -44,13 +44,9 @@ export function CommandPalette() {
     {
       group: t('Azioni'),
       items: [
-        // ponytail: prima portava a /projects/new, una rotta che non
-        // esiste (rimbalzava subito indietro via il redirect su 404
-        // di ProjectLayout). Il modale di creazione vero vive in
-        // Dashboard.tsx come stato locale - non ancora sollevato a
-        // uno store condiviso, quindi qui si può solo portare l'utente
-        // dove il bottone "Nuovo Progetto" reale esiste.
-        { icon: Plus, label: t('Nuovo Progetto'), action: () => navigate('/projects') },
+        // Il modale di creazione vive in Dashboard ma lo stato e' nello
+        // store condiviso: qui si naviga alla Dashboard e lo si apre (B6).
+        { icon: Plus, label: t('Nuovo Progetto'), action: () => { navigate('/projects'); setCreateProjectOpen(true) } },
         // "Avvia Simulazione" prima faceva solo console.log('Run') - non
         // succedeva nulla di visibile. Ora porta davvero alla pagina
         // Runs del progetto aperto, se ce n'è uno.
@@ -63,7 +59,7 @@ export function CommandPalette() {
 
   return (
     <Dialog open={commandPaletteOpen} onOpenChange={setCommandPalette}>
-      <DialogContent className="p-0 max-w-lg">
+      <DialogContent className="p-0 max-w-lg" ariaLabel={t('Cerca comandi...')}>
         <Command className="rounded-lg border shadow-md">
           <div className="flex items-center border-b px-3">
             <Search className="w-4 h-4 text-muted-foreground" />

@@ -14,11 +14,13 @@ import { meshApi } from '@/api/mesh'
 import { filesApi } from '@/api/files'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useViewportStore } from '@/stores/viewportStore'
+import { useI18n } from '@/i18n'
 
 /** Viewport centrale PERSISTENTE (ROADMAP 2.1): resta montato mentre si
  * naviga fra i passi, e mostra cio' che e' pertinente al passo corrente:
  * geometria (+ dominio e seed di meshing), mesh generata, oppure risultati. */
 export function ProjectViewport({ projectId }: { projectId: string }) {
+  const { t } = useI18n()
   const { pathname } = useLocation()
   const section = pathname.split('/').pop() ?? 'geometry'
   const isResults = section === 'results'
@@ -57,24 +59,24 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
       <div className="dark absolute top-3 right-3 z-10 flex gap-1 rounded-lg bg-black/50 p-1 text-slate-100 backdrop-blur">
         {!isResults && (
           <>
-            <Button variant={wireframe ? 'default' : 'ghost'} size="icon" onClick={toggleWireframe} title="Wireframe"><Grid3x3 className="w-4 h-4" /></Button>
-            <Button variant={showDomain ? 'default' : 'ghost'} size="icon" onClick={toggleDomain} title="Mostra dominio e punto di seed"><Scan className="w-4 h-4" /></Button>
-            <Button variant={pickMode ? 'default' : 'ghost'} size="icon" onClick={togglePickMode} title="Seleziona regione (crea box di raffinamento)"><Scan className="w-4 h-4" /></Button>
+            <Button variant={wireframe ? 'default' : 'ghost'} size="icon" onClick={toggleWireframe} title={t('Wireframe')} aria-label={t('Wireframe')}><Grid3x3 className="w-4 h-4" /></Button>
+            <Button variant={showDomain ? 'default' : 'ghost'} size="icon" onClick={toggleDomain} title={t('Mostra dominio e punto di seed')} aria-label={t('Mostra dominio e punto di seed')}><Scan className="w-4 h-4" /></Button>
+            <Button variant={pickMode ? 'default' : 'ghost'} size="icon" onClick={togglePickMode} title={t('Seleziona regione (crea box di raffinamento)')} aria-label={t('Seleziona regione (crea box di raffinamento)')}><Scan className="w-4 h-4" /></Button>
           </>
         )}
         {isResults && (
-          <Button variant={wireframe ? 'default' : 'ghost'} size="icon" onClick={toggleWireframe} title="Wireframe superficie"><Grid3x3 className="w-4 h-4" /></Button>
+          <Button variant={wireframe ? 'default' : 'ghost'} size="icon" onClick={toggleWireframe} title={t('Wireframe superficie')} aria-label={t('Wireframe superficie')}><Grid3x3 className="w-4 h-4" /></Button>
         )}
-        <Button variant="ghost" size="icon" onClick={resetView} title="Reset vista"><Maximize2 className="w-4 h-4" /></Button>
-        <Button variant="ghost" size="icon" onClick={screenshot} title="Screenshot PNG"><Camera className="w-4 h-4" /></Button>
+        <Button variant="ghost" size="icon" onClick={resetView} title={t('Reset vista')} aria-label={t('Reset vista')}><Maximize2 className="w-4 h-4" /></Button>
+        <Button variant="ghost" size="icon" onClick={screenshot} title={t('Screenshot PNG')} aria-label={t('Screenshot PNG')}><Camera className="w-4 h-4" /></Button>
       </div>
 
       {isResults ? (
         <ResultsScene caseId={projectId} />
       ) : !stlSource && !showMeshPreview ? (
         <EmptyState
-          title="Nessuna geometria"
-          description="Carica un file STL dal pannello Geometria: comparirà qui subito."
+          title={t('Nessuna geometria')}
+          description={t('Carica un file STL dal pannello Geometria: comparirà qui subito.')}
           className="h-full text-slate-400 dark"
         />
       ) : (

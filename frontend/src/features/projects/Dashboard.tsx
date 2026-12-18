@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Search, Filter, Grid, List, RefreshCw } from 'lucide-react'
@@ -9,19 +9,12 @@ import { ProjectCard } from './ProjectCard'
 import { CreateProjectModal } from './CreateProjectModal'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader'
+import { useUIStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
+import { SOLVERS } from '@/lib/solvers'
 
-// Deve restare allineato a ALLOWED_SOLVERS in backend/app/models.py.
-const SOLVERS = [
-  'simpleFoam',
-  'pimpleFoam',
-  'pisoFoam',
-  'icoFoam',
-  'rhoSimpleFoam',
-  'rhoPimpleFoam',
-  'buoyantSimpleFoam',
-  'buoyantPimpleFoam',
-]
+const VIEW_KEY = 'ofw.viewMode'
+const SEARCH_DEBOUNCE_MS = 250
 
 export function Dashboard() {
   const { t } = useI18n()
@@ -33,9 +26,17 @@ export function Dashboard() {
   const status = params.get('status') ?? ''
   const page = Number(params.get('page') ?? '1') || 1
   const SIZE = 24
+  const [searchInput, setSearchInput] = useState(q)
   const [showFilters, setShowFilters] = useState(Boolean(solver || status))
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid')
-  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
+    try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid' } catch { return 'grid' }
+  })
+  const { createProjectOpen, setCreateProjectOpen } = useUIStore()
+
+  const changeView = (mode: 'grid' | 'list') => {
+    setViewMode(mode)
+    try { localStorage.setItem(VIEW_KEY, mode) } catch { /* storage negato */ }
+  }
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params)
@@ -45,11 +46,28 @@ export function Dashboard() {
     setParams(next, { replace: true })
   }
 
+  // la query string cambia da fuori (back/forward, link): riallinea il campo
+  useEffect(() => { setSearchInput(q) }, [q])
+
+  // debounce della ricerca (~250 ms): una richiesta dopo N tasti, non una per tasto
+  useEffect(() => {
+    if (searchInput === q) return
+    const timer = setTimeout(() => {
+      const next = new URLSearchParams(params)
+      if (searchInput) next.set('q', searchInput)
+      else next.delete('q')
+      next.delete('page')
+      setParams(next, { replace: true })
+    }, SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput])
+
   const activeFilters = [solver, status].filter(Boolean).length
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['projects', q, solver, status, page],
-    queryFn: () => projectsApi.list({ q, solver, status, page, size: SIZE }),
+    queryFn: ({ signal }) => projectsApi.list({ q, solver, status, page, size: SIZE }, signal),
   })
 
   const projects = data?.items || []
@@ -67,7 +85,7 @@ export function Dashboard() {
           </p>
         </div>
 
-        <Button onClick={() => setCreateModalOpen(true)} className="gap-2">
+        <Button onClick={() => setCreateProjectOpen(true)} className="gap-2">
           <Plus className="w-4 h-4" />
           {t('Nuovo Progetto')}
         </Button>
@@ -80,8 +98,8 @@ export function Dashboard() {
           <input
             type="text"
             placeholder={t('Cerca progetti...')}
-            value={q}
-            onChange={(e) => setParam('q', e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             className="w-full pl-10 pr-4 py-2 rounded-lg border bg-background focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
@@ -108,7 +126,7 @@ export function Dashboard() {
           <Button
             variant={viewMode === 'grid' ? 'default' : 'ghost'}
             size="icon"
-            onClick={() => setViewMode('grid')}
+            onClick={() => changeView('grid')}
             aria-label={t('Vista a griglia')}
             aria-pressed={viewMode === 'grid'}
             title={t('Vista a griglia')}
@@ -118,7 +136,7 @@ export function Dashboard() {
           <Button
             variant={viewMode === 'list' ? 'default' : 'ghost'}
             size="icon"
-            onClick={() => setViewMode('list')}
+            onClick={() => changeView('list')}
             aria-label={t('Vista a elenco')}
             aria-pressed={viewMode === 'list'}
             title={t('Vista a elenco')}
@@ -197,7 +215,7 @@ export function Dashboard() {
               : t('Crea il tuo primo progetto di simulazione CFD per iniziare.')
           }
           action={
-            <Button onClick={() => setCreateModalOpen(true)}>
+            <Button onClick={() => setCreateProjectOpen(true)}>
               <Plus className="w-4 h-4 mr-2" />
               {t('Crea Progetto')}
             </Button>
@@ -230,8 +248,8 @@ export function Dashboard() {
 
       {/* Create Modal */}
       <CreateProjectModal
-        open={createModalOpen}
-        onOpenChange={setCreateModalOpen}
+        open={createProjectOpen}
+        onOpenChange={setCreateProjectOpen}
       />
     </div>
   )

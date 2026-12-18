@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { projectsApi } from '@/api/projects'
@@ -22,6 +23,7 @@ export function ShareDialog({ open, onOpenChange, projectId, owner, sharedWith, 
   const [users, setUsers] = useState<UserAccount[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const sharedKey = (sharedWith ?? []).join('\n')
 
@@ -29,10 +31,12 @@ export function ShareDialog({ open, onOpenChange, projectId, owner, sharedWith, 
     if (!open) return
     setSelected(sharedKey ? sharedKey.split('\n') : [])
     setError(null)
+    setLoading(true)
     usersApi
       .list()
       .then((data) => setUsers(data.users))
       .catch((err) => setError(formatApiError(err)))
+      .finally(() => setLoading(false))
   }, [open, projectId, sharedKey])
 
   if (!open) return null
@@ -60,27 +64,35 @@ export function ShareDialog({ open, onOpenChange, projectId, owner, sharedWith, 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[420px] p-6 space-y-4">
+      <DialogContent className="w-[420px] p-6 space-y-4" ariaLabel={t('Condividi progetto')}>
         <h3 className="text-lg font-semibold">{t('Condividi progetto')}</h3>
         <p className="text-xs text-muted-foreground">
           {t('Visibile agli utenti selezionati (oltre al proprietario).')}
         </p>
 
-        {candidates.length === 0 ? (
+        {loading ? (
+          <p className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('Caricamento…')}
+          </p>
+        ) : candidates.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t('Nessun altro utente da aggiungere.')}</p>
         ) : (
           <div className="space-y-2">
             {candidates.map((user) => (
-              <label key={user.username} className="flex items-center gap-2 text-sm">
+              <label key={user.username} className={`flex items-center gap-2 text-sm ${user.disabled ? 'opacity-60' : ''}`}>
                 <input
                   type="checkbox"
-                  checked={selected.includes(user.username)}
+                  disabled={user.disabled}
+                  checked={!user.disabled && selected.includes(user.username)}
                   onChange={() => toggle(user.username)}
                 />
                 <span>{user.username}</span>
                 <span className="text-[11px] text-muted-foreground">
                   {user.role === 'admin' ? t('Amministratore') : t('Utente standard')}
                 </span>
+                {user.disabled && (
+                  <span className="text-[11px] text-muted-foreground">({t('Disattivato')})</span>
+                )}
               </label>
             ))}
           </div>

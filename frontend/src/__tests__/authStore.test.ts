@@ -56,10 +56,10 @@ describe('authStore.check', () => {
     })
   })
 
-  it('resta anonima se il server non risponde', async () => {
+  it('segna offline se il server non risponde', async () => {
     session.mockRejectedValue(new Error('offline'))
     await useAuthStore.getState().check()
-    expect(useAuthStore.getState()).toMatchObject({ status: 'anonymous', error: null })
+    expect(useAuthStore.getState()).toMatchObject({ status: 'offline', error: 'offline' })
   })
 
   it('non blocca l\'app se /auth/mode fallisce', async () => {

@@ -6,24 +6,26 @@ import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/compon
 import { CanvasRenderer } from 'echarts/renderers'
 import type { EChartsOption } from 'echarts'
 import type { ForceSeriesPoint } from '@/api/runs'
+import { useI18n } from '@/i18n'
 
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
 
-const SERIES: { key: 'cd' | 'cl' | 'cm'; name: string; color: string }[] = [
-  { key: 'cd', name: 'Cd (resistenza)', color: '#f97316' },
-  { key: 'cl', name: 'Cl (portanza)', color: '#38bdf8' },
-  { key: 'cm', name: 'Cm (momento)', color: '#a78bfa' },
+const SERIES: { key: 'cd' | 'cl' | 'cm'; label: string; color: string }[] = [
+  { key: 'cd', label: 'Cd (resistenza)', color: '#f97316' },
+  { key: 'cl', label: 'Cl (portanza)', color: '#38bdf8' },
+  { key: 'cm', label: 'Cm (momento)', color: '#a78bfa' },
 ]
 
 /** Cd/Cl/Cm nel tempo. Ogni punto e' [tempo, coefficiente]: cosi' l'asse
  * orizzontale resta il tempo vero anche con passi disuguali. */
 export function ForcesChart({ series }: { series: ForceSeriesPoint[] }) {
-  const available = SERIES.filter((s) => series.some((p) => p[s.key] !== null))
+  const { t } = useI18n()
+  const available = SERIES.filter((s) => series.some((p) => p[s.key] !== null)).map((s) => ({ ...s, name: t(s.label) }))
 
   if (series.length === 0) {
     return (
       <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">
-        Nessuna serie di forze: serve una run con la funzione <span className="font-mono mx-1">forces</span> completata.
+        {t('Nessuna serie di forze: serve una run con la funzione')} <span className="font-mono mx-1">forces</span> {t('completata.')}
       </div>
     )
   }
@@ -31,7 +33,7 @@ export function ForcesChart({ series }: { series: ForceSeriesPoint[] }) {
   if (available.length === 0) {
     return (
       <div className="h-56 flex items-center justify-center text-sm text-muted-foreground">
-        Coefficienti non calcolabili: controlla velocità e area di riferimento.
+        {t('Coefficienti non calcolabili: controlla velocità e area di riferimento.')}
       </div>
     )
   }
@@ -42,7 +44,7 @@ export function ForcesChart({ series }: { series: ForceSeriesPoint[] }) {
     grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
     xAxis: {
       type: 'value',
-      name: 'tempo',
+      name: t('tempo'),
       nameTextStyle: { color: '#9ca3af' },
       axisLine: { lineStyle: { color: '#374151' } },
       axisLabel: { color: '#9ca3af' },

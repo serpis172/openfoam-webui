@@ -3,6 +3,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.constants import ALLOWED_SOLVERS
+
 # ponytail: whitelist chiuso. Ogni stringa qui finisce cruda in un dict
 # OpenFOAM (system/controlDict, turbulenceProperties) o come argv[0] di
 # un subprocess (worker/tasks.py). Un solver/turbulenceModel arbitrario
@@ -15,10 +17,6 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 # che bypassa questa validazione pydantic - il worker e' l'ultima linea di
 # difesa prima che "solver" diventi argv[0] di un subprocess reale. Se
 # aggiungi/rimuovi un solver qui, aggiorna anche worker/tasks.py.
-ALLOWED_SOLVERS = {
-    "simpleFoam", "pimpleFoam", "interFoam", "pisoFoam", "icoFoam",
-    "rhoSimpleFoam", "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam",
-}
 ALLOWED_TURBULENCE_MODELS = {
     "kOmegaSST", "kEpsilon", "SpalartAllmaras", "realizableKE", "RNGkEpsilon",
     # LES (subgrid model WALE/Smagorinsky) e DES ibrido (simulationType LES in OpenFOAM)

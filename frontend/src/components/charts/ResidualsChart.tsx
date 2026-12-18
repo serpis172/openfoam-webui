@@ -6,6 +6,7 @@ import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/compon
 import { CanvasRenderer } from 'echarts/renderers'
 import type { EChartsOption } from 'echarts'
 import type { Residuals } from '@/types/run'
+import { useI18n } from '@/i18n'
 
 // Solo i moduli usati: il pacchetto completo pesa ~1 MB, questi ~350 kB.
 echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
@@ -15,6 +16,7 @@ interface ResidualsChartProps {
 }
 
 export function ResidualsChart({ residuals }: ResidualsChartProps) {
+  const { t } = useI18n()
   const fields = Object.keys(residuals).filter(
     (key) => residuals[key as keyof Residuals]?.length > 0
   )
@@ -22,7 +24,7 @@ export function ResidualsChart({ residuals }: ResidualsChartProps) {
   if (fields.length === 0) {
     return (
       <div className="h-64 flex items-center justify-center text-muted-foreground">
-        Nessun dato residui disponibile
+        {t('Nessun dato residui disponibile')}
       </div>
     )
   }

@@ -6,7 +6,7 @@ import type { BoundaryCondition } from '@/types/boundaryConditions'
 import type { FunctionObjectConfig } from '@/types/functionObjects'
 
 /** Impostazioni di esecuzione: prima erano costanti nascoste in
- * configMapping (velocita' 10 m/s, 1000 iterazioni, ...) e l'utente non
+ * configMapping (velocita' 10 m/s, 100 iterazioni, ...) e l'utente non
  * poteva cambiarle. */
 export interface RunSettings {
   velocity: number
@@ -19,9 +19,7 @@ export interface RunSettings {
 }
 
 /** Tutto cio' che la UI configura per UN progetto. Viene salvato sul
- * server in ui_state.json (vedi useProjectPersistence): prima viveva solo
- * in memoria, quindi un reload o l'apertura di un altro progetto perdeva
- * tutto o, peggio, applicava le impostazioni del progetto precedente. */
+ * server in ui_state.json (vedi useProjectPersistence). */
 export interface PersistedState {
   version: 1
   geometryFileName: string | null
@@ -32,6 +30,22 @@ export interface PersistedState {
   functionObjects: FunctionObjectConfig[]
 }
 
+export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error'
+
+/** Migra lo stato salvato alla versione corrente (B3).
+ * - versione assente (v0): campi mancanti riempiti dai default
+ * - versione 1: accettata
+ * - versione ignota/futura o valore non oggetto: null (default sicuri) */
+export function migratePersistedState(raw: unknown): Partial<PersistedState> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const state = raw as Record<string, unknown>
+  const version = state.version === undefined ? 0 : Number(state.version)
+  if (version === 0 || version === 1) {
+    return { ...(state as Partial<PersistedState>), version: 1 }
+  }
+  return null
+}
+
 interface WizardState extends PersistedState {
   /** File locale appena scelto: permette il preview istantaneo prima dell'upload. */
   geometryFile: File | null
@@ -39,6 +53,13 @@ interface WizardState extends PersistedState {
   hydrated: boolean
   /** Contatore che sale a ogni modifica utente: il salvataggio automatico lo osserva. */
   revision: number
+  /** Stato del caricamento di ui_state.json (B1). */
+  loadStatus: LoadStatus
+  loadError: string | null
+  /** Incrementato da reload(): rilancia il caricamento dello stato UI. */
+  reloadNonce: number
+  /** Incrementato da retrySave(): forza un salvataggio immediato. */
+  saveNonce: number
 
   setGeometryFile: (file: File | null) => void
   setGeometryFileName: (name: string | null) => void
@@ -49,6 +70,9 @@ interface WizardState extends PersistedState {
   setFunctionObjects: (objects: FunctionObjectConfig[]) => void
   hydrate: (state: Partial<PersistedState> | null) => void
   reset: () => void
+  setLoadStatus: (status: LoadStatus, error?: string | null) => void
+  reload: () => void
+  retrySave: () => void
 }
 
 export const defaultMeshSettings: MeshSettings = {
@@ -61,9 +85,6 @@ export const defaultMeshSettings: MeshSettings = {
   firstLayerThickness: 0.001,
   growthRatio: 1.2,
   processors: 4,
-  // punto d'angolo del dominio di default: fuori da qualunque geometria
-  // centrata nell'origine (il vecchio (0,0,0) fisso cadeva dentro la
-  // geometria e dava 0 celle)
   locationInMesh: [-0.8, -0.8, 0.8],
   domainMin: [-1, -1, -1],
   domainMax: [5, 1, 1],
@@ -108,6 +129,10 @@ export const useWizardStore = create<WizardState>((set) => ({
   geometryFile: null,
   hydrated: false,
   revision: 0,
+  loadStatus: 'idle',
+  loadError: null,
+  reloadNonce: 0,
+  saveNonce: 0,
 
   setGeometryFile: (file) =>
     set((s) => ({ geometryFile: file, geometryFileName: file?.name ?? s.geometryFileName, revision: s.revision + 1 })),
@@ -125,9 +150,10 @@ export const useWizardStore = create<WizardState>((set) => ({
 
   // hydrate/reset NON incrementano revision: caricare lo stato dal server
   // non deve innescare un salvataggio identico
-  hydrate: (state) =>
+  hydrate: (rawState) =>
     set((s) => {
       const base = initial()
+      const state = rawState == null ? null : migratePersistedState(rawState)
       const meshSettings = { ...base.meshSettings, ...(state?.meshSettings ?? {}) }
       const geometryFileName = state?.geometryFileName ?? base.geometryFileName
       // P0-1: un progetto nuovo (o con stato vuoto) riceve le BC predefinite,
@@ -135,9 +161,9 @@ export const useWizardStore = create<WizardState>((set) => ({
       const incomingBc = state?.boundaryConditions
       const boundaryConditions = (incomingBc && incomingBc.length > 0)
         ? incomingBc
-        : (state === null || state === undefined
-            ? defaultBoundaryConditions(meshSettings, geometryFileName)
-            : (incomingBc ?? []))
+        : ((state === null)
+          ? defaultBoundaryConditions(meshSettings, geometryFileName)
+          : (incomingBc ?? []))
       return {
         ...base,
         ...(state ?? {}),
@@ -148,8 +174,21 @@ export const useWizardStore = create<WizardState>((set) => ({
         boundaryConditions,
         geometryFile: null,
         hydrated: true,
+        loadStatus: 'ready',
+        loadError: null,
         revision: s.revision,
       }
     }),
-  reset: () => set((s) => ({ ...initial(), geometryFile: null, hydrated: false, revision: s.revision })),
+  reset: () =>
+    set((s) => ({
+      ...initial(),
+      geometryFile: null,
+      hydrated: false,
+      revision: s.revision,
+      loadStatus: 'idle',
+      loadError: null,
+    })),
+  setLoadStatus: (status, error = null) => set({ loadStatus: status, loadError: error }),
+  reload: () => set((s) => ({ reloadNonce: s.reloadNonce + 1 })),
+  retrySave: () => set((s) => ({ saveNonce: s.saveNonce + 1 })),
 }))

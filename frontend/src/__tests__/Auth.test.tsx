@@ -30,10 +30,10 @@ describe('LoginPage', () => {
 
   afterEach(cleanup)
 
-  it('mette il focus sulla password e disabilita l\'invio senza password', () => {
+  it('mette il focus sull\'utente e disabilita l\'invio senza password', () => {
     render(<LoginPage />)
 
-    expect(document.activeElement?.id).toBe('login-password')
+    expect(document.activeElement?.id).toBe('login-username')
     const submit = screen.getByRole('button', { name: 'Accedi' }) as HTMLButtonElement
     expect(submit.disabled).toBe(true)
     expect(screen.getByText(/Sessione: cookie\./)).toBeTruthy()

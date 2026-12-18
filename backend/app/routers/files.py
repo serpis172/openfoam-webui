@@ -45,10 +45,11 @@ def _is_excluded(rel: str, excluded: list[str]) -> bool:
 
 
 @router.get("/{case_id}/list")
-def list_files(case_id: str, prefix: str = "", exclude: str = ""):
+def list_files(case_id: str, prefix: str = "", exclude: str = "", depth: int = 0):
     """Elenco file del caso. ``prefix`` (es. constant/triSurface) limita la
-    ricerca a una sottocartella e ``exclude`` (es. VTK,processor) scarta
-    cartelle intere senza scendere a camminarle."""
+    ricerca a una sottocartella, ``exclude`` (es. VTK,processor) scarta
+    cartelle intere senza scendere a camminarle, ``depth`` (0 = tutta la
+    profondita') limita i livelli sotto ``prefix``."""
     case_dir = case_dir_or_404(case_id)
     root = safe_join(case_dir, prefix) if prefix else case_dir
     excluded = [x.strip() for x in exclude.split(",") if x.strip()]
@@ -58,14 +59,19 @@ def list_files(case_id: str, prefix: str = "", exclude: str = ""):
         for dirpath, dirnames, filenames in os.walk(root):
             rel_dir = Path(dirpath).relative_to(case_dir)
             at_root = rel_dir == Path(".")
+            rel_txt = "" if at_root else rel_dir.as_posix()
+            level = 0 if at_root else len(rel_dir.parts) - (len(Path(prefix).parts) if prefix else 0)
+            if depth > 0 and level >= depth:
+                dirnames[:] = []
+                continue
             # potare le cartelle escluse qui evita di leggere migliaia di
             # file VTK solo per scartarli dopo
             dirnames[:] = sorted(
                 d for d in dirnames
-                if not _is_excluded(d if at_root else f"{rel_dir.as_posix()}/{d}", excluded)
+                if not _is_excluded(d if at_root else f"{rel_txt}/{d}", excluded)
             )
             for name in sorted(filenames):
-                rel = name if at_root else f"{rel_dir.as_posix()}/{name}"
+                rel = name if at_root else f"{rel_txt}/{name}"
                 if _is_excluded(rel, excluded):
                     continue
                 files.append({
@@ -78,6 +84,20 @@ def list_files(case_id: str, prefix: str = "", exclude: str = ""):
         "case_id": case_id,
         "files": files,
     }
+
+
+def _tree_bytes(path: Path) -> int:
+    total = 0
+    try:
+        for dirpath, _dirnames, filenames in os.walk(path):
+            for name in filenames:
+                try:
+                    total += (Path(dirpath) / name).lstat().st_size
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return total
 
 
 async def _write_chunk_to_disk(out, chunk: bytes) -> None:
@@ -147,6 +167,18 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
         # partire a meta' upload. Il TTL viene rinnovato a ogni chunk, perche'
         # un file da 2 GB impiega minuti e scadrebbe in mezzo.
         with case_write_lock(case_id) as lock:
+            # Quote (E6): spazio gia' occupato dal caso e dal DATA_ROOT,
+            # meno il vecchio file che stiamo sostituendo.
+            old_size = target.stat().st_size if target.exists() else 0
+            case_used = _tree_bytes(case_dir) - old_size
+            total_used = (
+                _tree_bytes(settings.data_root) - old_size
+                if settings.max_total_storage_mb > 0
+                else 0
+            )
+            case_limit = settings.max_case_storage_mb * 1024 * 1024
+            total_limit = settings.max_total_storage_mb * 1024 * 1024
+
             fd, tmp_name = tempfile.mkstemp(
                 dir=str(target.parent), prefix=f".{target.name}.", suffix=".tmp"
             )
@@ -160,6 +192,16 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
 
                         if size > max_bytes:
                             raise HTTPException(status_code=413, detail="File troppo grande")
+                        if settings.max_case_storage_mb > 0 and case_used + size > case_limit:
+                            raise HTTPException(
+                                status_code=507,
+                                detail="Quota di archiviazione del caso superata",
+                            )
+                        if settings.max_total_storage_mb > 0 and total_used + size > total_limit:
+                            raise HTTPException(
+                                status_code=507,
+                                detail="Quota di archiviazione del server superata",
+                            )
 
                         # Offload disk I/O to thread pool to avoid blocking the event loop
                         await _write_chunk_to_disk(out, chunk)

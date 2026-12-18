@@ -19,12 +19,14 @@ interface UIState {
   language: Language
   sidebarCollapsed: boolean
   commandPaletteOpen: boolean
+  createProjectOpen: boolean
   activePanel: string | null
   
   setTheme: (theme: 'light' | 'dark') => void
   setLanguage: (language: Language) => void
   toggleSidebar: () => void
   setCommandPalette: (open: boolean) => void
+  setCreateProjectOpen: (open: boolean) => void
   setActivePanel: (panel: string | null) => void
 }
 
@@ -55,6 +57,7 @@ export const useUIStore = create<UIState>((set) => ({
   language: initialLanguage,
   sidebarCollapsed: false,
   commandPaletteOpen: false,
+  createProjectOpen: false,
   activePanel: null,
   
   setTheme: (theme) => {
@@ -77,5 +80,6 @@ export const useUIStore = create<UIState>((set) => ({
   },
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setCommandPalette: (open) => set({ commandPaletteOpen: open }),
+  setCreateProjectOpen: (open) => set({ createProjectOpen: open }),
   setActivePanel: (panel) => set({ activePanel: panel }),
 }))

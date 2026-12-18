@@ -10,6 +10,7 @@ esistente continua a funzionare senza migrazione.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import threading
 from datetime import datetime, timezone
@@ -21,6 +22,15 @@ USERNAME_RE = re.compile(r"^[a-z0-9_.-]{2,64}$")
 ROLES = {"admin", "user"}
 MIN_PASSWORD_LENGTH = 8
 _lock = threading.RLock()
+
+
+class UsersStoreError(RuntimeError):
+    """users.json illeggibile o corrotto: si fallisce chiusi, mai lista vuota."""
+
+
+# Ultimo file corrotto per cui e' gia' stato scritto il backup, per non
+# riscrivere il backup a ogni richiesta.
+_corrupt_backup_stamp: tuple | None = None
 
 # Cache del file utenti: identita' della sessione e controllo admin leggono
 # users.json a ogni richiesta autenticata. Si rilegge solo se il file cambia
@@ -37,9 +47,29 @@ def _path():
 
 
 def reset_cache() -> None:
-    global _users_cache
+    global _users_cache, _corrupt_backup_stamp
     with _lock:
         _users_cache = None
+        _corrupt_backup_stamp = None
+
+
+def _backup_corrupt(path, stamp) -> None:
+    """Copia il file corrotto in users.json.corrupt (una volta per stato)."""
+    global _corrupt_backup_stamp
+    if _corrupt_backup_stamp == stamp:
+        return
+    target = path.with_name(path.name + ".corrupt")
+    try:
+        target.write_bytes(path.read_bytes())
+        _corrupt_backup_stamp = stamp
+    except OSError as exc:
+        logging.error("Impossibile salvare il backup di %s: %s", path, exc)
+
+
+def _corrupt(path, stamp, why: str):
+    _backup_corrupt(path, stamp)
+    logging.error("users.json corrotto (%s): %s", why, path)
+    raise UsersStoreError(f"users.json corrotto: {why}")
 
 
 def _load() -> list[dict]:
@@ -55,12 +85,16 @@ def _load() -> list[dict]:
     if _users_cache is not None and _users_cache[0] == path and _users_cache[1] == stamp:
         return [dict(user) for user in _users_cache[2]]
     try:
-        raw = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError):
-        return []
+        text = path.read_text()
+    except OSError as exc:
+        _corrupt(path, stamp, f"lettura fallita: {exc}")
+    try:
+        raw = json.loads(text)
+    except json.JSONDecodeError as exc:
+        _corrupt(path, stamp, f"JSON non valido: {exc}")
     users = raw.get("users") if isinstance(raw, dict) else raw
     if not isinstance(users, list):
-        users = []
+        _corrupt(path, stamp, "campo 'users' mancante o non lista")
     _users_cache = (path, stamp, [dict(u) for u in users if isinstance(u, dict)])
     return [dict(user) for user in _users_cache[2]]
 
@@ -82,8 +116,17 @@ def public_user(user: dict) -> dict:
         "username": user.get("username"),
         "role": user.get("role", "user"),
         "disabled": bool(user.get("disabled", False)),
+        "auth_version": int(user.get("auth_version", 0) or 0),
         "created_at": user.get("created_at", ""),
     }
+
+
+def auth_version_for(username: str) -> int:
+    """Versione di autenticazione dell'utente (0 per account bootstrap)."""
+    record = get_user(username)
+    if record is None:
+        return 0
+    return int(record.get("auth_version", 0) or 0)
 
 
 def list_users() -> list[dict]:
@@ -164,6 +207,7 @@ def create_user(username: str, password: str, role: str = "user") -> dict:
             "password_hash": sessions.hash_password(password),
             "role": role,
             "disabled": False,
+            "auth_version": 0,
             "created_at": datetime.now(timezone.utc).isoformat(),
         }
         users.append(record)
@@ -187,15 +231,24 @@ def update_user(
         if target is None:
             raise KeyError(username)
 
+        revoke = False
         if role is not None:
             if role not in ROLES:
                 raise ValueError(f"Ruolo non valido: {role!r}")
+            if target.get("role", "user") != role:
+                revoke = True
             target["role"] = role
         if disabled is not None:
+            if bool(target.get("disabled", False)) != bool(disabled):
+                revoke = True
             target["disabled"] = bool(disabled)
         if password is not None:
             validate_new_password(password)
             target["password_hash"] = sessions.hash_password(password)
+            revoke = True
+        if revoke:
+            # Cambio password/ruolo/stato: tutte le sessioni aperte decadono.
+            target["auth_version"] = int(target.get("auth_version", 0) or 0) + 1
 
         # Il controllo va fatto sullo stato appena modificato in memoria,
         # non rileggendo il file (che ha ancora il vecchio stato), e deve

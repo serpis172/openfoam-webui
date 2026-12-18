@@ -2,6 +2,7 @@ import React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Moon, Sun, Server, Database, KeyRound, Loader2, RefreshCw } from 'lucide-react'
 import { get, formatApiError } from '@/api/client'
+import { authApi } from '@/api/auth'
 import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { pollWhileVisible } from '@/lib/polling'
@@ -14,6 +15,9 @@ interface Health {
   version: string
   redis: boolean
   auth_required: boolean
+  worker?: boolean
+  queue?: number | null
+  disk?: { free_mb: number; total_mb: number; used_percent: number } | null
 }
 
 function Row({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
@@ -40,6 +44,12 @@ export function SettingsPage() {
     // stato…» per secondi quando il server e' spento, senza dire nulla.
     retry: 1,
   })
+  const sessionQ = useQuery({ queryKey: ['authSession'], queryFn: () => authApi.session(), retry: 1 })
+  const modeQ = useQuery({ queryKey: ['authMode'], queryFn: () => authApi.mode(), retry: 1 })
+  const formatExpiry = (ts?: number | null) => {
+    if (!ts) return '—'
+    try { return new Date(ts * 1000).toLocaleString() } catch { return '—' }
+  }
 
   return (
     <div className="p-8 max-w-2xl">
@@ -109,8 +119,44 @@ export function SettingsPage() {
             <Row
               icon={<KeyRound className="w-4 h-4" />}
               label={t('Autenticazione')}
-              value={data.auth_required ? t('API key richiesta') : t('nessuna API key')}
+              value={data.auth_required ? t('Sessione o chiave richiesta') : t('Accesso aperto')}
             />
+            <Row
+              icon={<Server className="w-4 h-4" />}
+              label={t('Store sessioni')}
+              value={modeQ.data?.store ?? '—'}
+            />
+            <Row
+              icon={<KeyRound className="w-4 h-4" />}
+              label={t('Ruolo della sessione')}
+              value={sessionQ.data?.authenticated ? (sessionQ.data.role ?? 'user') : t('Nessuna sessione')}
+            />
+            <Row
+              icon={<KeyRound className="w-4 h-4" />}
+              label={t('Scadenza sessione')}
+              value={formatExpiry(sessionQ.data?.expires_at)}
+            />
+            {data.worker !== undefined && (
+              <Row
+                icon={<Server className="w-4 h-4" />}
+                label={t('Worker')}
+                value={data.worker ? t('attivo') : t('non attivo')}
+              />
+            )}
+            {data.queue !== undefined && (
+              <Row
+                icon={<Server className="w-4 h-4" />}
+                label={t('Coda job')}
+                value={data.queue === null ? '—' : String(data.queue)}
+              />
+            )}
+            {data.disk && (
+              <Row
+                icon={<Database className="w-4 h-4" />}
+                label={t('Disco')}
+                value={`${data.disk.used_percent}% · ${data.disk.free_mb} MB ${t('liberi')}`}
+              />
+            )}
           </div>
         ) : (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Residuals } from '@/types/run'
+import { useI18n } from '@/i18n'
 
 const MAX_LINES = 600
 const MAX_POINTS = 20000
@@ -8,7 +9,7 @@ const MAX_POINTS = 20000
 // 4401 API key errata, 4404 caso inesistente. Ritentare non puo' funzionare,
 // quindi la riconnessione si ferma e il motivo arriva alla UI invece di un
 // loop infinito di tentativi.
-const FATAL_CODES: Record<number, string> = {
+const FATAL_KEYS: Record<number, string> = {
   4401: 'Eventi live disattivati: sessione mancante o non valida.',
   4404: 'Eventi live disattivati: caso non trovato.',
 }
@@ -29,6 +30,7 @@ export interface CaseEvents {
  * (ROADMAP 2.2). Si riconnette con backoff esponenziale; l'autenticazione
  * e' il cookie di sessione (nessuna chiave API nel bundle JS). */
 export function useCaseEvents(caseId: string | undefined): CaseEvents {
+  const { t } = useI18n()
   const [state, setState] = useState<CaseEvents>({
     connected: false, residuals: {}, lines: [], step: null, lastEvent: null, error: null,
   })
@@ -85,7 +87,8 @@ export function useCaseEvents(caseId: string | undefined): CaseEvents {
       }
 
       ws.onclose = (ev) => {
-        const fatal = FATAL_CODES[ev.code]
+        const fatalKey = FATAL_KEYS[ev.code]
+        const fatal = fatalKey ? t(fatalKey) : undefined
         setState((s) => ({ ...s, connected: false, error: fatal ?? s.error }))
         if (closed || fatal) {
           closed = true

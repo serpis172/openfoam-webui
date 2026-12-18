@@ -1,0 +1,76 @@
+"""Errori API con codice stabile per il frontend.
+
+Il client traduce ``code`` in IT/EN; ``detail``/``message`` resta il testo
+italiano (compatibilità con client esistenti e test).
+"""
+
+from fastapi import HTTPException
+
+# Testo (o prefisso) italiano -> codice stabile. Ordine = priorità.
+_CODE_RULES: list[tuple[str, str]] = [
+    ("Autenticazione richiesta", "auth.required"),
+    ("Autenticazione non configurata", "auth.not_configured"),
+    ("Account disattivato", "auth.disabled"),
+    ("Sessione non più valida", "auth.session_revoked"),
+    ("Utente o password non corretti", "auth.invalid_credentials"),
+    ("Troppi tentativi di accesso", "auth.rate_limited"),
+    ("Solo il proprietario", "case.forbidden_owner"),
+    ("Solo un amministratore", "admin.required"),
+    ("Solo gli amministratori", "admin.required"),
+    ("Accesso negato a questo caso", "case.forbidden"),
+    ("Accesso negato a questo job", "job.forbidden"),
+    ("Caso non trovato", "case.not_found"),
+    ("File non trovato", "file.not_found"),
+    ("File troppo grande per l'editor", "file.too_large"),
+    ("File troppo grande", "file.too_large"),
+    ("Quota di archiviazione", "storage.quota_exceeded"),
+    ("Richiesta cross-origin bloccata", "csrf.blocked"),
+    ("config.json non valido", "config.invalid"),
+    ("Utente già esistente", "user.exists"),
+    ("Utente non trovato", "user.not_found"),
+]
+
+
+def infer_code(detail: str | None) -> str:
+    text = detail or ""
+    for prefix, code in _CODE_RULES:
+        if text.startswith(prefix):
+            return code
+    return "error"
+
+
+class ApiError(HTTPException):
+    def __init__(
+        self,
+        status_code: int,
+        code: str,
+        message: str,
+        params: dict | None = None,
+        headers: dict | None = None,
+    ) -> None:
+        super().__init__(status_code=status_code, detail=message, headers=headers)
+        self.code = code
+        self.message = message
+        self.params = params or {}
+
+    def payload(self) -> dict:
+        return {
+            "detail": self.message,
+            "message": self.message,
+            "code": self.code,
+            "params": self.params,
+        }
+
+
+def error_payload(exc: HTTPException) -> dict:
+    if isinstance(exc, ApiError):
+        return exc.payload()
+    detail = exc.detail
+    if isinstance(detail, str):
+        return {
+            "detail": detail,
+            "message": detail,
+            "code": infer_code(detail),
+            "params": {},
+        }
+    return {"detail": detail, "message": "", "code": "error", "params": {}}

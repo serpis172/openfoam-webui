@@ -2095,6 +2095,13 @@ in questa VM.
 
 #### Fase A — Sicurezza, sessioni e produzione (P1-3) · stima 2–3 giorni → 85%
 
+**Stato: completata (18/12/2026).** Test di accettazione in `backend/tests/test_phase_a.py`
+(e `test_settings.py` aggiornato): header, docs chiusi in prod, credenziali obbligatorie,
+`users.json` fail-closed con backup `.corrupt`, `/auth/session` verificata, revoca sessioni con
+`auth_version` (cambio password/ruolo/disattivazione), rate limit IP+username con proxy fidati
+e backoff (`Retry-After`), CSRF con `Origin`/`Sec-Fetch-Site` + token doppio `ofweb_csrf` /
+`X-CSRF-Token`.
+
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
 | A1 | Header di sicurezza (nosniff, X-Frame-Options, Referrer-Policy, CSP/HSTS in prod) + Cache-Control `no-store` su index e `immutable` su `/assets/*`; `/docs`/`openapi.json` chiusi in produzione | `backend/app/main.py` | pytest: header presenti su `/api/health` e `/`; prod senza `APP_ENV=production` docs 404 |
@@ -2107,6 +2114,10 @@ in questa VM.
 
 #### Fase B — Persistenza UI e flussi progetto (P1-4, P1-5) · stima 2–3 giorni → 87%
 
+**Stato: completata (18/12/2026).** Test in `frontend/src/__tests__/phaseBCDE.test.tsx`
+(e `Layout.test.tsx`/`Dashboard.test.tsx` aggiornati): 404 vs errore reale, retry/backoff +
+Riprova, migrazione `version`, errore progetto con Riprova/link, passi da dati reali, palette.
+
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
 | B1 | Distinguere 404 (nuovo) da errore reale nel caricamento `ui_state.json`; stato errore con «Riprova»; mai idratare/sovrascrivere su errore | `useProjectPersistence.ts`, `ProjectLayout.tsx` | vitest: 500/rete → stato errore, `ui_state.json` non sovrascritto; 404 → default |
@@ -2117,6 +2128,11 @@ in questa VM.
 | B6 | Command palette: «Nuovo Progetto» apre il modale (store condiviso); «Avvia Simulazione» avvia davvero o si rinomina | `CommandPalette.tsx`, `Dashboard.tsx`, store | vitest: azione apre modale / chiama run |
 
 #### Fase C — Accessibilità e UI utenti/condivisione (P1-6, P1-7) · stima 2–3 giorni → 89%
+
+**Stato: completata (18/12/2026).** Dialog con portal/focus trap, card menu da tastiera,
+resizer accessibile, login con alert e selettori lingua/tema, AuthGate offline, UsersCard
+completa (ruolo/password/conferme/autoprotezione), ShareDialog, SettingsPage con sessione.
+Test aggiornati in `Auth`, `UsersCard`, `SettingsPage`, `Layout`, `uiPrimitives`.
 
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
@@ -2132,6 +2148,11 @@ in questa VM.
 
 #### Fase D — i18n ed errori strutturati (P1-8) · stima 2 giorni → 90%
 
+**Stato: completata (18/12/2026).** Stringhe visibili avvolte in `t()` con chiavi EN,
+titolo/aria-label Topbar, `docsUrl(language)`, errori `{detail,message,code,params}` con
+`ApiError`/`infer_code` e traduzione lato client (`lib/apiErrors.ts`), eventi WS localizzati.
+Test: `i18n.test.ts`, `phaseBCDE.test.tsx`, `backend/tests/test_phase_b_e.py`.
+
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
 | D1 | Estrarre le stringhe visibili restanti (`ProjectCard`, `MeshPage`, `MeshQuality`, `RunMonitoring`, `FunctionObjectsCard`, `RunSettingsCard`, `ForcesCard`, `AuthGate`, `ErrorBoundary`, `LogConsole`, `ResultsScene`, chart, viewport) e il titolo/aria-label della Topbar | file elencati, `i18n/index.ts` | `i18n.test.ts` verde; test che nessun TSX con testo visibile resti fuori da `t()` (allowlist per primitive) |
@@ -2139,6 +2160,14 @@ in questa VM.
 | D3 | `DOCS_URL` per lingua (`docs/it` vs `docs/en`), rilevamento opzionale da `navigator.language` (default IT) | `Topbar.tsx`, `i18n/index.ts` | vitest: lingua EN → link docs/en |
 
 #### Fase E — Contratto unico, split worker, prestazioni (P1-9, P1-10) · stima 3–4 giorni → 92%
+
+**Stato: completata (18/12/2026).** `backend/app/constants.py` + `/api/meta`, parità con
+`worker/constants.py`; `worker/tasks.py` diviso in `mesh_pipeline.py`, `run_pipeline.py`,
+`postprocessing.py`, `terminal.py` (106 test worker invariati); cache mesh LRU con budget,
+cache superficie, cache blob miniature; debounce Dashboard 250 ms e vista persistita;
+`signal` su `projectsApi.list`; quote upload 507 + `list_files` con `prefix`/`depth`/`exclude`;
+health con `worker`/`queue`/`disk` e timer di pulizia TTL. Test: `test_phase_b_e.py`,
+`test_results.py`, `phaseBCDE.test.tsx`.
 
 | # | Task | File | Test di accettazione |
 |---|---|---|---|

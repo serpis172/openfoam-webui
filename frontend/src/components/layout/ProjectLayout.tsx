@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, ArrowLeft, BarChart3, Box, CheckCircle2, Circle, CloudOff, FolderOpen, Grid, Layers, Loader, Play, Share2, Wind,
+  AlertTriangle, ArrowLeft, BarChart3, Box, CheckCircle2, Circle, CloudOff, FolderOpen, Grid, Layers, Loader, Play, RefreshCw, Share2, Wind,
 } from 'lucide-react'
 import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
 import { runsApi } from '@/api/runs'
+import { apiClient } from '@/api/client'
 import { useProjectStore } from '@/stores/projectStore'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useProjectPersistence } from '@/hooks/useProjectPersistence'
@@ -14,6 +15,7 @@ import { ProjectViewport } from '@/components/viewport/ProjectViewport'
 import { formatApiError } from '@/api/client'
 import { useToast } from '@/hooks/useToast'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { Button } from '@/components/ui/Button'
 import { pollWhileVisible } from '@/lib/polling'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n'
@@ -36,8 +38,7 @@ const MIN_W = 380
 const MAX_W = 760
 
 /** Workspace a tre pannelli (ROADMAP 2.1): albero dei passi (sinistra),
- * viewport 3D persistente (centro), proprieta' del passo corrente (destra).
- * Il fetch del progetto e il caricamento dello stato UI avvengono una volta. */
+ * viewport 3D persistente (centro), proprieta' del passo corrente (destra). */
 export function ProjectLayout() {
   const { projectId } = useParams<{ projectId: string }>()
   const setCurrentProject = useProjectStore((s) => s.setCurrentProject)
@@ -48,17 +49,24 @@ export function ProjectLayout() {
   const queryClient = useQueryClient()
   const saveStatus = useProjectPersistence(projectId)
   const hydrated = useWizardStore((s) => s.hydrated)
+  const loadStatus = useWizardStore((s) => s.loadStatus)
+  const loadError = useWizardStore((s) => s.loadError)
+  const reload = useWizardStore((s) => s.reload)
+  const retrySave = useWizardStore((s) => s.retrySave)
   const geometryFileName = useWizardStore((s) => s.geometryFileName)
   const bcCount = useWizardStore((s) => s.boundaryConditions.length)
-  const solver = useWizardStore((s) => s.physicsConfig.solver)
   const [editingName, setEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState('')
 
   const [width, setWidth] = useState(() => Number(localStorage.getItem('ofw.propsWidth')) || 460)
-  // La larghezza del pannello deve seguire la finestra: prima si leggeva
-  // window.innerWidth solo al render, quindi dopo un resize restava ferma.
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth)
   const dragging = useRef(false)
+
+  const saveWidth = (value: number) => {
+    const next = Math.min(MAX_W, Math.max(MIN_W, value))
+    setWidth(next)
+    localStorage.setItem('ofw.propsWidth', String(next))
+  }
 
   useEffect(() => {
     const onResize = () => setViewportWidth(window.innerWidth)
@@ -66,7 +74,7 @@ export function ProjectLayout() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => projectsApi.get(projectId!),
     enabled: !!projectId,
@@ -75,6 +83,16 @@ export function ProjectLayout() {
   const runsQ = useQuery({
     queryKey: ['runs', projectId], queryFn: () => runsApi.list(projectId!), enabled: !!projectId,
     refetchInterval: pollWhileVisible((q) => ((q.state.data as any[] | undefined)?.some((r) => !['completed', 'failed', 'cancelled'].includes(r.status)) ? 3000 : 10000)),
+  })
+  const geometryFilesQ = useQuery({
+    queryKey: ['geometryFiles', projectId],
+    queryFn: async () => {
+      const res = await apiClient.get<{ files: { path: string }[] }>(`/files/${projectId}/list`, {
+        params: { prefix: 'constant/triSurface' },
+      })
+      return res.data.files ?? []
+    },
+    enabled: !!projectId,
   })
 
   useEffect(() => {
@@ -98,20 +116,52 @@ export function ProjectLayout() {
   }, [width])
 
   if (!projectId) return <Navigate to="/projects" replace />
+
+  if (loadStatus === 'error') {
+    return (
+      <div className="h-full flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <AlertTriangle className="w-8 h-8 text-bad-strong" />
+        <h2 className="text-lg font-semibold">{t('Impossibile caricare lo stato del progetto')}</h2>
+        <p className="text-sm text-muted-foreground max-w-md">{loadError}</p>
+        <div className="flex gap-2">
+          <Button onClick={reload} className="gap-2"><RefreshCw className="w-4 h-4" /> {t('Riprova')}</Button>
+          <Link to="/projects" className="inline-flex items-center rounded-md border px-3 py-2 text-sm">{t('Torna ai progetti')}</Link>
+        </div>
+      </div>
+    )
+  }
+
   if (isLoading || !hydrated) {
     return <div className="flex items-center justify-center h-full gap-2 text-muted-foreground"><Loader className="w-5 h-5 animate-spin" /> {t('Caricamento progetto…')}</div>
   }
-  if (isError || !data?.meta) return <Navigate to="/projects" replace />
+
+  if (isError || !data?.meta) {
+    return (
+      <div className="h-full flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <AlertTriangle className="w-8 h-8 text-bad-strong" />
+        <h2 className="text-lg font-semibold">{t('Impossibile aprire il progetto')}</h2>
+        <p className="text-sm text-muted-foreground max-w-md">{formatApiError(error)}</p>
+        <div className="flex gap-2">
+          <Button onClick={() => refetch()} className="gap-2"><RefreshCw className="w-4 h-4" /> {t('Riprova')}</Button>
+          <Link to="/projects" className="inline-flex items-center rounded-md border px-3 py-2 text-sm">{t('Torna ai progetti')}</Link>
+        </div>
+      </div>
+    )
+  }
 
   const lastRun = runsQ.data?.[0]
-  const state: Record<string, StepState> = {
-    geometry: geometryFileName ? 'done' : 'todo',
+  const physicsConfigured = Boolean((data.config as { physics?: { solver?: string } } | undefined)?.physics?.solver)
+  const geometryExists = geometryFileName
+    ? (geometryFilesQ.data ? geometryFilesQ.data.some((f) => f.path.split('/').pop() === geometryFileName) : true)
+    : false
+  const state: Record<string, StepState | undefined> = {
+    geometry: geometryExists ? 'done' : 'todo',
     mesh: meshQ.data?.status === 'ready' ? (meshQ.data.valid === false ? 'warn' : 'done') : 'todo',
-    physics: solver !== 'simpleFoam' ? 'done' : 'todo',
+    physics: physicsConfigured ? 'done' : 'todo',
     'boundary-conditions': bcCount > 0 ? 'done' : 'todo',
     runs: !lastRun ? 'todo' : ['queued', 'preparing', 'meshing', 'running', 'postprocessing'].includes(lastRun.status) ? 'busy' : lastRun.status === 'completed' ? 'done' : 'warn',
     results: lastRun?.status === 'completed' ? 'done' : 'todo',
-    files: 'todo',
+    files: undefined, // passo informativo: nessun pallino di stato
   }
 
   return (
@@ -133,8 +183,6 @@ export function ProjectLayout() {
                   await queryClient.invalidateQueries({ queryKey: ['project', projectId] })
                   await queryClient.invalidateQueries({ queryKey: ['projects'] })
                 } catch (e) {
-                  // 409 (job in corso) o 500: senza messaggio il nome tornava
-                  // vecchio al reload senza spiegazione.
                   toast({
                     title: t('Rinomina non riuscita'),
                     description: formatApiError(e),
@@ -163,7 +211,19 @@ export function ProjectLayout() {
         <span className={cn('flex items-center gap-1 text-xs', saveStatus === 'error' ? 'text-bad' : 'text-slate-400')}>
           {saveStatus === 'saving' && <><Loader className="w-3 h-3 animate-spin" /> {t('Salvataggio…')}</>}
           {saveStatus === 'saved' && <><CheckCircle2 className="w-3 h-3 text-ok" /> {t('Salvato')}</>}
-          {saveStatus === 'error' && <><CloudOff className="w-3 h-3" /> {t('Salvataggio non riuscito')}</>}
+          {saveStatus === 'error' && (
+            <>
+              <CloudOff className="w-3 h-3" /> {t('Salvataggio non riuscito')}
+              <button
+                className="ml-1 underline hover:text-white"
+                onClick={retrySave}
+                title={t('Riprova salvataggio')}
+                aria-label={t('Riprova salvataggio')}
+              >
+                {t('Riprova')}
+              </button>
+            </>
+          )}
         </span>
       </div>
 
@@ -200,9 +260,21 @@ export function ProjectLayout() {
         <div className="flex-1 min-w-0 h-64 lg:h-auto"><ProjectViewport projectId={projectId} /></div>
 
         <div
-          className="hidden lg:block w-1 cursor-col-resize bg-black/20 hover:bg-ok/60 transition-colors"
+          className="hidden lg:block w-1 cursor-col-resize bg-black/20 hover:bg-ok/60 focus:bg-ok/60 focus:outline-none transition-colors"
           onMouseDown={() => { dragging.current = true; document.body.style.cursor = 'col-resize' }}
-          role="separator" aria-orientation="vertical" aria-label={t('Ridimensiona pannello proprietà')}
+          role="separator"
+          tabIndex={0}
+          aria-orientation="vertical"
+          aria-label={t('Ridimensiona pannello proprietà')}
+          aria-valuenow={width}
+          aria-valuemin={MIN_W}
+          aria-valuemax={MAX_W}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') { e.preventDefault(); saveWidth(width + 20) }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); saveWidth(width - 20) }
+            else if (e.key === 'Home') { e.preventDefault(); saveWidth(MIN_W) }
+            else if (e.key === 'End') { e.preventDefault(); saveWidth(MAX_W) }
+          }}
         />
         <aside className="dark panel-dark shrink-0 overflow-y-auto lg:h-auto flex-1 lg:flex-none" style={{ width: viewportWidth >= 1024 ? width : undefined }}>
           <ErrorBoundary>

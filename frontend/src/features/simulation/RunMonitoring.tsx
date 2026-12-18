@@ -7,6 +7,7 @@ import { LogViewer } from '@/components/panels/LogViewer'
 import { runsApi } from '@/api/runs'
 import { useCaseEvents } from '@/hooks/useCaseEvents'
 import { pollWhileVisible } from '@/lib/polling'
+import { useI18n } from '@/i18n'
 
 interface RunMonitoringProps {
   projectId: string
@@ -15,6 +16,7 @@ interface RunMonitoringProps {
 /** Monitoraggio live: WebSocket (nessun polling) quando connessa; se cade
  * o il server non la espone, ripiega sul polling REST a bassa frequenza. */
 export function RunMonitoring({ projectId }: RunMonitoringProps) {
+  const { t } = useI18n()
   const queryClient = useQueryClient()
   const events = useCaseEvents(projectId)
 
@@ -35,9 +37,9 @@ export function RunMonitoring({ projectId }: RunMonitoringProps) {
     <div className="space-y-3">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         {events.connected ? (
-          <><Radio className="w-3.5 h-3.5 text-ok-strong" /> Live (WebSocket){events.step ? ` · step: ${events.step}` : ''}</>
+          <><Radio className="w-3.5 h-3.5 text-ok-strong" /> {t('Live (WebSocket)')}{events.step ? ` · ${t('step')}: ${events.step}` : ''}</>
         ) : (
-          <><WifiOff className="w-3.5 h-3.5" /> Aggiornamento periodico (WebSocket non connessa)</>
+          <><WifiOff className="w-3.5 h-3.5" /> {t('Aggiornamento periodico (WebSocket non connessa)')}</>
         )}
       </div>
       {events.error && (
@@ -46,11 +48,11 @@ export function RunMonitoring({ projectId }: RunMonitoringProps) {
         </div>
       )}
       <Card>
-        <CardHeader><CardTitle>Residui iniziali</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{t('Residui iniziali')}</CardTitle></CardHeader>
         <CardContent><ResidualsChart residuals={liveResiduals} /></CardContent>
       </Card>
       <Card>
-        <CardHeader><CardTitle>Log</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{t('Log')}</CardTitle></CardHeader>
         <CardContent>
           <LogViewer
             projectId={projectId}

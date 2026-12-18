@@ -1,15 +1,30 @@
+import asyncio
 import logging
+import shutil
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import sessions
 from app.config import settings
-from app.routers import auth, cases, files, geometry, jobs, results, terminal, users, validation
-from app.security import require_auth, require_case_access
+from app.errors import error_payload
+from app.routers import (
+    auth,
+    cases,
+    files,
+    geometry,
+    jobs,
+    meta,
+    results,
+    terminal,
+    users,
+    validation,
+)
+from app.security import csrf_allowed, require_auth, require_case_access
 from app.version import __version__
 
 logging.basicConfig(
@@ -30,21 +45,99 @@ def check_production_settings() -> None:
     """Blocca l'avvio in produzione con una configurazione aperta.
 
     Un container che parte "sano" senza API_KEY e con CORS '*' espone
-    l'esecuzione di OpenFOAM a chiunque raggiunga la porta. Meglio un
-    errore chiaro all'avvio che un servizio silenziosamente insicuro.
+    l'esecuzione di OpenFOAM a chiunque raggiunga la porta. Serve anche
+    almeno una credenziale di accesso (AUTH_PASSWORD/HASH o un utente in
+    users.json), altrimenti l'API e' protetta ma nessuno puo' usarla.
+    Meglio un errore chiaro all'avvio che un servizio silenziosamente insicuro.
     """
-    if settings.app_env.strip().lower() not in {"production", "prod"}:
+    if not settings.is_production:
         return
     problems = []
     if not settings.api_key:
         problems.append("API_KEY non impostata")
+    if not sessions.has_configured_credentials():
+        problems.append(
+            "nessuna credenziale utente: imposta AUTH_PASSWORD o AUTH_PASSWORD_HASH "
+            "(oppure crea un utente in users.json)"
+        )
     if "*" in [o.strip() for o in settings.cors_origins.split(",") if o.strip()]:
         problems.append("CORS_ORIGINS non puo' essere '*'")
     if problems:
         raise RuntimeError("Configurazione di produzione non valida: " + "; ".join(problems))
+    if not settings.session_cookie_secure:
+        logging.warning(
+            "SESSION_COOKIE_SECURE=false in produzione: attivalo quando il "
+            "servizio gira dietro HTTPS."
+        )
 
 
 check_production_settings()
+
+# Header di sicurezza comuni a tutte le risposte. La CSP consente solo
+# risorse della stessa origine (piu' blob/data per modelli e icone), nessuno
+# script inline e nessun framing da altri siti.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+    "Content-Security-Policy": (
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; font-src 'self' data:; "
+        "connect-src 'self' ws: wss:; worker-src 'self' blob:; "
+        "object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+    ),
+}
+
+
+def _apply_security_headers(request: Request, response) -> None:
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if settings.is_production:
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    path = request.url.path
+    if path.startswith("/assets/"):
+        response.headers.setdefault(
+            "Cache-Control", "public, max-age=31536000, immutable"
+        )
+    else:
+        # index.html, fallback SPA e API: mai in cache (build e dati cambiano)
+        response.headers.setdefault("Cache-Control", "no-store")
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    path = request.url.path
+    if settings.is_production and (
+        path in {"/docs", "/redoc", "/openapi.json"} or path.startswith("/docs/")
+    ):
+        response = JSONResponse({"detail": "Not found"}, status_code=404)
+        _apply_security_headers(request, response)
+        return response
+    if path.startswith("/api/") and not csrf_allowed(request):
+        response = JSONResponse(
+            {"detail": "Richiesta cross-origin bloccata", "code": "csrf.blocked"},
+            status_code=403,
+        )
+        _apply_security_headers(request, response)
+        return response
+    # Limite di body: upload fino a MAX_UPLOAD_MB + margine per multipart.
+    content_length = request.headers.get("content-length")
+    if content_length and content_length.isdigit():
+        limit = settings.max_upload_mb * 1024 * 1024 + 64 * 1024 * 1024
+        if int(content_length) > limit:
+            response = JSONResponse(
+                {"detail": "Richiesta troppo grande", "code": "file.too_large"},
+                status_code=413,
+            )
+            _apply_security_headers(request, response)
+            return response
+    response = await call_next(request)
+    _apply_security_headers(request, response)
+    return response
+
 
 # ponytail: allow_origins=["*"] + allow_credentials=True e' un mix pericoloso
 # (e i browser lo rifiutano comunque). Credenziali solo con origini esplicite.
@@ -83,21 +176,102 @@ def reconcile_run_history_on_startup() -> None:
         logging.warning("Riconciliazione run all'avvio fallita: %s", exc)
 
 
+def cleanup_scheduler_enabled() -> bool:
+    """True se la pulizia TTL periodica e' attiva (timer API)."""
+    return settings.case_cleanup_interval_seconds > 0
+
+
+def _run_cleanup_once() -> int:
+    from app.routers.cases import cleanup_old_cases
+
+    removed = cleanup_old_cases()
+    if removed:
+        logging.info("Pulizia periodica: rimossi %d casi vecchi", len(removed))
+    return len(removed)
+
+
+@app.on_event("startup")
+async def start_cleanup_scheduler() -> None:
+    """Timer API: ripete la pulizia TTL senza dipendere da Celery beat."""
+    if not cleanup_scheduler_enabled():
+        return
+    interval = max(60, int(settings.case_cleanup_interval_seconds))
+
+    async def loop() -> None:
+        while True:
+            await asyncio.sleep(interval)
+            try:
+                await asyncio.to_thread(_run_cleanup_once)
+            except Exception as exc:  # la pulizia non deve fermare l'API
+                logging.warning("Pulizia periodica fallita: %s", exc)
+
+    app.state.cleanup_task = asyncio.create_task(loop())
+
+
+@app.on_event("shutdown")
+async def stop_cleanup_scheduler() -> None:
+    task = getattr(app.state, "cleanup_task", None)
+    if task is not None:
+        task.cancel()
+
+
 @app.get("/api/health")
 def health():
     """Liveness (sempre 200 se il processo risponde) + stato di Redis, da cui
-    dipendono code, lock e WebSocket: se e' giu' la UI puo' avvisare."""
+    dipendono code, lock e WebSocket: se e' giu' la UI puo' avvisare.
+    Include anche worker Celery, lunghezza coda e spazio disco."""
     try:
-        redis_ok = bool(sessions.redis_client().ping())
+        r = sessions.redis_client()
+        redis_ok = bool(r.ping())
     except Exception:
+        r = None
         redis_ok = False
+
+    queue = None
+    worker_online = False
+    if redis_ok and r is not None:
+        try:
+            queue = int(r.llen("celery"))
+        except Exception:
+            queue = None
+        try:
+            from app.celery_app import celery_app
+
+            worker_online = bool(celery_app.control.ping(timeout=0.25))
+        except Exception:
+            worker_online = False
+
+    disk = None
+    try:
+        usage = shutil.disk_usage(settings.data_root)
+        disk = {
+            "free_mb": int(usage.free / (1024 * 1024)),
+            "total_mb": int(usage.total / (1024 * 1024)),
+            "used_percent": round(100 * usage.used / usage.total, 1) if usage.total else 0,
+        }
+    except OSError:
+        disk = None
+
     return {
         "status": "ok",
         "app": "OpenFOAM Web UI",
         "version": __version__,
         "redis": redis_ok,
+        "worker": worker_online,
+        "queue": queue,
+        "disk": disk,
         "auth_required": bool(settings.api_key) or sessions.auth_enabled(),
     }
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    """Aggiunge code/message/params stabili a ogni errore HTTP."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content=error_payload(exc),
+        headers=getattr(exc, "headers", None),
+    )
 
 
 @app.exception_handler(Exception)
@@ -126,6 +300,7 @@ app.include_router(results.router, prefix="/api/results", dependencies=_case_aut
 app.include_router(validation.router, prefix="/api/validation", dependencies=_case_auth)
 app.include_router(terminal.router, prefix="/api/terminal", dependencies=_case_auth)
 app.include_router(users.router, prefix="/api/users", dependencies=_auth)
+app.include_router(meta.router, prefix="/api/meta", dependencies=_auth)
 
 if sessions.auth_enabled() and not sessions.has_credentials():
     logging.warning(

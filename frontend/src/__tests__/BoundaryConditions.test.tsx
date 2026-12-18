@@ -30,7 +30,7 @@ describe('BoundaryConditionsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Wall Parete con no-slip/ }))
     expect(screen.getByText('Modifica Boundary Condition')).toBeTruthy()
 
-    const dialog = container.querySelector('.fixed.inset-0') as HTMLElement
+    const dialog = document.querySelector('.fixed.inset-0') as HTMLElement
     fireEvent.change(dialog.querySelector('input')!, { target: { value: 'Parete test' } })
     const patchSelect = dialog.querySelectorAll('select')[0] as HTMLSelectElement
     fireEvent.change(patchSelect, { target: { value: 'walls' } })
@@ -53,7 +53,7 @@ describe('BoundaryConditionsPage', () => {
     const { container } = render(<BoundaryConditionsPage />)
 
     fireEvent.click(screen.getByText('Pressure Outlet'))
-    const dialog = container.querySelector('.fixed.inset-0') as HTMLElement
+    const dialog = document.querySelector('.fixed.inset-0') as HTMLElement
     const save = screen.getByText('Salva').closest('button') as HTMLButtonElement
     expect(save.disabled).toBe(true)
 
@@ -98,7 +98,7 @@ describe('BoundaryConditionsPage', () => {
     fireEvent.click(edit)
     expect(screen.getByText('Modifica Boundary Condition')).toBeTruthy()
 
-    const dialog = container.querySelector('.fixed.inset-0') as HTMLElement
+    const dialog = document.querySelector('.fixed.inset-0') as HTMLElement
     fireEvent.change(dialog.querySelector('input')!, { target: { value: 'Pareti nuove' } })
     fireEvent.click(screen.getByText('Salva'))
 
@@ -148,7 +148,9 @@ describe('BCEditDialog', () => {
       onSave,
       ...overrides,
     }
-    return { props, onSave, onOpenChange, ...render(<BCEditDialog {...props} />) }
+    render(<BCEditDialog {...props} />)
+    // il Dialog ora usa un portal su document.body
+    return { props, onSave, onOpenChange, container: document.body as HTMLElement }
   }
 
   it('salva nome, patch e velocità di un velocity inlet', () => {

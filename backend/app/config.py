@@ -17,6 +17,14 @@ class Settings(BaseSettings):
 
     max_upload_mb: int = 2048
     max_cases: int = 100
+    # Quote di archiviazione (0 = illimitata). Per caso e per DATA_ROOT.
+    max_case_storage_mb: int = 4096
+    max_total_storage_mb: int = 0
+    # Cache mesh dei risultati (E3): voci e budget di memoria.
+    results_cache_max_entries: int = 4
+    results_cache_budget_mb: int = 1024
+    # Pulizia TTL periodica (E7): secondi tra un giro e l'altro, 0 disattiva.
+    case_cleanup_interval_seconds: int = 3600
     job_timeout_seconds: int = 86400
     # Storico Celery nel result backend: quello che scade viene comunque
     # ricoperto dallo stato terminale persistito in case.json.
@@ -47,6 +55,13 @@ class Settings(BaseSettings):
     # dell'API (anche in dev, grazie al proxy di Vite), quindi il default
     # aperto non serviva a nulla.
     cors_origins: str = ""
+    # IP o reti CIDR dei reverse proxy fidati, separati da virgola. Solo se
+    # la connessione arriva da uno di questi si usa X-Forwarded-For per
+    # l'IP reale del client (rate limit login e log).
+    trusted_proxies: str = ""
+    # Origini ammesse per le mutazioni anche se diverse da Host (es. UI su
+    # un dominio separato servita dietro reverse proxy).
+    csrf_enabled: bool = True
     allowed_geometry_extensions: str = ".stl,.obj,.vtk,.vtp"
 
     @property
@@ -60,6 +75,14 @@ class Settings(BaseSettings):
             for ext in self.allowed_geometry_extensions.split(",")
             if ext.strip()
         }
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.strip().lower() in {"production", "prod"}
+
+    @property
+    def trusted_proxies_list(self) -> list[str]:
+        return [p.strip() for p in self.trusted_proxies.split(",") if p.strip()]
 
 
 settings = Settings()

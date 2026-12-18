@@ -1,8 +1,8 @@
 import { create } from 'zustand'
 import { authApi } from '@/api/auth'
-import { ApiError } from '@/api/client'
+import { ApiError, formatApiError } from '@/api/client'
 
-type AuthStatus = 'checking' | 'authenticated' | 'anonymous'
+type AuthStatus = 'checking' | 'authenticated' | 'anonymous' | 'offline'
 
 interface AuthState {
   status: AuthStatus
@@ -29,6 +29,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   busy: false,
 
   check: async () => {
+    set({ status: 'checking', error: null })
     try {
       const session = await authApi.session()
       set({
@@ -56,7 +57,13 @@ export const useAuthStore = create<AuthState>((set) => ({
         }
       }
     } catch (error) {
-      set({ status: 'anonymous', error: null })
+      // Sessione non verificabile (rete/502): NON aprire l'app e non
+      // mostrare il login come se fosse un 401. AuthGate offre Riprova.
+      if (error instanceof ApiError && error.status === 401) {
+        set({ status: 'anonymous', required: true, error: null })
+      } else {
+        set({ status: 'offline', error: formatApiError(error) })
+      }
     }
   },
 

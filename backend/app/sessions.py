@@ -28,6 +28,7 @@ import redis
 from app.config import settings
 
 SESSION_COOKIE = "ofweb_session"
+CSRF_COOKIE = "ofweb_csrf"
 SESSION_PREFIX = "ofweb:session:"
 ATTEMPTS_PREFIX = "ofweb:login-attempts:"
 
@@ -43,6 +44,9 @@ _memory_attempts: dict[str, list[float]] = {}
 
 MAX_LOGIN_ATTEMPTS = 10
 LOGIN_ATTEMPT_WINDOW_SECONDS = 300
+# Backoff: dopo il tetto, ogni tentativo fallito in piu' allunga il blocco.
+LOGIN_BACKOFF_STEP_SECONDS = 30
+LOGIN_ATTEMPTS_RETENTION_SECONDS = 3600
 
 # Un solo client (e pool) per processo e un PING con cache breve: prima ogni
 # richiesta autenticata creava un client e faceva PING a Redis. Il PING resta
@@ -174,6 +178,21 @@ def _configured_password_hash() -> str | None:
     return None
 
 
+def has_configured_credentials() -> bool:
+    """Credenziali presenti senza cache: AUTH_PASSWORD/HASH o utenti locali.
+
+    Usata dai controlli di avvio in produzione: deve vedere i valori correnti
+    delle impostazioni, non il risultato in cache di scrypt.
+    """
+
+    if settings.auth_password or settings.auth_password_hash:
+        return True
+
+    from app import users
+
+    return users.has_any_enabled_user()
+
+
 def has_credentials() -> bool:
     """True se una password (in chiaro o hash) e' configurata.
 
@@ -223,10 +242,14 @@ def create_session(username: str) -> dict:
     token = secrets.token_urlsafe(32)
     ttl = max(60, int(settings.session_ttl_hours * 3600))
     now = int(time.time())
+
+    from app import users
+
     record = {
         "username": username,
         "created_at": now,
         "expires_at": now + ttl,
+        "auth_version": users.auth_version_for(username),
     }
 
     client = _redis_or_none()
@@ -280,32 +303,46 @@ def delete_session(token: str | None) -> None:
     _memory_sessions.pop(token, None)
 
 
-def too_many_attempts(client_key: str) -> bool:
-    """Rate limit semplice per IP: 10 tentativi ogni 5 minuti.
-
-    Senza, una password anche decente e' attaccabile a dizionario via HTTP
-    in pochi minuti. Non e' un WAF, e' il minimo per non regalare la
-    forza bruta.
-    """
-
-    now = time.time()
-    cutoff = now - LOGIN_ATTEMPT_WINDOW_SECONDS
-
+def _recent_attempts(client_key: str, now: float) -> list[float]:
+    cutoff = now - LOGIN_ATTEMPTS_RETENTION_SECONDS
     client = _redis_or_none()
     if client is not None:
         try:
             key = ATTEMPTS_PREFIX + client_key
-            pipe = client.pipeline()
-            pipe.zremrangebyscore(key, 0, cutoff)
-            pipe.zcard(key)
-            _, count = pipe.execute()
-            return int(count) >= MAX_LOGIN_ATTEMPTS
+            client.zremrangebyscore(key, 0, cutoff)
+            rows = client.zrange(key, 0, -1, withscores=True)
+            return sorted(float(score) for _, score in rows)
         except Exception:
             pass
-
     attempts = [t for t in _memory_attempts.get(client_key, []) if t >= cutoff]
-    _memory_attempts[client_key] = attempts
-    return len(attempts) >= MAX_LOGIN_ATTEMPTS
+    if attempts:
+        _memory_attempts[client_key] = attempts
+    else:
+        _memory_attempts.pop(client_key, None)
+    return attempts
+
+
+def login_retry_after(client_key: str) -> int:
+    """Secondi da attendere prima di un nuovo tentativo (0 = consentito).
+
+    Finestra scorrevole di MAX_LOGIN_ATTEMPTS tentativi ogni
+    LOGIN_ATTEMPT_WINDOW_SECONDS; oltre il tetto ogni tentativo recente in
+    piu' aggiunge LOGIN_BACKOFF_STEP_SECONDS al blocco.
+    """
+    now = time.time()
+    attempts = _recent_attempts(client_key, now)
+    in_window = [t for t in attempts if t >= now - LOGIN_ATTEMPT_WINDOW_SECONDS]
+    if len(in_window) < MAX_LOGIN_ATTEMPTS:
+        return 0
+    excess = min(max(0, len(attempts) - MAX_LOGIN_ATTEMPTS), 20)
+    blocked_until = max(in_window) + LOGIN_ATTEMPT_WINDOW_SECONDS + excess * LOGIN_BACKOFF_STEP_SECONDS
+    return max(1, int(blocked_until - now))
+
+
+def too_many_attempts(client_key: str) -> bool:
+    """Rate limit per chiave: 10 tentativi ogni 5 minuti, poi backoff."""
+
+    return login_retry_after(client_key) > 0
 
 
 def register_failed_attempt(client_key: str) -> None:
@@ -317,7 +354,7 @@ def register_failed_attempt(client_key: str) -> None:
             key = ATTEMPTS_PREFIX + client_key
             pipe = client.pipeline()
             pipe.zadd(key, {f"{now}-{secrets.token_hex(4)}": now})
-            pipe.expire(key, LOGIN_ATTEMPT_WINDOW_SECONDS)
+            pipe.expire(key, LOGIN_ATTEMPTS_RETENTION_SECONDS)
             pipe.execute()
             return
         except Exception:

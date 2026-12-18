@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { translateErrorCode } from '@/lib/apiErrors'
 
 const API_BASE = '/api'
 // Nessuna chiave API nel bundle: il browser usa il cookie di sessione
@@ -7,7 +8,13 @@ const API_BASE = '/api'
 
 export function formatApiError(err: unknown): string {
   const anyErr = err as any
-  const detail = anyErr?.detail ?? anyErr?.response?.data?.detail ?? anyErr?.response?.data
+  const data = anyErr?.response?.data
+  const code = anyErr?.code ?? (typeof data === 'object' && data !== null ? data.code : undefined)
+  if (typeof code === 'string' && code !== 'error') {
+    const translated = translateErrorCode(code)
+    if (translated) return translated
+  }
+  const detail = anyErr?.detail ?? data?.detail ?? data
   if (typeof detail === 'string' && detail.trim()) return detail
   if (Array.isArray(detail)) {
     const parts = detail
@@ -37,6 +44,7 @@ export class ApiError extends Error {
     message: string,
     readonly status?: number,
     readonly detail?: unknown,
+    readonly code?: string,
   ) {
     super(message)
     this.name = 'ApiError'
@@ -60,7 +68,8 @@ apiClient.interceptors.response.use(
   (error) => {
     const status = error.response?.status
     const detail = error.response?.data?.detail
-    const message = formatApiError({ detail, response: error.response, message: error.message })
+    const code = error.response?.data?.code
+    const message = formatApiError({ detail, code, response: error.response, message: error.message })
     console.error('API Error:', message)
 
     // 401 = sessione scaduta/revocata. L'evento evita un import circolare
@@ -69,12 +78,16 @@ apiClient.interceptors.response.use(
       window.dispatchEvent(new CustomEvent('auth:unauthorized'))
     }
 
-    return Promise.reject(new ApiError(message, status, detail))
+    return Promise.reject(new ApiError(message, status, detail, code))
   }
 )
 
-export async function get<T>(url: string, params?: Record<string, any>): Promise<T> {
-  const response = await apiClient.get<T>(url, { params })
+export async function get<T>(
+  url: string,
+  params?: Record<string, any>,
+  config?: { signal?: AbortSignal; timeout?: number },
+): Promise<T> {
+  const response = await apiClient.get<T>(url, { params, ...config })
   return response.data
 }
 
