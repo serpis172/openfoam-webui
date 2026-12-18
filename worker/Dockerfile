@@ -58,7 +58,7 @@ RUN bash -lc 'source /opt/openfoam2406/etc/bashrc; set -e; \
     rm -rf /tmp/cfmesh; \
     git clone --depth 1 https://github.com/Codeynamics/cfMesh-Installation-v2406.git /tmp/cfmesh; \
     cd /tmp/cfmesh; \
-    ./Allwmake; \
+    bash ./Allwmake; \
     if [ -x "$$FOAM_USER_APPBIN/cartesianMesh" ]; then cp "$$FOAM_USER_APPBIN/cartesianMesh" "$$FOAM_APPBIN/"; fi; \
     if [ -d "$$FOAM_USER_LIBBIN" ]; then cp -n "$$FOAM_USER_LIBBIN"/* "$$FOAM_LIBBIN/" 2>/dev/null || true; fi; \
     cartesianMesh -help >/dev/null' \
