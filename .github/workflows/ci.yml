@@ -268,4 +268,17 @@ jobs:
         run: docker compose build api
       - name: Build stack completo (solo main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: docker compose build
+        run: |
+          set -o pipefail
+          # In caso di errore l'ultima parte del log viene ripubblicata come
+          # annotazione: il log del job richiede un login, l'annotazione no.
+          if ! docker compose build --progress=plain 2>&1 | tee /tmp/docker-build.log; then
+            python3 - <<'PY'
+          import pathlib
+          text = pathlib.Path("/tmp/docker-build.log").read_text(errors="replace")
+          lines = [ln for ln in text.splitlines() if ln.strip()][-80:]
+          msg = "\n".join(lines)[-6000:].replace("%", "%25").replace("\n", "%0A")
+          print(f"::error title=Docker build failure::{msg}")
+          PY
+            exit 1
+          fi

@@ -68,7 +68,9 @@ WORKDIR /app
 
 # Installa dipendenze Python
 COPY requirements.txt .
-RUN pip3 install --no-cache-dir -r requirements.txt
+# Ubuntu 24.04+ segna l'ambiente Python di sistema come esternamente gestito
+# (PEP 668): senza questo flag `pip3 install` si rifiuta di installare.
+RUN pip3 install --break-system-packages --no-cache-dir -r requirements.txt
 
 COPY tasks.py constants.py postprocessing.py mesh_pipeline.py run_pipeline.py terminal.py case_lock.py fsutil.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
 
