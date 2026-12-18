@@ -109,7 +109,7 @@ def test_api_docs_cover_auth_roles_errors_and_websocket(doc):
 
 def expected_versions() -> list[str]:
     return [
-        "python:3.15-slim",
+        "python:3.12-slim",
         "node:26-slim",
         "ubuntu:26.04",
         "nvidia/cuda:13.5.0-devel-ubuntu22.04",
@@ -174,7 +174,7 @@ STALE_PHRASES = (
     "UI language is Italian",
     "The UI language is Italian",
     "solo in italiano",
-    "python:3.12-slim",
+    "python:3.15-slim",
     "OpenFOAM 2412",
 )
 

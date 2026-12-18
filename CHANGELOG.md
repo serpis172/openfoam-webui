@@ -38,7 +38,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   `bash -c 'source "$1"; ...'`: OpenFOAM inoltra `"$@"` a `config.sh/setup` e con il percorso di
   bashrc in `$1` richiama se stesso fino allo stack overflow. `foam_command` e i test di integrazione
   ora azzerano i parametri posizionali prima di `source`; il job `openfoam-integration` pubblica
-  l'estratto dei fallimenti come annotazione; docker compose copia `.env.example` in `.env`.
+  l'estratto dei fallimenti come annotazione; docker compose copia `.env.example` in `.env` e
+  `backend/Dockerfile` usa `python:3.12-slim` (le dipendenze pinnate non hanno ruote per 3.15).
 - **14° ciclo — race case.json e indice metadati per list_cases**: lock su file
   (`case_json_lock` in `fsutil`, rientrante nello stesso thread) attorno a ogni
   read-modify-write di `case.json` (API e worker); cache dei metadati per caso

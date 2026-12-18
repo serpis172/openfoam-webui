@@ -20,7 +20,9 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- API -----------------------------------------------------------------
-FROM python:3.15-slim
+# Python 3.12: le dipendenze pinnate (numpy <2.3, pydantic-core 2.14.4)
+# hanno ruote pronte per 3.12; su 3.15 mancano e la build fallisce.
+FROM python:3.12-slim
 
 WORKDIR /app
 
