@@ -40,7 +40,7 @@ ENV PATH=/opt/openfoam2406/platforms/linux64GccDPInt32Opt/bin:$PATH
 RUN if [ ! -e /opt/openfoam2406/etc/bashrc ] && [ -d /usr/lib/openfoam/openfoam2406 ]; then \
         ln -s /usr/lib/openfoam/openfoam2406 /opt/openfoam2406; \
     fi \
-    && bash -c 'source "$OPENFOAM_BASHRC" && blockMesh -help >/dev/null && cartesianMesh -help >/dev/null' \
+    && bash -c 'source "$OPENFOAM_BASHRC"; blockMesh -help >/dev/null' \
     || (echo "ERRORE: OpenFOAM non utilizzabile via $OPENFOAM_BASHRC" >&2; exit 1)
 
 # cfMesh (terzo mesher). Compilato dal fork portato a OpenFOAM v2406:
@@ -54,8 +54,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN bash -lc 'set -e; \
-    source /opt/openfoam2406/etc/bashrc; \
+RUN bash -lc 'source /opt/openfoam2406/etc/bashrc; set -e; \
     rm -rf /tmp/cfmesh; \
     git clone --depth 1 https://github.com/Codeynamics/cfMesh-Installation-v2406.git /tmp/cfmesh; \
     cd /tmp/cfmesh; \
