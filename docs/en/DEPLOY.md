@@ -228,7 +228,7 @@ release removes Python files, rebuild without cache
   permissions.
 - The GPU container is experimental: Ubuntu 22.04 with CUDA 13.5, no cfMesh and
   not aligned with the main worker image.
-- The worker image checks `cartesianMesh -help` at build time (cfMesh is in
-  the OpenFOAM ESI v2406 package); the binary has not yet been verified on a
-  real run (see [known limitations](README.md#known-limitations)).
+- The worker image checks `cartesianMesh -help` at build time, and the
+  `cfmesh-runtime` CI job runs `cartesianMesh` + `checkMesh` on a demo STL
+  inside the final image (cfMesh is in the OpenFOAM ESI v2406 package).
 - Backups do not include `.env`: keep it separately, encrypted.

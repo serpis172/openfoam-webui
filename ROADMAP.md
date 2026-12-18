@@ -37,10 +37,10 @@ pesate del 15° ciclo, §15.8). Nessun P0/P1 di prodotto e sicurezza e' aperto.
 
 **Fase G — Verifica reale (97–98%)**, eseguibile solo su macchina vera:
 
-1. `docker compose build` verde su PR e job cfMesh reale su STL demo con
-   `checkMesh` > 0 celle (cfMesh e' nel pacchetto OpenFOAM ESI v2406 e
-   `worker/Dockerfile` verifica `cartesianMesh -help` in build, ma non e'
-   ancora stato verificato su una run reale).
+1. ~~Job cfMesh reale su STL demo con `checkMesh` > 0 celle~~: fatto. Il job
+   `cfmesh-runtime` esegue `cartesianMesh` + `checkMesh` dentro l'immagine
+   worker su `main` (run verde sul commit `f16c8cc`). Resta la build
+   `docker compose build` su PR (oggi il job `docker` gira solo su `main`).
 2. `make check-real` su macchina con OpenFOAM: controlli verdi, report in
    `reports/`.
 3. Matrice integrazione: cfMesh, wedge, 2D, LES/DES, interFoam, buoyant,
@@ -427,7 +427,9 @@ passaggio di `"$@"` a `source`; il wrapper ora azzera i parametri), `e2e`
 
 #### Fase G — Verifica reale (P2-3, P2-1, P2-4) · 1 settimana + hardware → 97–98%
 
-1. `docker compose build` verde su PR + **job cfMesh reale** su STL demo con `checkMesh` > 0 celle.
+1. ~~**Job cfMesh reale** su STL demo con `checkMesh` > 0 celle~~: fatto, job
+   `cfmesh-runtime` verde in CI su `main` (commit `f16c8cc`). Resta
+   `docker compose build` verde su PR (oggi gira solo su `main`).
 2. `make check-real` su macchina con OpenFOAM: controlli verdi, report in `reports/`.
 3. Matrice integrazione: cfMesh, wedge, 2D, LES/DES, interFoam, buoyant, rho*, pimple + MPI.
 4. E2E autenticato in CI: login/logout, ruoli, condivisione, upload, dialoghi (Escape/focus),

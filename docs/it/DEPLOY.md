@@ -228,7 +228,7 @@ una release rimuove file Python, ricostruisci le immagini senza cache
   volume.
 - Il container GPU e' sperimentale: base Ubuntu 22.04 con CUDA 13.5, senza
   cfMesh e non allineato all'immagine worker principale.
-- L'immagine worker verifica `cartesianMesh -help` in fase di build (cfMesh e'
-  nel pacchetto OpenFOAM ESI v2406); il binario non e' ancora stato verificato
-  su una run reale (vedi [limiti](README.md#limiti-noti)).
+- L'immagine worker verifica `cartesianMesh -help` in fase di build e il job CI
+  `cfmesh-runtime` esegue `cartesianMesh` + `checkMesh` su una STL demo dentro
+  l'immagine finale (cfMesh e' nel pacchetto OpenFOAM ESI v2406).
 - Il backup non include `.env`: conservalo a parte, cifrato.
