@@ -287,3 +287,129 @@ jobs:
           PY
             exit 1
           fi
+
+  # cfMesh e' incluso nell'immagine worker: qui si esegue cartesianMesh su un
+  # cubo STL dentro l'immagine finale e si verifica che checkMesh trovi celle.
+  # Come la build del worker nel job docker, gira solo su main, schedule e
+  # manuale: su ogni PR la build senza cache sarebbe troppo lenta.
+  cfmesh-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build immagine worker
+        run: docker build -t ofw-worker-cfmesh:ci worker
+      - name: Prepara caso cfMesh (STL demo + dict)
+        run: |
+          python3 - <<'PY'
+          import math, pathlib
+          case = pathlib.Path("/tmp/cfmesh-case")
+          (case / "system").mkdir(parents=True, exist_ok=True)
+          (case / "constant/triSurface").mkdir(parents=True, exist_ok=True)
+          h = 0.5
+          faces = [
+              [(h, -h, -h), (h, h, -h), (h, h, h), (h, -h, h)],
+              [(-h, -h, -h), (-h, -h, h), (-h, h, h), (-h, h, -h)],
+              [(-h, h, -h), (-h, h, h), (h, h, h), (h, h, -h)],
+              [(-h, -h, -h), (h, -h, -h), (h, -h, h), (-h, -h, h)],
+              [(-h, -h, h), (h, -h, h), (h, h, h), (-h, h, h)],
+              [(-h, -h, -h), (-h, h, -h), (h, h, -h), (h, -h, -h)],
+          ]
+          lines = ["solid box"]
+          for quad in faces:
+              for tri in ((quad[0], quad[1], quad[2]), (quad[0], quad[2], quad[3])):
+                  a, b, c = tri
+                  u = [b[i] - a[i] for i in range(3)]
+                  v = [c[i] - a[i] for i in range(3)]
+                  n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]]
+                  norm = math.sqrt(sum(x*x for x in n)) or 1.0
+                  n = [x / norm for x in n]
+                  lines.append("  facet normal %.6f %.6f %.6f" % tuple(n))
+                  lines.append("    outer loop")
+                  for x in tri:
+                      lines.append("      vertex %.6f %.6f %.6f" % x)
+                  lines.append("    endloop")
+                  lines.append("  endfacet")
+          lines.append("endsolid box")
+          (case / "constant/triSurface/box.stl").write_text("\n".join(lines) + "\n")
+          header = "FoamFile\n{\n    version     2.0;\n    format      ascii;\n    class       dictionary;\n    object      %s;\n}\n\n"
+          (case / "system/meshDict").write_text((header % "meshDict") + '''
+          surfaceFile "constant/triSurface/box.stl";
+
+          maxCellSize            0.25;
+          boundaryCellSize       0.125;
+          boundaryCellSizeRefinementThickness 0.25;
+          minCellSize            0.015625;
+
+          objectRefinements
+          {
+          }
+
+          surfaceFeatureExtraction
+          {
+              box.stl
+              {
+                  featureAngle 30;
+              }
+          }
+          ''')
+          (case / "system/controlDict").write_text((header % "controlDict") + '''
+          application     cartesianMesh;
+          startFrom       startTime;
+          startTime       0;
+          stopAt          endTime;
+          endTime         1;
+          deltaT          1;
+          writeControl    timeStep;
+          writeInterval   1;
+          ''')
+          (case / "system/fvSchemes").write_text((header % "fvSchemes") + '''
+          ddtSchemes
+          {
+              default         Euler;
+          }
+          gradSchemes
+          {
+              default         Gauss linear;
+          }
+          divSchemes
+          {
+              default         none;
+          }
+          laplacianSchemes
+          {
+              default         Gauss linear corrected;
+          }
+          interpolationSchemes
+          {
+              default         linear;
+          }
+          snGradSchemes
+          {
+              default         corrected;
+          }
+          ''')
+          (case / "system/fvSolution").write_text((header % "fvSolution") + '''
+          solvers
+          {
+          }
+          ''')
+          PY
+      - name: cartesianMesh + checkMesh nell'immagine worker
+        run: |
+          if ! docker run --rm -v /tmp/cfmesh-case:/case --workdir /case ofw-worker-cfmesh:ci \
+              bash -c 'source "$OPENFOAM_BASHRC" && set -e && cartesianMesh > log.cartesianMesh 2>&1 && checkMesh > log.checkMesh 2>&1'; then
+            for f in log.cartesianMesh log.checkMesh; do
+              if [ -f "/tmp/cfmesh-case/$f" ]; then
+                echo "--- $f ---"
+                tail -n 40 "/tmp/cfmesh-case/$f"
+              fi
+            done
+            echo "::error title=cfMesh run failure::cartesianMesh o checkMesh falliti nell'immagine worker"
+            exit 1
+          fi
+          cells=$(awk '/cells:/ {print $2; exit}' /tmp/cfmesh-case/log.checkMesh)
+          echo "Celle generate: ${cells:-0}"
+          grep -q "Mesh OK" /tmp/cfmesh-case/log.checkMesh
+          [ -n "$cells" ] && [ "$cells" -gt 0 ]
