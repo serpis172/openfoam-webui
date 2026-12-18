@@ -191,18 +191,42 @@ jobs:
         run: |
           # OpenFOAM etc/bashrc non e' compatibile con `set -e`: alcune
           # configurazioni opzionali possono uscire con codice diverso da zero.
-          # Qui la diagnostica non deve mai far fallire il job.
+          # Qui la diagnostica non deve mai far fallire il job. Le righe
+          # ::notice:: compaiono come annotazioni nella pagina del run,
+          # leggibili senza i log del job.
           set +e
-          uname -a
-          echo "mmap_rnd_bits=$(sysctl -n vm.mmap_rnd_bits 2>/dev/null || echo 'non disponibile')"
-          source "$OPENFOAM_BASHRC"
-          echo "source bashrc: rc=$?"
-          echo "PATH OpenFOAM: $PATH"
-          command -v blockMesh
-          echo "which blockMesh: rc=$?"
-          blockMesh -help >/dev/null && echo "blockMesh -help ok" || echo "blockMesh -help fallito: rc=$?"
-          echo "--- tentativo sysctl ---"
-          sudo sysctl -w vm.mmap_rnd_bits=28 || echo "sysctl non consentito (si usara' setarch -R)"
+          note() {
+            local title="$1"; shift
+            local msg
+            msg=$(printf '%s' "$*" | tr '\r\n' '  ' | sed 's/%/%25/g')
+            echo "::notice title=OF-diag ${title}::${msg}"
+          }
+          . /etc/os-release
+          note "os" "$PRETTY_NAME kernel=$(uname -r)"
+          note "mmap_before" "$(cat /proc/sys/vm/mmap_rnd_bits 2>&1)"
+          note "setarch_probe" "$(setarch "$(uname -m)" -R true 2>&1) rc=$?"
+          t0=$(date +%s)
+          source "$OPENFOAM_BASHRC" > /tmp/of_source.log 2>&1
+          note "source" "rc=$? secs=$(( $(date +%s) - t0 )) tail=$(tail -3 /tmp/of_source.log)"
+          note "blockMesh_path" "$(command -v blockMesh)"
+          note "ldd" "$(ldd "$(command -v blockMesh)" 2>&1 | grep -E 'libmpi|libPstream|not found' | head -5)"
+          for label in normal setarch sysctl; do
+            if [ "$label" = setarch ]; then prefix=(setarch "$(uname -m)" -R); fi
+            if [ "$label" = sysctl ]; then
+              note "sysctl_write" "$(sudo sysctl -w vm.mmap_rnd_bits=28 2>&1) rc=$? after=$(cat /proc/sys/vm/mmap_rnd_bits 2>&1)"
+              prefix=()
+            fi
+            if [ "$label" = normal ]; then prefix=(); fi
+            t0=$(date +%s)
+            out=$(timeout 240 "${prefix[@]}" blockMesh -help 2>&1)
+            rc=$?
+            note "blockMesh_${label}" "rc=$rc secs=$(( $(date +%s) - t0 )) out=$(printf '%s' "$out" | tail -5)"
+          done
+          command -v gdb >/dev/null 2>&1 || sudo apt-get install -y gdb >/dev/null 2>&1
+          if command -v gdb >/dev/null 2>&1; then
+            out=$(timeout 240 gdb -batch -ex run -ex bt --args blockMesh -help 2>&1 | tail -25)
+            note "gdb" "rc=$? out=$out"
+          fi
           echo "diagnostica completata"
 
       - name: Test di integrazione (blockMesh, snappyHexMesh, solver)
@@ -221,7 +245,7 @@ jobs:
           else
             echo "setarch -R non disponibile: eseguo pytest senza workaround"
           fi
-          "${runner[@]}" pytest tests/integration -v 2>&1 | tee integration.log
+          "${runner[@]}" pytest tests/integration -v -x 2>&1 | tee integration.log
           grep -q "passed" integration.log
           if grep -q "SKIPPED" integration.log; then
             echo "OpenFOAM e' installato ma alcuni test sono stati saltati" >&2
