@@ -230,11 +230,11 @@ download, cleanup. It writes a Markdown report to `reports/`.
 
 ```bash
 make build && make up
-python3 scripts/real_machine_check.py --stl examples/cube.stl --mesh cfMesh --cleanup
+python3 scripts/real_machine_check.py --stl examples/cubo.stl --mesh cfMesh --cleanup
 # or, without an STL, a basic blockMesh check:
 make check-real
 # or with an STL:
-make check-real STL=examples/cube.stl MESH=cfMesh
+make check-real STL=examples/cubo.stl MESH=cfMesh
 ```
 
 The script reads `.env` for credentials and `API_KEY`, adapts to

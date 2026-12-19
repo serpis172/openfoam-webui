@@ -303,6 +303,29 @@ def test_deploy_covers_backup_rotation_sessions_and_limits(doc):
     assert "cases" in backup
 
 
+def test_example_stl_in_docs_exists_and_is_a_closed_cube():
+    files = [
+        ROOT / "README.md",
+        ROOT / "docs/it/README.md",
+        ROOT / "docs/en/README.md",
+        ROOT / "scripts/real_machine_check.py",
+    ]
+    refs: set[str] = set()
+    for file in files:
+        refs.update(re.findall(r"examples/[A-Za-z0-9_.-]+\.stl", file.read_text(encoding="utf-8")))
+    assert refs, "nessun STL di esempio citato nei documenti"
+    for ref in sorted(refs):
+        assert (ROOT / ref).is_file(), f"STL di esempio mancante: {ref}"
+
+    from app.stl_geometry import analyse_stl
+
+    result = analyse_stl(ROOT / "examples/cubo.stl")
+    assert result["triangles"] == 12
+    assert result["closed"] is True
+    assert result["volume"] == pytest.approx(1.0)
+    assert result["orientation_outward"] is True
+
+
 def test_real_machine_check_script_handles_structured_errors_and_crash_hints():
     script = read("scripts/real_machine_check.py")
     for needle in (

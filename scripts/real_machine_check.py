@@ -11,7 +11,7 @@ Uso tipico, dopo `make build && make up`:
 
     python3 scripts/real_machine_check.py \
         --username admin --password "$AUTH_PASSWORD" \
-        --stl examples/cube.stl --mesh cfMesh
+        --stl examples/cubo.stl --mesh cfMesh
 
 Se il login non e' attivo (AUTH_MODE=api_key o nessuna password) basta
 `--api-key ...` oppure niente: lo script legge /api/auth/mode e si adegua.
