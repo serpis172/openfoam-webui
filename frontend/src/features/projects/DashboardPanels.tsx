@@ -373,7 +373,7 @@ export function ResourceMonitorCard() {
       ) : (
         <div className="grid gap-5 lg:grid-cols-2">
           {/* CPU */}
-          <div aria-label={t('Uso CPU')}>
+          <div role="group" aria-label={t('Uso CPU')}>
             <div className="flex items-baseline justify-between mb-2">
               <h3 className="flex items-center gap-2 text-sm font-medium">
                 <Cpu className="w-3.5 h-3.5 text-muted-foreground" /> CPU
@@ -407,6 +407,7 @@ export function ResourceMonitorCard() {
                     {pkg.cores.map((core) => (
                       <div
                         key={core.id}
+                        role="img"
                         title={`${t('Core {n}', { n: core.id })}: ${pct(core.percent)}`}
                         aria-label={`${t('Core {n}', { n: core.id })}: ${pct(core.percent)}`}
                         className="h-4 flex-1 min-w-3 rounded-sm bg-muted overflow-hidden"
@@ -425,7 +426,7 @@ export function ResourceMonitorCard() {
 
           {/* RAM + Disco */}
           <div className="space-y-4">
-            <div aria-label={t('Memoria')}>
+            <div role="group" aria-label={t('Memoria')}>
               <div className="flex items-baseline justify-between mb-2">
                 <h3 className="flex items-center gap-2 text-sm font-medium">
                   <MemoryStick className="w-3.5 h-3.5 text-muted-foreground" /> {t('Memoria')}
@@ -447,7 +448,7 @@ export function ResourceMonitorCard() {
             </div>
 
             {disk && (
-              <div aria-label={t('Disco')}>
+              <div role="group" aria-label={t('Disco')}>
                 <div className="flex items-baseline justify-between mb-2">
                   <h3 className="flex items-center gap-2 text-sm font-medium">
                     <HardDrive className="w-3.5 h-3.5 text-muted-foreground" /> {t('Disco')}
@@ -463,7 +464,7 @@ export function ResourceMonitorCard() {
           </div>
 
           {/* GPU */}
-          <div className="lg:col-span-2" aria-label={t('GPU')}>
+          <div className="lg:col-span-2" role="group" aria-label={t('GPU')}>
             <h3 className="flex items-center gap-2 text-sm font-medium mb-2">
               <Monitor className="w-3.5 h-3.5 text-muted-foreground" /> {t('GPU')}
             </h3>
