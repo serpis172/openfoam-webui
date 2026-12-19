@@ -53,7 +53,11 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
       return filesApi.uploadGeometry(projectId, file)
     },
     onSuccess: (_data, file) => {
-      if (file.name.toLowerCase().endsWith('.stl')) setGeometryFileName(file.name)
+      if (file.name.toLowerCase().endsWith('.stl')) {
+        setGeometryFileName(file.name)
+        // l'anteprima ora arriva dal file sul server: quella locale non serve piu'
+        setGeometryFile(null)
+      }
       queryClient.invalidateQueries({ queryKey: ['project', projectId] })
       queryClient.invalidateQueries({ queryKey: ['geometryFiles', projectId] })
       toast({

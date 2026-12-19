@@ -14,6 +14,7 @@ import { meshApi } from '@/api/mesh'
 import { filesApi } from '@/api/files'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useViewportStore } from '@/stores/viewportStore'
+import { pollWhileVisible } from '@/lib/polling'
 import { useI18n } from '@/i18n'
 
 /** Viewport centrale PERSISTENTE (ROADMAP 2.1): resta montato mentre si
@@ -35,9 +36,29 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
     enabled: isMesh,
   })
 
+  // Stesso elenco che usa ProjectLayout (stessa queryKey, una sola richiesta):
+  // ricontrollato periodicamente per accorgersi se l'STL viene cancellato
+  // dalla pagina File mentre il progetto e' aperto. Senza questo controllo il
+  // viewport continuava a chiedere il file e riceveva 404.
+  const geometryFilesQ = useQuery({
+    queryKey: ['geometryFiles', projectId],
+    queryFn: () => filesApi.list(projectId, 'constant/triSurface'),
+    enabled: !!projectId,
+    refetchInterval: pollWhileVisible(5000),
+  })
+
   useEffect(() => () => setGeometryInfo(null, null), [setGeometryInfo])
 
-  const stlSource = geometryFile ?? (geometryFileName ? filesApi.downloadUrl(projectId, `constant/triSurface/${encodeURIComponent(geometryFileName)}`) : null)
+  // Mentre l'elenco carica non si chiede l'STL; se l'elenco fallisce si
+  // usa il nome salvato, come prima.
+  const geometryAvailable = !geometryFileName
+    ? true
+    : geometryFilesQ.isPending
+      ? false
+      : geometryFilesQ.data
+        ? geometryFilesQ.data.files.some((f) => f.path.split('/').pop() === geometryFileName)
+        : true
+  const stlSource = geometryFile ?? (geometryFileName && geometryAvailable ? filesApi.downloadUrl(projectId, `constant/triSurface/${encodeURIComponent(geometryFileName)}`) : null)
   const showMeshPreview = isMesh && meshReport.data?.hasPreview
   const bounds = [
     meshSettings.domainMin[0], meshSettings.domainMax[0],

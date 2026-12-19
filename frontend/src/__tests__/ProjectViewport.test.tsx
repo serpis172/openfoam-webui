@@ -44,7 +44,12 @@ vi.mock('@/components/viewport/ResultsScene', () => ({
 vi.mock('@/api/mesh', () => ({
   meshApi: { report: vi.fn(), previewUrl: vi.fn(() => '/api/files/c1/download/mesh_preview.glb') },
 }))
-vi.mock('@/api/files', () => ({ filesApi: { downloadUrl: vi.fn(() => '/api/files/c1/download/wing.stl') } }))
+vi.mock('@/api/files', () => ({
+  filesApi: {
+    downloadUrl: vi.fn(() => '/api/files/c1/download/wing.stl'),
+    list: vi.fn(),
+  },
+}))
 
 import { meshApi } from '@/api/mesh'
 import { filesApi } from '@/api/files'
@@ -54,6 +59,7 @@ import { useViewportStore } from '@/stores/viewportStore'
 
 const report = vi.mocked(meshApi.report)
 const downloadUrl = vi.mocked(filesApi.downloadUrl)
+const listFiles = vi.mocked(filesApi.list)
 
 function renderViewport(section = 'geometry') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -85,6 +91,7 @@ describe('ProjectViewport', () => {
       geometryValidation: null,
     })
     report.mockResolvedValue({ status: 'not_generated', hasPreview: false, issues: [] })
+    listFiles.mockResolvedValue({ files: [{ path: 'constant/triSurface/wing.stl', size: 100 }] })
   })
   afterEach(cleanup)
 
@@ -95,11 +102,11 @@ describe('ProjectViewport', () => {
     expect(screen.queryByTestId('canvas')).toBeNull()
   })
 
-  it('mostra il modello STL e i suoi comandi', () => {
+  it('mostra il modello STL e i suoi comandi', async () => {
     useWizardStore.getState().setGeometryFileName('wing.stl')
     const { container } = renderViewport()
 
-    expect(screen.getByText('modello stl')).toBeTruthy()
+    expect(await screen.findByText('modello stl')).toBeTruthy()
     expect(downloadUrl).toHaveBeenCalledWith('c1', 'constant/triSurface/wing.stl')
     expect(h.stl.source).toBe('/api/files/c1/download/wing.stl')
     expect(container.querySelector('[class*="viewport-bg"]')).toBeTruthy()
@@ -117,9 +124,10 @@ describe('ProjectViewport', () => {
     expect(useViewportStore.getState().resetTick).toBe(1)
   })
 
-  it('una selezione nel viewport diventa nome e box di raffinamento', () => {
+  it('una selezione nel viewport diventa nome e box di raffinamento', async () => {
     useWizardStore.getState().setGeometryFileName('wing.stl')
     renderViewport()
+    await screen.findByText('modello stl')
 
     fireEvent.click(screen.getByTitle('Seleziona regione (crea box di raffinamento)'))
     act(() => h.stl.onPick([1, 2, 3]))
@@ -134,9 +142,10 @@ describe('ProjectViewport', () => {
     })
   })
 
-  it('salva statistiche e validazione della geometria', () => {
+  it('salva statistiche e validazione della geometria', async () => {
     useWizardStore.getState().setGeometryFileName('wing.stl')
     renderViewport()
+    await screen.findByText('modello stl')
 
     const stats = { vertices: 1, faces: 2, edges: 3, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] } }
     act(() => h.stl.onStats(stats))
@@ -145,6 +154,16 @@ describe('ProjectViewport', () => {
     const validation = { valid: true, errors: [], warnings: [], suggestions: [] }
     act(() => h.stl.onValidation(validation))
     expect(useViewportStore.getState().geometryValidation).toEqual(validation)
+  })
+
+  it('se lo STL non e\' più nel caso mostra lo stato vuoto senza chiedere il file', async () => {
+    listFiles.mockResolvedValue({ files: [] })
+    useWizardStore.getState().setGeometryFileName('wing.stl')
+    renderViewport()
+
+    expect(await screen.findByText('Nessuna geometria')).toBeTruthy()
+    expect(screen.queryByText('modello stl')).toBeNull()
+    expect(downloadUrl).not.toHaveBeenCalled()
   })
 
   it('mostra la preview della mesh quando c\'è', async () => {
@@ -164,10 +183,11 @@ describe('ProjectViewport', () => {
     expect(screen.getByTitle('Wireframe superficie')).toBeTruthy()
   })
 
-  it('scarica lo screenshot solo se il viewport lo espone', () => {
+  it('scarica lo screenshot solo se il viewport lo espone', async () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     useWizardStore.getState().setGeometryFileName('wing.stl')
     renderViewport()
+    await screen.findByText('modello stl')
 
     // lo ScreenshotBinder dentro il Canvas finto registra la sua capture: qui la togliamo
     act(() => useViewportStore.setState({ capture: null }))
@@ -181,12 +201,13 @@ describe('ProjectViewport', () => {
     clickSpy.mockRestore()
   })
 
-  it('pulisce le informazioni geometriche allo smontaggio', () => {
+  it('pulisce le informazioni geometriche allo smontaggio', async () => {
     useWizardStore.getState().setGeometryFileName('wing.stl')
     useViewportStore.setState({
       geometryStats: { vertices: 1, faces: 2, edges: 3, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] } },
     })
     const { unmount } = renderViewport()
+    await screen.findByText('modello stl')
 
     unmount()
     expect(useViewportStore.getState().geometryStats).toBeNull()
