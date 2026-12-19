@@ -5,6 +5,26 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ## [Unreleased]
 
 ### Added
+- **16° ciclo — Monitoraggio risorse e Fasi A–C del debito tecnico (19/12/2026)**
+  - **Monitoraggio risorse**: `GET /api/meta/resources` (`backend/app/resources.py`) con CPU per core,
+    totale e package fisici (multi-CPU), temperatura/potenza (hwmon/RAPL), RAM, GPU NVIDIA (`nvidia-smi`)
+    e AMD (sysfs) con uso/VRAM/temperatura/potenza, disco di `DATA_ROOT`; card `ResourceMonitorCard`
+    nella Dashboard; tipi e chiavi i18n nuove; nessuna dipendenza nuova.
+  - **Fase A**: `routers/jobs.py` diviso in `routers/jobs/` (`state`, `locks`, `reconcile`, `runs`,
+    `logs`, `export`, `ws`), test di parità AST `fsutil`/costanti backend-worker, `ApiError` in tutte le
+    rotte, logging JSON opzionale (`LOG_FORMAT=json`) con `X-Request-ID`/`request_id` in API e worker,
+    heartbeat WebSocket (ping 20 s, timeout 60 s, chiusura 4408, `pong` dal client), pulizia TTL spostata
+    nel beat del worker (`tasks.cleanup_old_cases`, `celery -B`), `/api/health` con `disk.writable`,
+    `disk.low_space` (`MIN_FREE_MB`) e `status: degraded`, worker in `venv` `/opt/venv` senza
+    `--break-system-packages`, job `e2e` con Redis reale e verifica login/sessione/WebSocket.
+  - **Fase B**: SQLite `DATA_ROOT/webui.db` (`cases`, `runs`, `job_index`) con scrittura duale,
+    import idempotente da `case.json` e fallback su filesystem (`DATABASE_ENABLED`, `DATABASE_PATH`);
+    `GET /api/cases/summary`; ADR in `ARCHITECTURE.md`; `scripts/backup.sh` include copia consistente
+    del DB.
+  - **Fase C**: i18n diviso in `i18n/en/{common,dashboard,project,mesh,simulation,results,settings}.ts`;
+    `MeshSettingsForm` diviso in `MeshTypeSection`, `RefinementSection`, `MeshDomainSection`;
+    documentazione IT/EN e `test_docs.py` aggiornati (API, ARCHITECTURE, DEPLOY, README, SECURITY,
+    ROADMAP).
 - **15° ciclo — Fasi A–F (18/12/2026)**
   - **Fase A**: header di sicurezza, `/docs`/`openapi.json` chiusi in produzione, controlli di avvio
     (`API_KEY`, credenziali, CORS), `users.json` fail-closed con backup `.corrupt`, revoca sessioni con

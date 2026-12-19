@@ -6,13 +6,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
-from app import users
+from app import db, users
 from app.cfmesh_domain import read_stl
 from app.config import settings
 from app.domain_auto import suggest_domain_from_file
+from app.errors import ApiError
 from app.foam_templates.dicts import FoamGenerationError, generate_case_files
 from app.foam_templates.templates import apply_template
 from app.fsutil import case_json_lock, read_json_or_500, write_text_atomic
@@ -168,7 +169,7 @@ def case_dir_or_404(case_id: str) -> Path:
     case_dir = safe_join(settings.cases_root, case_id)
 
     if not case_dir.exists() or not case_dir.is_dir():
-        raise HTTPException(status_code=404, detail="Caso non trovato")
+        raise ApiError(404, "case.not_found", "Caso non trovato")
 
     return case_dir
 
@@ -177,7 +178,7 @@ def read_meta(case_dir: Path) -> dict:
     meta_file = case_dir / "case.json"
 
     if not meta_file.exists():
-        raise HTTPException(status_code=404, detail="case.json mancante")
+        raise ApiError(404, "case.json.missing", "case.json mancante")
 
     return read_json_or_500(meta_file, "case.json")
 
@@ -188,6 +189,7 @@ def write_meta(case_dir: Path, meta: dict):
     # una scrittura non atomica puo' far leggere JSON troncato (500).
     with case_json_lock(case_dir):
         write_text_atomic(case_dir / "case.json", json.dumps(meta, indent=2))
+    db.upsert_case(Path(case_dir).name, meta, Path(case_dir))
     invalidate_case_meta_cache(case_dir)
     try:
         index_case_metadata(Path(case_dir).name, meta)
@@ -204,13 +206,13 @@ def count_cases() -> int:
 @router.post("/")
 def create_case(payload: CaseCreate, request: Request):
     if count_cases() >= settings.max_cases:
-        raise HTTPException(status_code=400, detail="Numero massimo di casi raggiunto")
+        raise ApiError(400, "case.max_reached", "Numero massimo di casi raggiunto")
 
     case_id = uuid.uuid4().hex[:12]
     case_dir = settings.cases_root / case_id
 
     if case_dir.exists():
-        raise HTTPException(status_code=409, detail="Caso già esistente")
+        raise ApiError(409, "case.exists", "Caso già esistente")
 
     case_dir.mkdir(parents=True)
 
@@ -235,7 +237,7 @@ def create_case(payload: CaseCreate, request: Request):
     try:
         apply_template(config, payload.template)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise ApiError(422, "template.invalid", str(exc))
     # il solver esplicito nella richiesta vince sul template (il vecchio
     # client manda sempre quello del template, i test mandano simpleFoam)
     if payload.template not in ("", "heat_transfer", "transient"):
@@ -253,6 +255,7 @@ def create_case(payload: CaseCreate, request: Request):
     except Exception:
         pass
     invalidate_case_meta_cache(case_dir)
+    db.upsert_case(case_id, meta, case_dir)
     try:
         index_case_metadata(case_id, meta)
     except Exception:
@@ -281,39 +284,46 @@ def list_cases(
     if not settings.cases_root.exists():
         return {"items": [], "total": 0, "page": page, "size": size}
 
-    # Indice Redis (P1-2) + cache per stat: si usa l'indice quando
-    # disponibile, ma ogni voce viene riletta se il file e' cambiato
-    # (worker o scrittura esterna), cosi' lo stato non resta stantio.
+    # Fase B (16° ciclo): con SQLite disponibile la lista legge i metadati
+    # dal DB; ``db.list_cases`` rilegge solo i case.json il cui stat e'
+    # cambiato. Senza DB si ricade su indice Redis + cache per stat.
     indexed = list_indexed_case_metadata()
-    if not indexed and settings.cases_root.exists():
-        rebuild_case_metadata_index()
-        indexed = list_indexed_case_metadata()
+    db_cases = db.list_cases(settings.cases_root)
+    if db_cases is not None:
+        merged = db_cases
+        for cid in list(indexed):
+            if cid not in merged and not (settings.cases_root / cid).is_dir():
+                remove_case_metadata(cid)
+    else:
+        if not indexed and settings.cases_root.exists():
+            rebuild_case_metadata_index()
+            indexed = list_indexed_case_metadata()
 
-    case_dirs = [p for p in settings.cases_root.iterdir() if p.is_dir()] if settings.cases_root.exists() else []
-    all_ids = set(indexed) | {p.name for p in case_dirs}
+        case_dirs = [p for p in settings.cases_root.iterdir() if p.is_dir()] if settings.cases_root.exists() else []
+        all_ids = set(indexed) | {p.name for p in case_dirs}
 
-    # rimuove voci di casi cancellati
-    for cid in list(indexed):
-        if not (settings.cases_root / cid).is_dir():
-            del indexed[cid]
-            remove_case_metadata(cid)
+        # rimuove voci di casi cancellati
+        for cid in list(indexed):
+            if not (settings.cases_root / cid).is_dir():
+                del indexed[cid]
+                remove_case_metadata(cid)
 
-    merged: dict[str, dict] = {}
-    for cid in all_ids:
-        p = settings.cases_root / cid
-        if not p.is_dir():
-            remove_case_metadata(cid)
-            continue
-        meta = load_case_meta(p)
-        if not isinstance(meta, dict):
-            meta = indexed.get(cid)
-        if not isinstance(meta, dict):
-            continue
-        merged[cid] = meta
-        try:
-            index_case_metadata(cid, meta)
-        except Exception:
-            pass
+        merged = {}
+        for cid in all_ids:
+            p = settings.cases_root / cid
+            if not p.is_dir():
+                remove_case_metadata(cid)
+                continue
+            meta = load_case_meta(p)
+            if not isinstance(meta, dict):
+                meta = indexed.get(cid)
+            if not isinstance(meta, dict):
+                continue
+            merged[cid] = meta
+            try:
+                index_case_metadata(cid, meta)
+            except Exception:
+                pass
 
     for cid, meta in merged.items():
         p = settings.cases_root / cid
@@ -515,7 +525,7 @@ def cleanup_cases(request: Request, ttl_days: int | None = Query(None, ge=1, des
     """Pulizia manuale dei casi vecchi: stessa logica di quella all'avvio."""
     identity = current_identity(request)
     if identity.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Solo gli amministratori possono eseguire la pulizia")
+        raise ApiError(403, "admin.required", "Solo gli amministratori possono eseguire la pulizia")
     removed = cleanup_old_cases(ttl_days=ttl_days)
     return {"status": "cleaned", "removed": removed, "count": len(removed)}
 
@@ -528,6 +538,7 @@ def delete_case(case_id: str, request: Request):
     shutil.rmtree(case_dir)
     invalidate_case_meta_cache(case_dir)
     remove_case_metadata(case_id)
+    db.delete_case(case_id)
     return {"status": "deleted", "case_id": case_id}
 
 
@@ -539,7 +550,7 @@ def clone_case(case_id: str, request: Request, new_name: str = Query(..., min_le
     target = settings.cases_root / new_id
 
     if target.exists():
-        raise HTTPException(status_code=409, detail="Caso clone già esistente")
+        raise ApiError(409, "case.exists", "Caso clone già esistente")
 
     # VTK/ e processor*/ sono risultati: copiarli rende il clone lento e
     # pesante senza dare nulla, e le cartelle dei tempi verrebbero comunque
@@ -588,7 +599,7 @@ def share_case(case_id: str, payload: ShareRequest, request: Request):
         if not name:
             continue
         if name not in known:
-            raise HTTPException(status_code=404, detail=f"Utente non trovato: {name}")
+            raise ApiError(404, "user.not_found", f"Utente non trovato: {name}")
         if name != owner and name not in names:
             names.append(name)
     meta["shared_with"] = sorted(names)
@@ -610,7 +621,7 @@ def update_config(case_id: str, config: CaseConfig):
         with case_write_lock(case_id):
             generate_case_files(case_dir, config, meta)
     except FoamGenerationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise ApiError(422, "config.invalid", str(exc))
 
     try:
         meta = json.loads((case_dir / "case.json").read_text())
@@ -647,9 +658,10 @@ def _resolve_geometry(case_dir: Path, stl_file: str) -> Path:
     if name:
         path = safe_join(tri_surface, name)
         if not path.is_file():
-            raise HTTPException(
-                status_code=404,
-                detail=f"STL {name!r} non trovato in constant/triSurface: caricalo di nuovo.",
+            raise ApiError(
+                404,
+                "geometry.not_found",
+                f"STL {name!r} non trovato in constant/triSurface: caricalo di nuovo.",
             )
         return path
 
@@ -658,9 +670,10 @@ def _resolve_geometry(case_dir: Path, stl_file: str) -> Path:
         if p.is_file() and not p.name.endswith("_domain.stl")
     )
     if not candidates:
-        raise HTTPException(
-            status_code=404,
-            detail="Nessuna geometria STL nel caso: carica un file prima di analizzarlo.",
+        raise ApiError(
+            404,
+            "geometry.not_found",
+            "Nessuna geometria STL nel caso: carica un file prima di analizzarlo.",
         )
     return candidates[0]
 
@@ -680,7 +693,7 @@ def geometry(case_id: str, stl_file: str = Query("", description="Nome STL in co
     try:
         result = analyse_stl(path)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise ApiError(400, "geometry.invalid", str(exc)) from exc
 
     return {"case_id": case_id, **result}
 
@@ -698,7 +711,7 @@ def geometry_repair(case_id: str, stl_file: str = Query("", description="Nome ST
         before = analyse(triangles, stl_file=path.name)
         repaired, summary = repair_geometry(triangles)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise ApiError(400, "geometry.invalid", str(exc)) from exc
 
     target = path.with_name(f"{path.stem}_repaired.stl")
     write_ascii_stl(target, repaired, name=target.stem)
@@ -736,6 +749,6 @@ def domain_suggestion(case_id: str, payload: DomainSuggestionRequest):
             cell_size=payload.cell_size,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise ApiError(400, "geometry.invalid", str(exc)) from exc
 
     return {"case_id": case_id, **suggestion}

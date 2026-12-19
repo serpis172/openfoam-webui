@@ -104,6 +104,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: [lint, backend, worker, frontend]
+    services:
+      # Redis vero per il job e2e (Fase A8 16° ciclo): sessione, WebSocket e
+      # lock vengono testati contro un server reale, non fakeredis.
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -122,18 +134,30 @@ jobs:
         run: cd frontend && npx playwright install --with-deps chromium
       - name: Installa dipendenze backend
         run: pip install -r backend/requirements-dev.txt
-      - name: Avvia il backend (senza Redis e senza login)
+      - name: Avvia il backend (Redis reale, senza login per i test pubblici)
         run: |
           cd backend
-          DATA_ROOT=/tmp/ofw-data AUTH_MODE=off REDIS_URL=redis://127.0.0.1:6399/0 \
+          DATA_ROOT=/tmp/ofw-data AUTH_MODE=off REDIS_URL=redis://127.0.0.1:6379/0 \
             uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/backend.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8000/api/health >/dev/null; then break; fi
             sleep 1
           done
           curl -sf http://127.0.0.1:8000/api/health
+          test "$(redis-cli -h 127.0.0.1 ping)" = "PONG"
       - name: Test end-to-end (Playwright + axe)
         run: cd frontend && npm run test:e2e
+      - name: Login, sessione e WebSocket con Redis reale
+        run: |
+          cd backend
+          DATA_ROOT=/tmp/ofw-auth-data AUTH_MODE=password AUTH_PASSWORD=e2e-password \
+            API_KEY=e2e-api-key REDIS_URL=redis://127.0.0.1:6379/0 \
+            uvicorn app.main:app --host 127.0.0.1 --port 8001 > /tmp/backend-auth.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:8001/api/health >/dev/null; then break; fi
+            sleep 1
+          done
+          python ../scripts/check_auth_ws.py
       - name: Allega il report Playwright se fallisce
         if: failure()
         uses: actions/upload-artifact@v4

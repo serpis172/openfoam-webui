@@ -1,9 +1,10 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from app.celery_app import celery_app
 from app.config import settings
 from app.constants import TERMINAL_COMMANDS
+from app.errors import ApiError
 from app.routers.jobs import queued_case_reservation
 from app.security import check_case_access, safe_join, validate_case_id
 
@@ -30,15 +31,17 @@ def list_commands():
 @router.post("/exec")
 def exec_command(payload: TerminalRequest, request: Request):
     if not settings.enable_terminal:
-        raise HTTPException(
-            status_code=403,
-            detail="Terminale disabilitato. Imposta ENABLE_TERMINAL=true se vuoi usarlo.",
+        raise ApiError(
+            403,
+            "terminal.disabled",
+            "Terminale disabilitato. Imposta ENABLE_TERMINAL=true se vuoi usarlo.",
         )
 
     if payload.command not in ALLOWED_COMMANDS:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Comando non consentito. Comandi disponibili: {', '.join(ALLOWED_COMMANDS)}",
+        raise ApiError(
+            400,
+            "terminal.forbidden",
+            f"Comando non consentito. Comandi disponibili: {', '.join(ALLOWED_COMMANDS)}",
         )
 
     case_id = validate_case_id(payload.case_id)
@@ -46,7 +49,7 @@ def exec_command(payload: TerminalRequest, request: Request):
     case_dir = safe_join(settings.cases_root, case_id)
 
     if not case_dir.exists():
-        raise HTTPException(status_code=404, detail="Caso non trovato")
+        raise ApiError(404, "case.not_found", "Caso non trovato")
 
     # ponytail: prima questo endpoint validava il comando e poi rispondeva
     # con un messaggio statico ("disponibile solo con integrazione worker")

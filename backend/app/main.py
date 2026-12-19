@@ -1,6 +1,8 @@
-import asyncio
 import logging
 import shutil
+import tempfile
+import time
+import uuid
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
@@ -9,9 +11,10 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import sessions
+from app import db, sessions
 from app.config import settings
 from app.errors import error_payload
+from app.logging_config import configure_logging, request_id_var
 from app.routers import (
     auth,
     cases,
@@ -27,10 +30,7 @@ from app.routers import (
 from app.security import csrf_allowed, require_auth, require_case_access
 from app.version import __version__
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s %(message)s",
-)
+configure_logging(settings.log_format)
 
 app = FastAPI(
     title="OpenFOAM Web UI",
@@ -109,34 +109,52 @@ def _apply_security_headers(request: Request, response) -> None:
 
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
-    path = request.url.path
-    if settings.is_production and (
-        path in {"/docs", "/redoc", "/openapi.json"} or path.startswith("/docs/")
-    ):
-        response = JSONResponse({"detail": "Not found"}, status_code=404)
-        _apply_security_headers(request, response)
-        return response
-    if path.startswith("/api/") and not csrf_allowed(request):
-        response = JSONResponse(
-            {"detail": "Richiesta cross-origin bloccata", "code": "csrf.blocked"},
-            status_code=403,
-        )
-        _apply_security_headers(request, response)
-        return response
-    # Limite di body: upload fino a MAX_UPLOAD_MB + margine per multipart.
-    content_length = request.headers.get("content-length")
-    if content_length and content_length.isdigit():
-        limit = settings.max_upload_mb * 1024 * 1024 + 64 * 1024 * 1024
-        if int(content_length) > limit:
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    token = request_id_var.set(request_id)
+    started = time.monotonic()
+    try:
+        path = request.url.path
+        if settings.is_production and (
+            path in {"/docs", "/redoc", "/openapi.json"} or path.startswith("/docs/")
+        ):
+            response = JSONResponse({"detail": "Not found"}, status_code=404)
+            _apply_security_headers(request, response)
+            response.headers.setdefault("X-Request-ID", request_id)
+            return response
+        if path.startswith("/api/") and not csrf_allowed(request):
             response = JSONResponse(
-                {"detail": "Richiesta troppo grande", "code": "file.too_large"},
-                status_code=413,
+                {"detail": "Richiesta cross-origin bloccata", "code": "csrf.blocked"},
+                status_code=403,
             )
             _apply_security_headers(request, response)
+            response.headers.setdefault("X-Request-ID", request_id)
             return response
-    response = await call_next(request)
-    _apply_security_headers(request, response)
-    return response
+        # Limite di body: upload fino a MAX_UPLOAD_MB + margine per multipart.
+        content_length = request.headers.get("content-length")
+        if content_length and content_length.isdigit():
+            limit = settings.max_upload_mb * 1024 * 1024 + 64 * 1024 * 1024
+            if int(content_length) > limit:
+                response = JSONResponse(
+                    {"detail": "Richiesta troppo grande", "code": "file.too_large"},
+                    status_code=413,
+                )
+                _apply_security_headers(request, response)
+                response.headers.setdefault("X-Request-ID", request_id)
+                return response
+        response = await call_next(request)
+        _apply_security_headers(request, response)
+        response.headers.setdefault("X-Request-ID", request_id)
+        logging.getLogger("app.access").info(
+            "%s %s %s %.1fms",
+            request.method,
+            path,
+            response.status_code,
+            (time.monotonic() - started) * 1000,
+            extra={"request_id": request_id, "status": response.status_code},
+        )
+        return response
+    finally:
+        request_id_var.reset(token)
 
 
 # ponytail: allow_origins=["*"] + allow_credentials=True e' un mix pericoloso
@@ -151,16 +169,16 @@ app.add_middleware(
 
 
 @app.on_event("startup")
-def cleanup_cases_on_startup() -> None:
-    """Pulizia dei casi oltre il TTL all'avvio (Fase 4.4)."""
-    from app.routers.cases import cleanup_old_cases
-
+def migrate_metadata_db_on_startup() -> None:
+    """Prepara SQLite e importa i case.json esistenti (idempotente)."""
+    if not db.init():
+        return
     try:
-        removed = cleanup_old_cases()
-        if removed:
-            logging.info("Pulizia all'avvio: rimossi %d casi vecchi", len(removed))
-    except Exception as exc:  # la pulizia non deve impedire l'avvio
-        logging.warning("Pulizia casi all'avvio fallita: %s", exc)
+        imported = db.import_cases()
+        if imported:
+            logging.info("Database metadati: importati %d casi", imported)
+    except Exception as exc:  # il DB non deve impedire l'avvio
+        logging.warning("Import metadati nel DB fallito: %s", exc)
 
 
 @app.on_event("startup")
@@ -176,43 +194,21 @@ def reconcile_run_history_on_startup() -> None:
         logging.warning("Riconciliazione run all'avvio fallita: %s", exc)
 
 
-def cleanup_scheduler_enabled() -> bool:
-    """True se la pulizia TTL periodica e' attiva (timer API)."""
-    return settings.case_cleanup_interval_seconds > 0
 
 
-def _run_cleanup_once() -> int:
-    from app.routers.cases import cleanup_old_cases
-
-    removed = cleanup_old_cases()
-    if removed:
-        logging.info("Pulizia periodica: rimossi %d casi vecchi", len(removed))
-    return len(removed)
-
-
-@app.on_event("startup")
-async def start_cleanup_scheduler() -> None:
-    """Timer API: ripete la pulizia TTL senza dipendere da Celery beat."""
-    if not cleanup_scheduler_enabled():
-        return
-    interval = max(60, int(settings.case_cleanup_interval_seconds))
-
-    async def loop() -> None:
-        while True:
-            await asyncio.sleep(interval)
-            try:
-                await asyncio.to_thread(_run_cleanup_once)
-            except Exception as exc:  # la pulizia non deve fermare l'API
-                logging.warning("Pulizia periodica fallita: %s", exc)
-
-    app.state.cleanup_task = asyncio.create_task(loop())
-
-
-@app.on_event("shutdown")
-async def stop_cleanup_scheduler() -> None:
-    task = getattr(app.state, "cleanup_task", None)
-    if task is not None:
-        task.cancel()
+def probe_data_root_writable() -> bool:
+    """Scrive e cancella un file temporaneo in DATA_ROOT: il volume e' usabile?"""
+    try:
+        settings.data_root.mkdir(parents=True, exist_ok=True)
+        fd, name = tempfile.mkstemp(dir=str(settings.data_root), prefix=".health-")
+        try:
+            with open(fd, "wb") as fh:
+                fh.write(b"ok")
+        finally:
+            Path(name).unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
 
 
 @app.get("/api/health")
@@ -244,16 +240,20 @@ def health():
     disk = None
     try:
         usage = shutil.disk_usage(settings.data_root)
+        free_mb = int(usage.free / (1024 * 1024))
         disk = {
-            "free_mb": int(usage.free / (1024 * 1024)),
+            "free_mb": free_mb,
             "total_mb": int(usage.total / (1024 * 1024)),
             "used_percent": round(100 * usage.used / usage.total, 1) if usage.total else 0,
+            "writable": probe_data_root_writable(),
+            "low_space": free_mb < settings.min_free_mb,
         }
     except OSError:
         disk = None
 
+    healthy = disk is None or disk["writable"]
     return {
-        "status": "ok",
+        "status": "ok" if healthy else "degraded",
         "app": "OpenFOAM Web UI",
         "version": __version__,
         "redis": redis_ok,

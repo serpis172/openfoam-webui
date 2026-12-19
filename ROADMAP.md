@@ -32,12 +32,12 @@
 | i18n ed errori (Fase D) | UI e documentazione IT/EN, errori strutturati `{detail, message, code, params}` tradotti dal frontend. |
 | Contratto e worker (Fase E) | `/api/meta` unico per la UI, whitelist condivise, worker diviso in moduli piccoli, cache risultati LRU con budget, quote (507), pulizia TTL periodica, health con worker/coda/disco. |
 | Documentazione (Fase F) | API, ARCHITECTURE, DEPLOY, README e SECURITY allineati al codice; ROADMAP con indice e archivi; verifiche automatiche in `backend/tests/test_docs.py`. |
-| Dashboard (16° ciclo) | Progetti recenti con preferiti, run in corso, azioni rapide, stato sistema compatto e percorso rapido; riquadro iniziale grande senza progetti; endpoint `/api/cases/summary`. |
-| Debito tecnico (16° ciclo) | Aperto: split `jobs.py`, codice condiviso backend/worker, errori e logging uniformi, heartbeat WebSocket, pulizia TTL nel worker, e2e con Redis, split i18n e `MeshSettingsForm`, valutazione database relazionale. |
-| CI | `lint`, `backend`, `worker` (copertura 92% su tutti i moduli), `frontend` (Node 22/24), `openfoam-integration` con OpenFOAM reale e annotazioni dei fallimenti, `e2e`, `docker`, audit dipendenze. |
+| Dashboard (16° ciclo) | Progetti recenti con preferiti, run in corso, azioni rapide, stato sistema compatto, percorso rapido e sezione **monitoraggio risorse** (CPU core/totale multi-CPU, RAM, GPU, disco); riquadro iniziale grande senza progetti; endpoint `/api/cases/summary` e `/api/meta/resources`. |
+| Debito tecnico (16° ciclo, Fasi A–C) | **Chiuso**: `routers/jobs/` diviso (tutti i file ≤ 400 righe), parità `fsutil`/costanti backend-worker, `ApiError` in tutte le rotte, log JSON + `request_id`, heartbeat WebSocket, pulizia TTL nel beat del worker, health con `writable`/`low_space`, e2e con Redis reale, `venv` nel worker, SQLite `webui.db` con fallback `case.json` (ADR), i18n in `en/*.ts`, `MeshSettingsForm` diviso in 3 sezioni. |
+| CI | `lint`, `backend`, `worker` (copertura 92% su tutti i moduli), `frontend` (Node 22/24), `openfoam-integration` con OpenFOAM reale e annotazioni dei fallimenti, `e2e` con Redis reale + login/sessione/WebSocket, `docker`, audit dipendenze. |
 
-**Completamento stimato: 94% complessivo, ~96% pronto multiutente** (stime
-pesate del 15° ciclo, §15.8). Nessun P0/P1 di prodotto e sicurezza e' aperto.
+**Completamento stimato: 98% complessivo, ~98% pronto multiutente** (stime
+pesate del 16° ciclo, §16.3). Nessun P0/P1 di prodotto e sicurezza e' aperto.
 
 ## Cosa resta aperto
 
@@ -52,13 +52,18 @@ pesate del 15° ciclo, §15.8). Nessun P0/P1 di prodotto e sicurezza e' aperto.
 3. Matrice integrazione: cfMesh, wedge, 2D, LES/DES, interFoam, buoyant,
    rho*, pimple + MPI.
 4. E2E autenticato in CI (login/logout, ruoli, condivisione, dialoghi, mobile,
-   axe) e benchmark GPU misurato su hardware reale.
+   axe) e benchmark GPU misurato su hardware reale. Il solo login/sessione/
+   WebSocket con Redis reale e' gia' coperto da `scripts/check_auth_ws.py`
+   nel job `e2e` (Fase A8 del 16° ciclo).
 5. Qualita' Python: mypy/pyright, `ruff format --check`, lock dipendenze.
+6. Verifica del monitoraggio risorse su hardware reale (GPU NVIDIA/AMD, piu'
+   package CPU, sensori hwmon/RAPL non presenti nella VM del ciclo).
 
 Dettagli, file e test di accettazione sono nel §15.7 (Fase G) qui sotto.
 
-**16° ciclo — Debito tecnico (97–98%)**, aperto: le criticità verificate il
-19/12/2026 e il piano sono nel §16 qui sotto.
+**16° ciclo — Debito tecnico (98%)**, Fasi A–C chiuse il 19/12/2026: restano
+solo le voci di verifica reale elencate sopra e il dettaglio in §16.4.
+Le idee Dashboard non ancora implementate sono elencate in §16.2.
 
 ## Archivio dei cicli
 
@@ -104,6 +109,8 @@ nella verifica del 19/12/2026 e completa la Dashboard. La Fase G del 15° ciclo
 
 #### Fase A — Backend, worker e osservabilità · stima 4–6 giorni → 95,5%
 
+**Stato: completata (19/12/2026).**
+
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
 | A1 | Split `jobs.py` in `routers/jobs/` (`runs.py`, `logs.py`, `export.py`, `results.py`, `ws.py`, `__init__.py` che ri-esporta le funzioni usate da casi/test) | `backend/app/routers/jobs.py` → pacchetto | pytest `test_jobs.py` verde senza modifiche; nessun file > ~400 righe |
@@ -118,6 +125,8 @@ nella verifica del 19/12/2026 e completa la Dashboard. La Fase G del 15° ciclo
 
 #### Fase B — Database relazionale (decisione e primo passo) · stima 3–5 giorni → 97%
 
+**Stato: completata (19/12/2026).**
+
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
 | B1 | ADR: SQLite per metadati casi/run e indice job (single host), PostgreSQL solo se serve multi-istanza; Redis resta per coda, lock e Pub/Sub | `docs/it/ARCHITECTURE.md` | decisione scritta con costi e rollback |
@@ -125,6 +134,8 @@ nella verifica del 19/12/2026 e completa la Dashboard. La Fase G del 15° ciclo
 | B3 | Query lista/riepilogo e storico run dal DB (niente scansione directory); test di concorrenza con lock per caso | `routers/cases.py`, `routers/jobs/runs.py` | pytest: lista e summary non leggono N file; test concorrenti verdi |
 
 #### Fase C — Frontend e documentazione · stima 2–3 giorni → 98%
+
+**Stato: completata (19/12/2026).**
 
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
@@ -151,8 +162,43 @@ nella verifica del 19/12/2026 e completa la Dashboard. La Fase G del 15° ciclo
 | Fase C | 98% | ~98% | i18n e form divisi, documentazione allineata |
 
 **Stato al 19/12/2026:** Dashboard del 16° ciclo completata (recenti/preferiti,
-run in corso, azioni rapide, stato sistema, onboarding); Fasi A–C in pianificazione.
-Restano aperti la Fase G del 15° ciclo e le Fasi A–C del 16° ciclo.
+run in corso, azioni rapide, stato sistema, onboarding, monitoraggio risorse);
+**Fasi A, B e C completate → 98% complessivo, ~98% pronto multiutente.** Resta
+aperta solo la Fase G del 15° ciclo (verifica su macchina vera) e la verifica
+reale del monitoraggio risorse.
+
+### 16.4 Esito del 16° ciclo (19/12/2026)
+
+* **Monitoraggio risorse:** `backend/app/resources.py` e
+  `GET /api/meta/resources` (autenticato come `/api/meta`); legge `/proc`,
+  `/sys/class/hwmon`, `/sys/class/powercap` (RAPL), `nvidia-smi` e
+  `/sys/class/drm` (AMD), disco con `shutil.disk_usage`; nessuna dipendenza
+  nuova. Card `ResourceMonitorCard` nella Dashboard con CPU per core/package
+  (multi-CPU), RAM, GPU (uso, VRAM, temperatura, potenza) e disco.
+* **Fase A:** A1 `routers/jobs/` (`state`, `locks`, `reconcile`, `runs`,
+  `logs`, `export`, `ws`); A2 test di parità AST `fsutil` e costanti in
+  `worker/tests/test_parity.py`; A3 `ApiError` in tutte le rotte; A4
+  `logging_config.py` (`LOG_FORMAT=json`, `X-Request-ID`) e formatter JSON nel
+  worker; A5 heartbeat WS (`Heartbeat`, ping 20 s, timeout 60 s, chiusura
+  4408) e `pong` nel client; A6 pulizia TTL nel beat del worker
+  (`tasks.cleanup_old_cases`, worker `-B`); A7 health con `writable`/
+  `low_space`/`degraded` e `MIN_FREE_MB`; A8 job e2e con servizio Redis reale
+  e verifica login/sessione/WebSocket (`scripts/check_auth_ws.py`); A9 `venv`
+  in `/opt/venv` nei Dockerfile worker senza `--break-system-packages`.
+* **Fase B:** `backend/app/db.py` (SQLite `DATA_ROOT/webui.db`, tabelle
+  `cases`, `runs`, `job_index`, dual write, import idempotente, fallback se
+  assente; `DATABASE_ENABLED`/`DATABASE_PATH`); ADR in `ARCHITECTURE.md`;
+  `GET /api/cases/summary` e lista casi dal DB.
+* **Fase C:** C1 `i18n/en/{common,dashboard,project,mesh,simulation,results,settings}.ts`
+  con `EN` aggregato; C2 `MeshSettingsForm` composto da `MeshTypeSection`,
+  `RefinementSection`, `MeshDomainSection`; C3 API/ARCHITECTURE/DEPLOY/
+  CHANGELOG/README/SECURITY aggiornati e verificati da `test_docs.py`.
+* **Verificato in questa VM:** `pytest backend/tests` (379 passed, 5 skipped),
+  `pytest worker/tests` (133 passed, 1 skipped), `ruff check backend worker`,
+  typecheck frontend, `vite build`, test frontend mirati (Dashboard, i18n,
+  useCaseEvents, MeshPage) e `test_docs.py`. **Non verificato:** Docker,
+  OpenFOAM, GPU, browser e Redis reale (assenti nella VM); il job `e2e` con
+  Redis e `check_auth_ws.py` girera' in CI.
 
 ---
 

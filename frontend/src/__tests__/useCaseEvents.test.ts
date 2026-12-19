@@ -195,6 +195,13 @@ describe('useCaseEvents', () => {
     vi.unstubAllEnvs()
   })
 
+  it('risponde pong al ping del server (heartbeat)', () => {
+    renderHook(() => useCaseEvents('case-1'))
+    socket(0).open()
+    socket(0).message({ type: 'ping' })
+    expect(socket(0).sent.map((s) => JSON.parse(s))).toContainEqual({ type: 'pong' })
+  })
+
   it('chiude la socket e annulla il retry allo smontaggio', () => {
     const { unmount } = renderHook(() => useCaseEvents('case-1'))
     socket(0).serverClose(1006) // retry programmato

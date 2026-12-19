@@ -1,3 +1,5 @@
+# ubuntu:26.04 e' una release LTS (supporto fino al 2036). In produzione
+# si puo' fissare il digest: ubuntu:26.04@sha256:<digest>.
 FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -37,12 +39,12 @@ RUN if [ ! -e /opt/openfoam2406/etc/bashrc ] && [ -d /usr/lib/openfoam/openfoam2
 
 WORKDIR /app
 
-# Installa dipendenze Python
+# Dipendenze Python in un virtualenv dedicato: niente opzione per forzare pip di sistema
+# (PEP 668 resta rispettato anche sull'immagine di sistema).
+RUN python3 -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
-# PEP 668: pip rifiuta l'ambiente di sistema senza --break-system-packages.
-# --ignore-installed: pacchetti di sistema (es. pillow) senza RECORD fanno
-# fallire pip con "uninstall-no-record-file".
-RUN pip3 install --break-system-packages --ignore-installed --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --ignore-installed -r requirements.txt
 
 COPY tasks.py constants.py postprocessing.py mesh_pipeline.py run_pipeline.py terminal.py case_lock.py fsutil.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
 
@@ -62,4 +64,4 @@ COPY tasks.py constants.py postprocessing.py mesh_pipeline.py run_pipeline.py te
 # sullo stesso caso restano esclusi dal lock Redis per caso
 # (case_lock.py, lock:case:<id>). --prefetch-multiplier=1: il worker non
 # prende in anticipo job che resterebbero in attesa dietro un caso occupato.
-CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=2", "--prefetch-multiplier=1"]
+CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "-B", "--loglevel=info", "--concurrency=2", "--prefetch-multiplier=1"]

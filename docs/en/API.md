@@ -43,6 +43,8 @@ Every HTTP error uses the same JSON body:
 * Pydantic validation errors return **422** with
   `{"detail": [{loc, msg, type}, …]}`.
 
+Other stable codes: `case.busy` (409 case busy with a job), `job.rate_limited` (429 too many launches), `run.not_found`, `run.running`, `log.not_found`, `geometry.not_found`, `geometry.extension`, `file.readonly`, `terminal.disabled`, `terminal.forbidden`, `path.invalid`, `results.not_found`, `results.invalid`, `file.unreadable`.
+
 Frequent HTTP codes: **400** bad request, **401** missing or expired
 authentication, **403** access denied or CSRF, **404** unknown case/file/run,
 **409** case busy with a job or conflict, **413** file above `MAX_UPLOAD_MB`,
@@ -65,8 +67,9 @@ client IP.
 
 | Method & path | Description |
 |---|---|
-| `GET /api/health` | No auth. `{status, app, version, redis, worker, queue, disk, auth_required}`: `redis` is a boolean, `worker` is `true` if at least one Celery worker answers the ping, `queue` is the Celery queue length (or `null`), `disk` is `{free_mb, total_mb, used_percent}` (or `null`), `auth_required` says whether a login or key is needed. |
+| `GET /api/health` | No auth. `{status, app, version, redis, worker, queue, disk, auth_required}`: `redis` is a boolean, `worker` is `true` if at least one Celery worker answers the ping, `queue` is the Celery queue length (or `null`), `disk` is `{free_mb, total_mb, used_percent, writable, low_space}` (or `null`), `auth_required` says whether a login or key is needed. `writable` is a test write in `DATA_ROOT`, `low_space` is true below `MIN_FREE_MB` (default 1024); `status` becomes `degraded` when the volume is not writable. |
 | `GET /api/meta` | Single contract for the UI: `{solvers[], terminal_commands[], geometry_extensions[]}`. |
+| `GET /api/meta/resources` | Machine resource monitor: `{timestamp, cpu, memory, gpus[], disk}`. `cpu` has `total_percent`, `core_count`, `physical_cpus`, `cores[{id, package, percent}]`, `packages[{id, percent, core_count, cores, temperature_c, power_w}]`, `temperature_c`, `power_w`; `memory` has `total_mb`, `used_mb`, `percent`, swap and temperature when exposed; `gpus[]` has `name`, `utilization_percent`, `memory_used_mb`, `memory_total_mb`, `temperature_c`, `power_w` (NVIDIA via `nvidia-smi`, AMD via sysfs); `disk` is `DATA_ROOT` space. Unavailable values are `null`. |
 
 ## Authentication and users
 
@@ -93,6 +96,7 @@ it (files, configuration, jobs).
 |---|---|
 | `POST /api/cases/` | `{name, description?, solver, template?}` → case metadata (`id`, `owner`, `shared_with`, ...). Creates `case.json` and an initial configuration. **422** if the solver is not whitelisted. |
 | `GET /api/cases/` | List filtered by access (admin: all; user: own and shared; legacy cases without owner: all). Query: `q`, `solver`, `status`, `updated_after`, `page`, `size`. |
+| `GET /api/cases/summary` | Dashboard summary: `{total, running: [{case_id, case_name, run_id, kind, status, step, started_at}]}`. One response: number of visible projects and the first 10 unfinished runs (live state from Redis; runs with a persisted outcome are skipped). |
 | `GET /api/cases/{id}` | Case metadata plus `config` (`null` if `config.json` is missing). |
 | `PATCH /api/cases/{id}` | `{name?, description?}`. Owner or admin only; **409** while a job runs. |
 | `DELETE /api/cases/{id}` | Delete the case and its files. Owner or admin only; **409** while a job runs. |
@@ -180,8 +184,12 @@ Redis Pub/Sub and are forwarded to the client as soon as they are published.
 | `mesh` | `{mesh_valid}` |
 | `done` | `{status: "completed"}` |
 
+Application heartbeat: the server sends `{"type":"ping"}` every 20 s and the
+client answers `{"type":"pong"}`; if no message arrives within 60 s the socket
+is closed with **4408** and the client reconnects with backoff.
+
 Close codes: **4404** case not found, **4401** bad key, **4400** invalid id or
-access denied, **1011** Redis unavailable.
+access denied, **4408** heartbeat timeout, **1011** Redis unavailable.
 
 ## Validation
 

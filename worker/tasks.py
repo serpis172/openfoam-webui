@@ -13,12 +13,16 @@ pubblici di prima.
 """
 
 import json
+import logging
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
+import sys
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import redis
@@ -70,11 +74,49 @@ from terminal import (
     _run_terminal_command,
 )
 
+
+class JsonLogFormatter(logging.Formatter):
+    """Log JSON opzionale del worker (LOG_FORMAT=json), campi case_id/job_id."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        entry = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(record.created))
+            + f".{int(record.msecs):03d}Z",
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        for key in ("case_id", "job_id", "step"):
+            value = getattr(record, key, None)
+            if value is not None:
+                entry[key] = value
+        if record.exc_info:
+            entry["exception"] = self.formatException(record.exc_info)
+        return json.dumps(entry, ensure_ascii=False)
+
+
+def configure_logging(log_format: str | None = None) -> None:
+    fmt = (log_format or os.getenv("LOG_FORMAT", "text")).strip().lower()
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    handler = logging.StreamHandler(sys.stderr)
+    if fmt == "json":
+        handler.setFormatter(JsonLogFormatter())
+    else:
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    root.handlers = [handler]
+
+
+configure_logging()
+logger = logging.getLogger("worker")
+
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 CASE_ROOT = Path(os.getenv("CASE_ROOT", "/data/cases"))
 OPENFOAM_BASHRC = os.getenv("OPENFOAM_BASHRC", "/opt/openfoam2406/etc/bashrc")
 JOB_TIMEOUT_SECONDS = int(os.getenv("JOB_TIMEOUT_SECONDS", "86400"))
 RESULT_EXPIRES_SECONDS = int(os.getenv("RESULT_EXPIRES_SECONDS", str(7 * 86400)))
+CASE_TTL_DAYS = int(os.getenv("CASE_TTL_DAYS", "30"))
+CLEANUP_INTERVAL_SECONDS = int(os.getenv("CASE_CLEANUP_INTERVAL_SECONDS", "3600"))
 
 STEP_TIMEOUT_SECONDS = {
     "blockMesh": 900,
@@ -102,6 +144,13 @@ celery.conf.update(
     task_soft_time_limit=JOB_TIMEOUT_SECONDS,
     result_expires=RESULT_EXPIRES_SECONDS,
 )
+if CLEANUP_INTERVAL_SECONDS > 0:
+    celery.conf.beat_schedule = {
+        "cleanup-old-cases": {
+            "task": "tasks.cleanup_old_cases",
+            "schedule": float(max(60, CLEANUP_INTERVAL_SECONDS)),
+        }
+    }
 
 ACTIVE_PROCESSES = {}
 ACTIVE_LOCKS: dict[str, CaseLock] = {}
@@ -274,6 +323,10 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
     log_path = case_dir / f"log.{step_name}"
     r = redis_client()
     lock = ACTIVE_LOCKS.get(job_id)
+    logger.info(
+        "step avviato: %s", step_name,
+        extra={"case_id": case_id, "job_id": job_id, "step": step_name},
+    )
 
     publish_event(r, case_id, {"type": "step", "step": step_name, "state": "started"})
 
@@ -371,9 +424,61 @@ def _validate_case_id(case_id: str) -> None:
         raise ValueError(f"case_id non valido: {case_id!r}")
 
 
+def cleanup_old_cases(now: datetime | None = None, ttl_days: int | None = None) -> int:
+    """Pulizia TTL dei casi, eseguita dal beat del worker (Fase A6).
+
+    Salta i casi con lock Redis attivo e, se Redis non risponde, non
+    cancella nulla (meglio un ritardo che cancellare un caso in uso).
+    """
+    ttl = CASE_TTL_DAYS if ttl_days is None else ttl_days
+    if ttl <= 0 or not CASE_ROOT.exists():
+        return 0
+    try:
+        r = redis_client()
+        r.ping()
+    except Exception:
+        return 0
+    reference = now or datetime.now(timezone.utc)
+    cutoff = reference - timedelta(days=ttl)
+    removed = 0
+    for case_dir in CASE_ROOT.iterdir():
+        if not case_dir.is_dir():
+            continue
+        meta_file = case_dir / "case.json"
+        try:
+            meta = json.loads(meta_file.read_text()) if meta_file.exists() else {}
+            raw = meta.get("updated_at") or meta.get("created_at") or ""
+            stamp = datetime.fromisoformat(raw.replace("Z", "+00:00")) if raw else None
+        except (OSError, ValueError, json.JSONDecodeError):
+            stamp = None
+        if stamp is None:
+            continue
+        if stamp.tzinfo is None:
+            stamp = stamp.replace(tzinfo=timezone.utc)
+        if stamp >= cutoff:
+            continue
+        try:
+            if r.exists(f"lock:case:{case_dir.name}"):
+                continue
+            shutil.rmtree(case_dir)
+            removed += 1
+        except Exception:
+            logger.warning("Pulizia caso %s fallita: %s", case_dir.name, extra={"case_id": case_dir.name})
+    return removed
+
+
+@celery.task(name="tasks.cleanup_old_cases")
+def cleanup_old_cases_task():
+    """Task periodico registrato in beat_schedule."""
+    removed = cleanup_old_cases()
+    logger.info("Pulizia TTL: rimossi %d casi", removed)
+    return {"removed": removed}
+
+
 @celery.task(bind=True, name="tasks.generate_mesh_only")
 def generate_mesh_only(self, case_id):
     _validate_case_id(case_id)
+    logger.info("job mesh ricevuto", extra={"case_id": case_id, "job_id": self.request.id})
     return _run_with_outcome(
         self, case_id, lambda: _run_locked(self, case_id, lambda: _generate_mesh_only(self, case_id))
     )
@@ -402,6 +507,7 @@ def _generate_mesh_only(self, case_id):
 @celery.task(bind=True, name="tasks.run_openfoam_case")
 def run_openfoam_case(self, case_id):
     _validate_case_id(case_id)
+    logger.info("job run ricevuto", extra={"case_id": case_id, "job_id": self.request.id})
     return _run_with_outcome(
         self, case_id, lambda: _run_locked(self, case_id, lambda: _run_openfoam_case(self, case_id))
     )

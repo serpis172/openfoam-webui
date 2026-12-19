@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from app.config import settings
+from app.errors import ApiError
 from app.fsutil import write_text_atomic
 from app.models import CaseConfig
 from app.routers.jobs import case_write_lock
@@ -35,7 +36,7 @@ def case_dir_or_404(case_id: str) -> Path:
     case_dir = safe_join(settings.cases_root, case_id)
 
     if not case_dir.exists():
-        raise HTTPException(status_code=404, detail="Caso non trovato")
+        raise ApiError(404, "case.not_found", "Caso non trovato")
 
     return case_dir
 
@@ -142,13 +143,13 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
     # proprietario o cancellare case.json. config.json non si carica via
     # upload: ha un percorso dedicato che lo valida con CaseConfig.
     if target == case_dir / "case.json":
-        raise HTTPException(status_code=403, detail="case.json non è modificabile da questo endpoint")
+        raise ApiError(403, "file.readonly", "case.json non è modificabile da questo endpoint")
     if target.name == "config.json":
-        raise HTTPException(status_code=400, detail="Upload di config.json non consentito: usa PUT .../text/config.json")
+        raise ApiError(400, "config.readonly", "Upload di config.json non consentito: usa PUT .../text/config.json")
 
     if target.suffix.lower() in {".stl", ".obj"}:
         if target.suffix.lower() not in settings.allowed_geometry_ext_list:
-            raise HTTPException(status_code=400, detail="Estensione geometria non consentita")
+            raise ApiError(400, "geometry.extension", "Estensione geometria non consentita")
 
     target.parent.mkdir(parents=True, exist_ok=True)
     # Un file caricato perde i permessi del vecchio se mkstemp crea 0600:
@@ -191,16 +192,18 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
                         size += len(chunk)
 
                         if size > max_bytes:
-                            raise HTTPException(status_code=413, detail="File troppo grande")
+                            raise ApiError(413, "file.too_large", "File troppo grande")
                         if settings.max_case_storage_mb > 0 and case_used + size > case_limit:
-                            raise HTTPException(
-                                status_code=507,
-                                detail="Quota di archiviazione del caso superata",
+                            raise ApiError(
+                                507,
+                                "storage.quota_exceeded",
+                                "Quota di archiviazione del caso superata",
                             )
                         if settings.max_total_storage_mb > 0 and total_used + size > total_limit:
-                            raise HTTPException(
-                                status_code=507,
-                                detail="Quota di archiviazione del server superata",
+                            raise ApiError(
+                                507,
+                                "storage.quota_exceeded",
+                                "Quota di archiviazione del server superata",
                             )
 
                         # Offload disk I/O to thread pool to avoid blocking the event loop
@@ -258,7 +261,7 @@ def download_file(case_id: str, rel_path: str):
     target = safe_join(case_dir, rel_path)
 
     if not target.exists() or not target.is_file():
-        raise HTTPException(status_code=404, detail="File non trovato")
+        raise ApiError(404, "file.not_found", "File non trovato")
 
     return FileResponse(target)
 
@@ -269,15 +272,15 @@ def delete_file(case_id: str, rel_path: str):
     target = safe_join(case_dir, rel_path)
 
     if target == case_dir / "case.json":
-        raise HTTPException(status_code=403, detail="case.json non è cancellabile da questo endpoint")
+        raise ApiError(403, "file.readonly", "case.json non è cancellabile da questo endpoint")
 
     # ponytail: rel_path="." risolve a case_dir stessa -> rmtree cancella
     # l'intero caso bypassando l'endpoint dedicato DELETE /cases/{id}.
     if target == case_dir:
-        raise HTTPException(status_code=400, detail="Non puoi cancellare la radice del caso")
+        raise ApiError(400, "file.invalid_path", "Non puoi cancellare la radice del caso")
 
     if not target.exists():
-        raise HTTPException(status_code=404, detail="File non trovato")
+        raise ApiError(404, "file.not_found", "File non trovato")
 
     # cancellare constant/polyMesh o un dict mentre il worker li usa
     with case_write_lock(case_id):
@@ -298,10 +301,10 @@ def read_text_file(case_id: str, rel_path: str):
     target = safe_join(case_dir, rel_path)
 
     if not target.exists() or not target.is_file():
-        raise HTTPException(status_code=404, detail="File non trovato")
+        raise ApiError(404, "file.not_found", "File non trovato")
 
     if target.stat().st_size > 2 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="File troppo grande per l'editor")
+        raise ApiError(413, "file.too_large", "File troppo grande per l'editor")
 
     return {
         "path": rel_path,
@@ -315,7 +318,7 @@ def save_text_file(case_id: str, rel_path: str, payload: TextFileSave):
     target = safe_join(case_dir, rel_path)
 
     if target == case_dir / "case.json":
-        raise HTTPException(status_code=403, detail="case.json non è modificabile da questo endpoint")
+        raise ApiError(403, "file.readonly", "case.json non è modificabile da questo endpoint")
 
     if Path(rel_path).name == UI_STATE_FILE:
         write_text_atomic(target, payload.content)
@@ -325,7 +328,7 @@ def save_text_file(case_id: str, rel_path: str, payload: TextFileSave):
         try:
             CaseConfig(**json.loads(payload.content))
         except Exception as exc:
-            raise HTTPException(status_code=422, detail=f"config.json non valido: {exc}")
+            raise ApiError(422, "config.invalid", f"config.json non valido: {exc}")
         with case_write_lock(case_id):
             write_text_atomic(target, payload.content)
     else:

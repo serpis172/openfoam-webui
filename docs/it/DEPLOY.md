@@ -31,10 +31,13 @@ Variabili importanti in `.env`:
 | `SESSION_COOKIE_SECURE` | `true` | Cookie di sessione solo su HTTPS. Con `false` l'API logga un avviso all'avvio. |
 | `TRUSTED_PROXIES` | IP o CIDR del reverse proxy, es. `172.18.0.2` | Solo da questi indirizzi l'API accetta `X-Forwarded-For` per l'IP reale nel rate limit del login. |
 | `CSRF_ENABLED` | `true` | Controllo `Origin`/`Sec-Fetch-Site` e token doppio sulle richieste mutanti. |
-| `DATA_ROOT` | `/data` (volume) | Casi, `users.json`, report. |
+| `DATA_ROOT` | `/data` (volume) | Casi, `users.json`, report e `webui.db` (SQLite). |
+| `DATABASE_ENABLED` / `DATABASE_PATH` | `true` / vuoto (`DATA_ROOT/webui.db`) | Indice SQLite di casi/run; `false` torna al solo `case.json`. |
+| `LOG_FORMAT` | `text` | `json` produce una riga JSON per log con `request_id` (utile per raccoglitori di log). |
+| `MIN_FREE_MB` | `1024` | Sotto questo spazio libero `/api/health` segnala `disk.low_space`. |
 | `MAX_CASE_STORAGE_MB` / `MAX_TOTAL_STORAGE_MB` | es. `4096` / `0` (illimitato) o valore del disco | Quote di archiviazione; oltre la quota l'upload risponde **507**. |
 | `RESULTS_CACHE_MAX_ENTRIES` / `RESULTS_CACHE_BUDGET_MB` | `4` / `1024` | Cache LRU delle mesh VTK nell'API: limita la memoria usata dai risultati. |
-| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Pulizia automatica dei casi vecchi e intervallo tra i giri (0 = solo all'avvio). |
+| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Pulizia automatica dei casi vecchi nel beat del worker e intervallo tra i giri (0 = disattivata; l'API fa solo la pulizia manuale). |
 | `ENABLE_TERMINAL` | `false` | Terminale con whitelist, spento salvo necessita'. |
 
 Con `APP_ENV=production` l'API **non parte** se `API_KEY` e' vuota, se non esiste
@@ -50,9 +53,12 @@ curl -fsS http://127.0.0.1:8000/api/health
 ```
 
 `/api/health` risponde con `redis`, `worker`, `queue`, `disk` e `auth_required`:
-usa questi campi nel monitoraggio (il compose ha gia' un healthcheck sul
-container API e un `celery inspect ping` sul worker). La porta 8000 deve
-restare chiusa su Internet: l'accesso passa dal proxy.
+`disk` contiene `free_mb`, `total_mb`, `used_percent`, `writable` e
+`low_space`; `status` diventa `degraded` se il volume `DATA_ROOT` non e'
+scrivibile. Usa questi campi nel monitoraggio (il compose ha gia' un healthcheck
+sul container API e un `celery inspect ping` sul worker). Il worker gira con
+`-B` (beat integrato) per la pulizia TTL periodica. La porta 8000 deve restare
+chiusa su Internet: l'accesso passa dal proxy.
 
 ## 4. Reverse proxy con TLS
 
@@ -120,8 +126,8 @@ bash scripts/backup.sh
 ```
 
 Lo script crea `backups/openfoam-backup-<data>.tar.gz` dentro il container
-dell'API con `/data/cases` e `/data/users.json` (se esiste), poi lo copia in
-`./backups/`. In alternativa, a stack fermo:
+dell'API con `/data/cases`, `/data/users.json` e una copia consistente di
+`/data/webui.db` (se esistono), poi lo copia in `./backups/`. In alternativa, a stack fermo:
 
 ```bash
 docker run --rm -v openfoam-webui_cases:/data -v "$PWD":/backup \
@@ -146,7 +152,9 @@ docker run --rm -v openfoam-webui_cases:/data -v "$PWD:/backup" alpine \
 
 3. Se usi un dump Redis, ripristinalo nel volume `redis_data` (`dump.rdb` in
    `/data`), oppure lascia Redis vuoto: indici e sessioni si ricostruiscono e
-   tutti gli utenti dovranno rifare il login.
+   tutti gli utenti dovranno rifare il login. Il `webui.db.bak` del backup va
+   rinominato in `/data/webui.db`; se manca, l'API lo ricrea all'avvio
+   importando i `case.json`.
 4. Riavvia: `docker compose up -d`. Verifica `/api/health` e accedi con un
    account amministratore.
 5. Se hai ripristinato `users.json` su una versione che ha cambiato lo schema,
@@ -195,10 +203,16 @@ riavvio dell'API e non tocca gli utenti salvati in `users.json`.
   limitano la memoria dell'API (compose imposta `mem_limit: 8g`). Il worker ha
   `mem_limit: 16g` e `cpus: 8`.
 - **Pulizia TTL**: `CASE_TTL_DAYS` (default 30) e
-  `CASE_CLEANUP_INTERVAL_SECONDS` (default 3600; 0 = solo all'avvio) rimuovono i
-  casi non aggiornati, saltando quelli con un job attivo. Un amministratore
-  puo' lanciarla subito con `POST /api/cases/cleanup?ttl_days=30` o usare
-  `scripts/cleanup.sh` (promemoria interattivo via `find`).
+  `CASE_CLEANUP_INTERVAL_SECONDS` (default 3600; 0 = disattivata) rimuovono i
+  casi non aggiornati nel beat del worker (`celery -B`, task
+  `tasks.cleanup_old_cases`), saltando quelli con un job attivo. Un
+  amministratore puo' lanciarla subito con `POST /api/cases/cleanup?ttl_days=30`
+  o usare `scripts/cleanup.sh` (promemoria interattivo via `find`).
+- **Volume e disco**: `/api/health` scrive un file di prova in `DATA_ROOT`
+  (`disk.writable`) e segnala `disk.low_space` sotto `MIN_FREE_MB`.
+- **Log**: `LOG_FORMAT=json` per raccogliere i log come JSON con `request_id`.
+- **CI e2e**: il job `e2e` usa un servizio Redis reale e verifica anche login,
+  sessione e WebSocket con `scripts/check_auth_ws.py`.
 - **Cronologia run**: lo stato terminale e' in `case.json`; il result backend
   Celery scade dopo 7 giorni (`RESULT_EXPIRES_SECONDS`) e lo storico resta
   comunque leggibile.

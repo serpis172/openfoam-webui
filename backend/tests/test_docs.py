@@ -354,3 +354,81 @@ def test_real_machine_check_script_handles_structured_errors_and_crash_hints():
     finally:
         sys.modules.pop(spec.name, None)
     assert config.physics.solver == "simpleFoam"
+
+
+def test_phase16_resources_observability_and_ci_are_documented():
+    """16° ciclo: monitoraggio risorse, DB SQLite, heartbeat, log e Redis e2e."""
+    for doc in ("docs/it/ARCHITECTURE.md", "docs/en/ARCHITECTURE.md"):
+        text = read(doc)
+        for needle in (
+            "webui.db",
+            "job_index",
+            "DATABASE_ENABLED",
+            "cleanup_old_cases",
+            "heartbeat",
+            "LOG_FORMAT=json",
+            "request_id",
+            "routers/jobs/",
+        ):
+            assert needle in text, f"{needle!r} manca in {doc}"
+
+    for doc in ("docs/it/API.md", "docs/en/API.md"):
+        text = read(doc)
+        for needle in (
+            "/api/meta/resources",
+            "/api/cases/summary",
+            "writable",
+            "low_space",
+            "4408",
+            "ping",
+            "pong",
+        ):
+            assert needle in text, f"{needle!r} manca in {doc}"
+
+    for doc in ("docs/it/DEPLOY.md", "docs/en/DEPLOY.md"):
+        text = read(doc)
+        for needle in (
+            "DATABASE_ENABLED",
+            "DATABASE_PATH",
+            "LOG_FORMAT",
+            "MIN_FREE_MB",
+            "writable",
+            "low_space",
+            "webui.db",
+            "cleanup_old_cases",
+            "check_auth_ws.py",
+        ):
+            assert needle in text, f"{needle!r} manca in {doc}"
+
+    for doc in ("docs/it/README.md", "docs/en/README.md", "README.md"):
+        text = read(doc)
+        assert "/api/meta/resources" in text, f"monitoraggio risorse non citato in {doc}"
+        assert "DATABASE_ENABLED" in text or "webui.db" in text, f"DB non citato in {doc}"
+
+    ci = read(".github/workflows/ci.yml")
+    for needle in (
+        "redis:7-alpine",
+        "REDIS_URL=redis://127.0.0.1:6379/0",
+        "scripts/check_auth_ws.py",
+    ):
+        assert needle in ci, f"{needle!r} manca in ci.yml"
+    assert "redis://127.0.0.1:6399/0" not in ci
+
+    env = read(".env.example")
+    for needle in (
+        "DATABASE_ENABLED",
+        "DATABASE_PATH",
+        "LOG_FORMAT",
+        "MIN_FREE_MB",
+    ):
+        assert needle in env, f"{needle!r} manca in .env.example"
+
+    assert "webui.db" in read("scripts/backup.sh")
+    script = read("scripts/check_auth_ws.py")
+    for needle in ("/api/auth/login", "/api/auth/session", "/api/jobs/case/", "pong" if "pong" in script else "snapshot"):
+        assert needle in script
+
+    roadmap = read("ROADMAP.md")
+    assert len(roadmap.encode("utf-8")) < 60 * 1024
+    assert "16.4 Esito del 16° ciclo" in roadmap
+    assert "Fasi A, B e C completate" in roadmap

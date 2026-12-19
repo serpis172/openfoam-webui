@@ -80,10 +80,12 @@ This tool runs real CFD jobs on your machine:
    publish port 8000, and set `TRUSTED_PROXIES` to the proxy IP/CIDR so login
    rate limiting sees the real client address.
 4. Keep the worker and Redis on a private network; expose only the API through
-   the proxy. Use `GET /api/health` (fields `redis`, `worker`, `queue`, `disk`)
-   for monitoring.
+   the proxy. Use `GET /api/health` (fields `redis`, `worker`, `queue`, `disk`
+   with `writable` and `low_space`; `status: degraded` if `DATA_ROOT` is not
+   writable) for monitoring. Logs can be emitted as JSON with `LOG_FORMAT=json`
+   and a `request_id`; no headers or bodies with secrets are logged.
 5. Keep `ENABLE_TERMINAL=false` unless you need the whitelisted console.
-6. Back up `DATA_ROOT` (cases and `users.json`) with `scripts/backup.sh` and
+6. Back up `DATA_ROOT` (cases, `users.json`, SQLite `webui.db`) with `scripts/backup.sh` and
    keep `.env` separately, encrypted. See `docs/it/DEPLOY.md` / `docs/en/DEPLOY.md`
    for restore and credential rotation (`API_KEY`, `REDIS_PASSWORD`, session
    revocation).

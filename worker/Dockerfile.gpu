@@ -31,8 +31,11 @@ RUN git clone --depth 1 https://github.com/hpsim/OGL.git /opt/OGL \
     || (echo "ERRORE: build di OGL fallita - vedi https://github.com/hpsim/OGL" >&2; exit 1)
 
 WORKDIR /app
+# Virtualenv dedicato (niente pip di sistema, PEP 668).
+RUN python3 -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
-RUN pip3 install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 COPY tasks.py constants.py postprocessing.py mesh_pipeline.py run_pipeline.py terminal.py case_lock.py fsutil.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
 
 CMD ["xvfb-run", "-a", "celery", "-A", "tasks", "worker", "--loglevel=info", "--concurrency=2", "--prefetch-multiplier=1"]

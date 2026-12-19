@@ -2,9 +2,10 @@ import json
 import re
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 
 from app.config import settings
+from app.errors import ApiError
 from app.security import safe_join, validate_case_id
 
 router = APIRouter(tags=["validation"])
@@ -120,7 +121,7 @@ def validate_case(case_id: str):
     case_dir = safe_join(settings.cases_root, case_id)
 
     if not case_dir.exists():
-        raise HTTPException(status_code=404, detail="Caso non trovato")
+        raise ApiError(404, "case.not_found", "Caso non trovato")
 
     errors = []
     warnings = []

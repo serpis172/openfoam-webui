@@ -60,7 +60,7 @@ def require_auth(conn: HTTPConnection) -> str:
     accesso ai casi (vedi ``require_case_access``).
 
     Le WebSocket non passano di qui: l'handshake le autentica in
-    routers/jobs.py::case_ws (cookie di sessione o API key nel primo
+    routers/jobs/ws.py::case_ws (cookie di sessione o API key nel primo
     messaggio), perche' il browser non manda header su una WebSocket.
     """
     if conn.scope["type"] == "websocket":
@@ -98,7 +98,7 @@ def require_api_key(conn: HTTPConnection) -> None:
 
     Prende HTTPConnection e non APIKeyHeader: quest'ultimo richiede un
     Request e fa crollare le route WebSocket con TypeError. Le WebSocket
-    si autenticano nell'handshake (vedi routers/jobs.py::case_ws),
+    si autenticano nell'handshake (vedi routers/jobs/ws.py::case_ws),
     perche' i browser non possono impostare header su una WebSocket."""
     if conn.scope["type"] == "websocket":
         return
@@ -167,10 +167,13 @@ def find_case_for_job(job_id: str) -> str | None:
     di tutte le cartelle/case.json resta come fallback (indice perso,
     Redis giu', storico precedente all'indice) e ripopola l'indice.
     """
+    from app import db
     from app.routers import jobs
 
-    indexed = jobs.lookup_job_case(job_id)
+    indexed = jobs.lookup_job_case(job_id) or db.lookup_job_case(job_id)
     if indexed:
+        # ripopola l'indice Redis se la voce arrivava solo dal DB
+        jobs.index_job_case(job_id, indexed)
         try:
             validate_case_id(indexed)
             if (settings.cases_root / indexed).is_dir():
@@ -235,13 +238,13 @@ def validate_relpath(relpath: str) -> str:
     relpath = relpath.strip().lstrip("/")
 
     if not relpath:
-        raise HTTPException(status_code=400, detail="Percorso vuoto")
+        raise ApiError(400, "path.invalid", "Percorso vuoto")
 
     if ".." in relpath.split("/"):
-        raise HTTPException(status_code=400, detail="Percorso non valido")
+        raise ApiError(400, "path.invalid", "Percorso non valido")
 
     if relpath.startswith("/"):
-        raise HTTPException(status_code=400, detail="Percorso assoluto non valido")
+        raise ApiError(400, "path.invalid", "Percorso assoluto non valido")
 
     return relpath
 
@@ -252,14 +255,14 @@ def safe_join(root: Path, relpath: str) -> Path:
     target = (root / relpath).resolve()
 
     if not target.is_relative_to(root):
-        raise HTTPException(status_code=400, detail="Percorso fuori dalla radice")
+        raise ApiError(400, "path.invalid", "Percorso fuori dalla radice")
 
     return target
 
 
 def validate_case_id(case_id: str) -> str:
     if not re.match(r"^[a-zA-Z0-9_-]{6,64}$", case_id):
-        raise HTTPException(status_code=400, detail="case_id non valido")
+        raise ApiError(400, "case.invalid_id", "case_id non valido")
     return case_id
 
 

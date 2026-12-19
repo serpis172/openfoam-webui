@@ -22,7 +22,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from fastapi import HTTPException
+from app.errors import ApiError
 
 logger = logging.getLogger(__name__)
 
@@ -37,10 +37,10 @@ def read_json_or_500(path: Path, what: str) -> dict:
         data = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError) as exc:
         logger.exception("%s non leggibile (%s): %s", what, path, exc)
-        raise HTTPException(status_code=500, detail=f"{what} non leggibile") from exc
+        raise ApiError(500, "file.unreadable", f"{what} non leggibile") from exc
 
     if not isinstance(data, dict):
-        raise HTTPException(status_code=500, detail=f"{what} non e' un oggetto JSON")
+        raise ApiError(500, "file.invalid", f"{what} non e' un oggetto JSON")
     return data
 
 

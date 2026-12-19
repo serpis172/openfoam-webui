@@ -37,7 +37,7 @@ flussi bifase con `interFoam`.
 | Fisica | Stazionario/transitorio, incomprimibile/comprimibile, isotermo/scambio termico, laminare, k-ω SST, k-ε, Spalart–Allmaras, LES (`WALE`, `Smagorinsky`) e DES (`kOmegaSSTDES`, `SpalartAllmarasDES`), libreria materiali, gravita', `interFoam` bifase. |
 | Condizioni al contorno | Editor per patch, validato contro le patch realmente esistenti (HTTP 422 con l'elenco delle patch disponibili). |
 | Solver | Solver in whitelist, seriale o MPI (`decomposePar`/`reconstructPar`), annullamento cooperativo del process group, timeout, lock Redis per caso. |
-| Monitoraggio | Log e grafico dei residui *iniziali* in tempo reale via WebSocket (fallback a polling), storico run con stato persistito. |
+| Monitoraggio | Log e grafico dei residui *iniziali* in tempo reale via WebSocket (heartbeat 20 s, riconnessione con backoff, fallback a polling), storico run con stato persistito. La Dashboard mostra anche le **risorse** della macchina: CPU per core e per package fisico (multi-CPU), RAM, GPU (uso, VRAM, temperatura, potenza) e disco di `DATA_ROOT` (`GET /api/meta/resources`). |
 | Risultati | Piano di taglio, clip, linee di flusso, isosuperfici lato server, colormap, slider del tempo, screenshot, export CSV, miniature automatiche in dashboard. Pannello **forze** con Cd/Cl/Cm, centro di pressione e bilanciamento; **confronto tra due run** e **report PDF**. |
 | File | Esplora file, editor di testo per qualunque dizionario, download ZIP del caso (esclusi `VTK/` e `processor*/`), export CSV di forze e residui. |
 | Accesso e lingua | Account locali con ruoli `admin`/`user`, condivisione dei casi, login con cookie HttpOnly, sessione in Redis (fallback in memoria), hash scrypt, limite tentativi con backoff, logout. UI e documentazione in **italiano e inglese** (selettore lingua in alto); errori strutturati `{detail, message, code, params}` tradotti dal frontend. |
@@ -111,11 +111,14 @@ Tutte le impostazioni sono variabili d'ambiente lette da `.env`; il file
 | `CSRF_ENABLED` | `true` | Controllo CSRF su POST/PUT/PATCH/DELETE. |
 | `CORS_ORIGINS` | vuoto | Origini browser ammesse, separate da virgola; `*` solo in sviluppo. |
 | `APP_ENV` | `development` | `production` richiede `API_KEY`, una credenziale e CORS senza `*`, chiude `/docs`, aggiunge HSTS. |
-| `DATA_ROOT` | `/data` | Casi e `users.json` (in compose `/data`, volume `cases`). |
+| `DATA_ROOT` | `/data` | Casi, `users.json`, report e `webui.db` (indice SQLite; in compose `/data`, volume `cases`). |
+| `DATABASE_ENABLED` / `DATABASE_PATH` | `true` / vuoto | Indice SQLite di casi/run (`DATA_ROOT/webui.db` di default); `false` torna al solo `case.json`. |
+| `LOG_FORMAT` | `text` | `json` produce log JSON con `request_id` (header `X-Request-ID`). |
+| `MIN_FREE_MB` | `1024` | Sotto questo spazio libero `/api/health` segnala `disk.low_space`. |
 | `MAX_UPLOAD_MB` / `MAX_CASES` | `2048` / `100` | Limite del singolo file e numero massimo di casi. |
 | `MAX_CASE_STORAGE_MB` / `MAX_TOTAL_STORAGE_MB` | `4096` / `0` | Quote di archiviazione (0 = illimitata); oltre la quota upload **507**. |
 | `RESULTS_CACHE_MAX_ENTRIES` / `RESULTS_CACHE_BUDGET_MB` | `4` / `1024` | Cache LRU delle mesh VTK nell'API. |
-| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Pulizia automatica dei casi vecchi e intervallo tra i giri (0 = solo all'avvio). |
+| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Pulizia automatica dei casi vecchi nel beat del worker e intervallo tra i giri (0 = disattivata). |
 | `JOB_TIMEOUT_SECONDS` / `JOB_RATE_LIMIT_PER_MINUTE` | `86400` / `10` | Timeout di un job e avvii massimi per caso al minuto (**429**). |
 | `DEFAULT_PROCESSORS` | `4` | Numero di processori MPI predefinito. |
 | `ENABLE_TERMINAL` | `false` | Terminale con whitelist fissa. |

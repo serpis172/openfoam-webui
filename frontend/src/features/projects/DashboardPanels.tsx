@@ -6,18 +6,23 @@ import {
   ArrowRight,
   BookOpen,
   Box,
+  Cpu,
   Command,
   Database,
   FolderOpen,
   HardDrive,
   ListChecks,
   Loader2,
+  MemoryStick,
+  Monitor,
   Play,
   Plus,
   Server,
   Settings,
   Star,
+  Thermometer,
   Wifi,
+  Zap,
 } from 'lucide-react'
 import { get } from '@/api/client'
 import { projectsApi } from '@/api/projects'
@@ -26,7 +31,8 @@ import { StatusBadge } from '@/components/ui/StatusBadge'
 import { docsUrl } from '@/components/layout/Topbar'
 import { useUIStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
-import type { ActiveRun, Project } from '@/types/project'
+import { pollWhileVisible } from '@/lib/polling'
+import type { ActiveRun, Project, SystemResources } from '@/types/project'
 
 interface Health {
   status: string
@@ -300,6 +306,193 @@ export function SystemStatusCard() {
             </div>
           )}
         </dl>
+      )}
+    </section>
+  )
+}
+
+/** Monitoraggio risorse della macchina: CPU (core e package), RAM, GPU e disco.
+ *
+ * I valori sono letti dal backend da /proc e /sys (e nvidia-smi per le GPU);
+ * quello che il sistema non espone (es. potenza o temperatura) resta "—". */
+export function ResourceMonitorCard() {
+  const { t } = useI18n()
+  const { data, isLoading } = useQuery({
+    queryKey: ['resources'],
+    queryFn: () => get<SystemResources>('/meta/resources'),
+    refetchInterval: pollWhileVisible(5000),
+    retry: 1,
+  })
+
+  const pct = (v?: number | null) => (v == null ? '—' : `${v.toFixed(1)}%`)
+  const gb = (mb?: number | null) => (mb == null ? '—' : `${(mb / 1024).toFixed(1)} GB`)
+  const temp = (c?: number | null) => (c == null ? '—' : `${c.toFixed(1)} °C`)
+  const power = (w?: number | null) => (w == null ? '—' : `${w.toFixed(1)} W`)
+
+  const bar = (value?: number | null, label?: string) => {
+    const clamped = Math.max(0, Math.min(100, value ?? 0))
+    return (
+      <div
+        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(clamped)}
+        aria-label={label}
+      >
+        <div
+          className={`h-full rounded-full transition-all ${clamped > 85 ? 'bg-bad-strong' : clamped > 60 ? 'bg-amber-500' : 'bg-primary'}`}
+          style={{ width: `${clamped}%` }}
+        />
+      </div>
+    )
+  }
+
+  const cpu = data?.cpu
+  const memory = data?.memory
+  const disk = data?.disk
+
+  return (
+    <section className="rounded-xl border bg-card p-5 mb-6" aria-label={t('Monitoraggio risorse')}>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="flex items-center gap-2 font-semibold">
+          <Activity className="w-4 h-4 text-primary" />
+          {t('Risorse')}
+        </h2>
+        {data?.timestamp && (
+          <span className="text-xs text-muted-foreground">{data.timestamp.replace('T', ' ').replace('Z', '')}</span>
+        )}
+      </div>
+
+      {isLoading ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="w-4 h-4 animate-spin" /> {t('Lettura risorse…')}
+        </p>
+      ) : !data || !cpu ? (
+        <p className="text-sm text-bad-strong">{t('Risorse non disponibili')}</p>
+      ) : (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {/* CPU */}
+          <div aria-label={t('Uso CPU')}>
+            <div className="flex items-baseline justify-between mb-2">
+              <h3 className="flex items-center gap-2 text-sm font-medium">
+                <Cpu className="w-3.5 h-3.5 text-muted-foreground" /> CPU
+              </h3>
+              <span className="text-2xl font-semibold tabular-nums">{pct(cpu.total_percent)}</span>
+            </div>
+            {bar(cpu.total_percent, t('Uso CPU'))}
+            <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+              <span>{cpu.core_count} core · {cpu.physical_cpus} CPU</span>
+              <span className="inline-flex items-center gap-1">
+                <Thermometer className="w-3 h-3" /> {t('Temperatura')} {temp(cpu.temperature_c)}
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Zap className="w-3 h-3" /> {t('Potenza')} {power(cpu.power_w)}
+              </span>
+            </div>
+            <div className="mt-3 space-y-2">
+              {cpu.packages.map((pkg) => (
+                <div key={pkg.id}>
+                  {cpu.packages.length > 1 && (
+                    <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span>{t('Package {n}', { n: pkg.id })}</span>
+                      <span className="tabular-nums">
+                        {pct(pkg.percent)}
+                        {pkg.temperature_c != null ? ` · ${temp(pkg.temperature_c)}` : ''}
+                        {pkg.power_w != null ? ` · ${power(pkg.power_w)}` : ''}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-1">
+                    {pkg.cores.map((core) => (
+                      <div
+                        key={core.id}
+                        title={`${t('Core {n}', { n: core.id })}: ${pct(core.percent)}`}
+                        aria-label={`${t('Core {n}', { n: core.id })}: ${pct(core.percent)}`}
+                        className="h-4 flex-1 min-w-3 rounded-sm bg-muted overflow-hidden"
+                      >
+                        <div
+                          className="w-full rounded-sm bg-primary/70"
+                          style={{ height: `${Math.max(4, Math.min(100, core.percent ?? 0))}%`, marginTop: 'auto' }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* RAM + Disco */}
+          <div className="space-y-4">
+            <div aria-label={t('Memoria')}>
+              <div className="flex items-baseline justify-between mb-2">
+                <h3 className="flex items-center gap-2 text-sm font-medium">
+                  <MemoryStick className="w-3.5 h-3.5 text-muted-foreground" /> {t('Memoria')}
+                </h3>
+                <span className="text-2xl font-semibold tabular-nums">{pct(memory?.percent)}</span>
+              </div>
+              {bar(memory?.percent, t('Memoria'))}
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                <span>{gb(memory?.used_mb)} / {gb(memory?.total_mb)}</span>
+                {memory?.swap_total_mb ? (
+                  <span>{t('Swap')}: {gb(memory.swap_used_mb)} / {gb(memory.swap_total_mb)}</span>
+                ) : null}
+                {memory?.temperature_c != null && (
+                  <span className="inline-flex items-center gap-1">
+                    <Thermometer className="w-3 h-3" /> {temp(memory.temperature_c)}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {disk && (
+              <div aria-label={t('Disco')}>
+                <div className="flex items-baseline justify-between mb-2">
+                  <h3 className="flex items-center gap-2 text-sm font-medium">
+                    <HardDrive className="w-3.5 h-3.5 text-muted-foreground" /> {t('Disco')}
+                  </h3>
+                  <span className="text-lg font-semibold tabular-nums">{pct(disk.used_percent)}</span>
+                </div>
+                {bar(disk.used_percent, t('Disco'))}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {gb(disk.total_mb - disk.free_mb)} / {gb(disk.total_mb)} · {t('Libero')} {gb(disk.free_mb)}
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* GPU */}
+          <div className="lg:col-span-2" aria-label={t('GPU')}>
+            <h3 className="flex items-center gap-2 text-sm font-medium mb-2">
+              <Monitor className="w-3.5 h-3.5 text-muted-foreground" /> {t('GPU')}
+            </h3>
+            {data.gpus.length === 0 ? (
+              <p className="text-xs text-muted-foreground">{t('Nessuna GPU rilevata')}</p>
+            ) : (
+              <div className="grid gap-3 md:grid-cols-2">
+                {data.gpus.map((gpu) => (
+                  <div key={`${gpu.kind ?? 'gpu'}-${gpu.index}`} className="rounded-lg border p-3">
+                    <div className="mb-2 flex items-baseline justify-between gap-2">
+                      <span className="text-sm font-medium truncate">{gpu.name}</span>
+                      <span className="text-lg font-semibold tabular-nums">{pct(gpu.utilization_percent)}</span>
+                    </div>
+                    {bar(gpu.utilization_percent, `${gpu.name} ${t('Uso')}`)}
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span>{t('VRAM')}: {gpu.memory_used_mb == null ? '—' : `${Math.round(gpu.memory_used_mb)}`} / {gpu.memory_total_mb == null ? '—' : `${Math.round(gpu.memory_total_mb)}`} MB</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Thermometer className="w-3 h-3" /> {temp(gpu.temperature_c)}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Zap className="w-3 h-3" /> {power(gpu.power_w)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </section>
   )

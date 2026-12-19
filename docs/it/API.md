@@ -43,6 +43,8 @@ Ogni errore HTTP ha lo stesso corpo JSON:
 * Gli errori di validazione Pydantic rispondono **422** con
   `{"detail": [{loc, msg, type}, …]}` e il campo `errors` non e' ripetuto.
 
+Altri codici stabili: `case.busy` (409 caso occupato da un job), `job.rate_limited` (429 troppi avvii), `run.not_found`, `run.running`, `log.not_found`, `geometry.not_found`, `geometry.extension`, `file.readonly`, `terminal.disabled`, `terminal.forbidden`, `path.invalid`, `results.not_found`, `results.invalid`, `file.unreadable`.
+
 Codici HTTP usati di frequente: **400** richiesta non valida, **401**
 autenticazione mancante o scaduta, **403** accesso negato o CSRF, **404** caso,
 file o run inesistente, **409** caso occupato da un job o conflitto, **413**
@@ -66,8 +68,9 @@ per ottenere l'IP reale del client.
 
 | Metodo e percorso | Descrizione |
 |---|---|
-| `GET /api/health` | Nessuna autenticazione. `{status, app, version, redis, worker, queue, disk, auth_required}`: `redis` e' booleano, `worker` e' `true` se almeno un worker Celery risponde al ping, `queue` e' la lunghezza della coda Celery (o `null`), `disk` e' `{free_mb, total_mb, used_percent}` (o `null`), `auth_required` dice se serve un login o una chiave. |
+| `GET /api/health` | Nessuna autenticazione. `{status, app, version, redis, worker, queue, disk, auth_required}`: `redis` e' booleano, `worker` e' `true` se almeno un worker Celery risponde al ping, `queue` e' la lunghezza della coda Celery (o `null`), `disk` e' `{free_mb, total_mb, used_percent, writable, low_space}` (o `null`), `auth_required` dice se serve un login o una chiave. `writable` e' l'esito di una scrittura di prova in `DATA_ROOT`, `low_space` e' vero sotto `MIN_FREE_MB` (default 1024); `status` diventa `degraded` se il volume non e' scrivibile. |
 | `GET /api/meta` | Contratto unico per la UI: `{solvers[], terminal_commands[], geometry_extensions[]}`. |
+| `GET /api/meta/resources` | Monitoraggio risorse della macchina: `{timestamp, cpu, memory, gpus[], disk}`. `cpu` contiene `total_percent`, `core_count`, `physical_cpus`, `cores[{id, package, percent}]`, `packages[{id, percent, core_count, cores, temperature_c, power_w}]`, `temperature_c`, `power_w`; `memory` contiene `total_mb`, `used_mb`, `percent`, swap e temperatura se esposta; `gpus[]` contiene `name`, `utilization_percent`, `memory_used_mb`, `memory_total_mb`, `temperature_c`, `power_w` (NVIDIA da `nvidia-smi`, AMD da sysfs); `disk` e' lo spazio di `DATA_ROOT`. I valori non disponibili sono `null`. |
 
 ## Autenticazione e utenti
 
@@ -94,6 +97,7 @@ eliminare un caso; un utente condiviso puo' usarlo (file, configurazione, job).
 |---|---|
 | `POST /api/cases/` | `{name, description?, solver, template?}` → metadati del caso (`id`, `owner`, `shared_with`, ...). Crea `case.json` e una configurazione iniziale. **422** se il solver non e' in whitelist. |
 | `GET /api/cases/` | Elenco filtrato per accesso (admin: tutti; user: propri e condivisi; casi legacy senza owner: tutti). Query: `q`, `solver`, `status`, `updated_after`, `page`, `size`. |
+| `GET /api/cases/summary` | Riepilogo per la Dashboard: `{total, running: [{case_id, case_name, run_id, kind, status, step, started_at}]}`. Una sola risposta: totale dei progetti visibili e prime 10 run non concluse (stato live da Redis, run con esito persistito escluse). |
 | `GET /api/cases/{id}` | Metadati del caso piu' `config` (quest'ultima e' `null` se manca `config.json`). |
 | `PATCH /api/cases/{id}` | `{name?, description?}`. Solo proprietario o admin; **409** se un job e' in corso. |
 | `DELETE /api/cases/{id}` | Elimina il caso e i suoi file. Solo proprietario o admin; **409** se un job e' in corso. |
@@ -182,8 +186,13 @@ worker su Redis Pub/Sub e sono inoltrati al client appena pubblicati.
 | `mesh` | `{mesh_valid}` |
 | `done` | `{status: "completed"}` |
 
+Heartbeat applicativo: il server invia `{"type":"ping"}` ogni 20 s e il
+client risponde `{"type":"pong"}`; se non arriva alcun messaggio entro 60 s
+la socket viene chiusa con **4408** e il client si riconnette con backoff.
+
 Codici di chiusura: **4404** caso inesistente, **4401** chiave errata, **4400**
-id non valido o accesso negato, **1011** Redis non disponibile.
+id non valido o accesso negato, **4408** heartbeat scaduto, **1011** Redis non
+disponibile.
 
 ## Validazione
 

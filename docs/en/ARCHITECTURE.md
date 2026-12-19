@@ -121,8 +121,9 @@ SIGTERM (then SIGKILL after 5 s) to the whole **process group**.
 Backend and worker share the same configuration: `task_acks_late=True`,
 `worker_prefetch_multiplier=1`, `task_track_started=True`, soft time limit
 `JOB_TIMEOUT_SECONDS`, hard time limit +600 s, `result_expires=7 days`, JSON
-serialisation. The worker runs with `--concurrency=2`: two different cases in
-parallel, two jobs on the same case always excluded by the lock.
+serialisation, and a `beat_schedule` with `cleanup-old-cases` on the worker.
+The worker runs with `--concurrency=2` and `-B` (embedded beat): two different
+cases in parallel, two jobs on the same case always excluded by the lock.
 
 ### Initial residuals
 Charts show the solver's *Initial residual*: that is the convergence criterion.
@@ -140,10 +141,57 @@ memory; the client colours (colormaps run in the browser: changing colormap or
 range is instant).
 
 ### Cleanup and quotas
-TTL cleanup (`CASE_TTL_DAYS`, `CASE_CLEANUP_INTERVAL_SECONDS`) removes untouched
-cases and skips busy ones; `POST /api/cases/cleanup` does the same on admin
-request. Storage quotas answer **507**; caches (mesh, users, Redis clients) have
-limits or invalidation.
+Periodic TTL cleanup runs in the **worker beat** (`celery worker -B`, task
+`tasks.cleanup_old_cases`, interval `CASE_CLEANUP_INTERVAL_SECONDS`, default
+3600; 0 disables it): it removes cases untouched for more than `CASE_TTL_DAYS`,
+skips cases with an active `lock:case:<id>` and deletes nothing if Redis does
+not answer. On startup the API only reconciles run history and runs the
+idempotent DB import; `POST /api/cases/cleanup` remains for manual admin runs.
+Storage quotas answer **507**; caches (mesh, users, Redis clients) have limits
+or invalidation. `/api/health` also checks that the `DATA_ROOT` volume is
+writable (`disk.writable`, with a test write) and reports `disk.low_space`
+below `MIN_FREE_MB`; `status` becomes `degraded` when the volume is not
+writable.
+
+### Relational database — ADR (Phase B, 19/12/2026)
+**Decision:** SQLite in `DATA_ROOT/webui.db` (tables `cases`, `runs`,
+`job_index`) for case metadata, indexed run history and the job→case index.
+PostgreSQL only if multi-instance support is needed; Redis stays for the
+Celery queue, locks, sessions, rate limits and Pub/Sub. `case.json` files stay
+the source of truth: writes are dual (file + best-effort DB) and every read
+falls back to the filesystem when the DB is missing or fails.
+
+**Costs:** one more file in the volume (included in `scripts/backup.sh`),
+schema created with `CREATE TABLE IF NOT EXISTS` at startup, idempotent import
+from `case.json`; no ORM and no new service. `DATABASE_ENABLED=false` disables
+the DB and returns to the previous behaviour.
+
+**Rollback:** set `DATABASE_ENABLED=false` (or delete `DATA_ROOT/webui.db`) and
+restart; `case.json` already holds all data. The case list uses the DB when
+available (`db.list_cases` re-reads only `case.json` files whose stat changed)
+and otherwise the Redis index/cache.
+
+### Observability and structured logs
+`LOG_FORMAT=json` (default `text`) emits one JSON line per log with `ts`,
+`level`, `logger`, `message`, `request_id` and extra fields (`case_id`,
+`job_id`, `step` in the worker). The HTTP middleware generates `request_id`
+(or reuses `X-Request-ID`), returns it in the response header and binds it to
+the request logs; the access log records method, path, status and duration. No
+secrets are logged: headers and bodies are never included.
+
+### WebSocket heartbeat
+`case_ws` sends `{"type":"ping"}` every 20 s and closes with **4408** when no
+activity (pong or other messages) arrives within 60 s; the client answers
+`{"type":"pong"}` and reconnects with exponential backoff. The decision lives
+in the `Heartbeat` class (testable with a fake clock).
+
+### State persistence
+The wizard state lives in a Zustand store hydrated from `ui_state.json` and
+saved with a debounce; `config.json` remains the OpenFOAM representation. Load
+errors and 404 are distinct, and the schema has a `version` field for migrations.
+Relational metadata lives in `/data/webui.db`: the API creates it at startup
+with `CREATE TABLE IF NOT EXISTS` and fills it with an idempotent import from
+`case.json`; the DB is an index, not the source of truth.
 
 ### State persistence
 The wizard state lives in a Zustand store hydrated from `ui_state.json` and
@@ -161,12 +209,16 @@ backend/app/
   errors.py               stable error codes {detail, message, code, params}
   security.py             authentication, roles, case access, safe_join
   users.py, sessions.py   local users (scrypt, auth_version), Redis sessions, rate limit
+  db.py                   SQLite index (cases, runs, job_index) with file fallback
+  resources.py            CPU (cores/packages), RAM, GPU, disk monitor
+  logging_config.py       optional JSON formatter and request_id (ContextVar)
   foam_templates/         dicts.py (system/constant), fields.py (0/*), solver_info.py
   stl_geometry.py         STL metrics/repair, flow, domain suggestions
   results_service.py      VTK → slice/clip/streamline/iso, OFB1 codec, LRU cache
   case_series.py, report_pdf.py   force/residual series, PDF report
-  routers/                auth, users, cases, files, jobs (+WebSocket), geometry,
-                          results, terminal, validation, meta
+  routers/                auth, users, cases, files, geometry, results, terminal, validation, meta
+  routers/jobs/           state.py (Redis/history), locks.py, reconcile.py, runs.py,
+                          logs.py, export.py, ws.py (WebSocket + heartbeat)
 worker/
   tasks.py                Celery entry point, run_step, job orchestration
   run_pipeline.py         full run (mesh, solver, post)
@@ -183,7 +235,8 @@ frontend/src/
   components/viewport/    ProjectViewport, ResultsScene, OfbLayers, STL/GLTF loaders
   features/               geometry, mesh, physics, boundaryConditions, simulation, results, files, projects, settings
   stores/ hooks/ lib/     wizardStore, resultsStore, viewportStore; persistence, WebSocket; ofb/colormaps/config mapping
-  i18n/                   IT/EN dictionaries and translation helper
+  i18n/                   translation helper; EN dictionaries in en/{common,dashboard,project,mesh,simulation,results,settings}.ts
+  features/mesh/          MeshSettingsForm composed of MeshTypeSection, RefinementSection, MeshDomainSection
 scripts/
   setup.sh, backup.sh, cleanup.sh, real_machine_check.py, demo_data.py, gpu_benchmark.py
 docs/
@@ -197,8 +250,9 @@ coverage 80%), `worker` (pytest under `xvfb-run` with coverage over every Python
 module of the worker, threshold 85%), `frontend` (Node 22 and 24: typecheck,
 eslint, vitest, coverage on Node 22, build), `openfoam-integration` (OpenFOAM ESI
 2406 on an Ubuntu runner; tests must pass without skips and a failing log is
-published as an annotation), `e2e` (Playwright + axe), `docker`
-(compose build) and the weekly dependency audit.
+published as an annotation), `e2e` (Playwright + axe with a real Redis
+service, plus a login/session/WebSocket check via `scripts/check_auth_ws.py`),
+`docker` (compose build) and the weekly dependency audit.
 
 ## Known limits
 

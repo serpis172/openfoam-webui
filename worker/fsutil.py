@@ -43,6 +43,17 @@ _case_json_lock_local = threading.local()
 
 @contextmanager
 def case_json_lock(case_dir, timeout: float = 10.0):
+    """Lock su file per serializzare letture/modifiche/scritture di case.json.
+
+    ``case_write_lock`` (Redis) copre solo il processo API e non il worker,
+    che gira in un'altra immagine. Un lock su file (fcntl) funziona fra
+    processi diversi sulla stessa cartella condivisa (volume Docker), quindi
+    e' il punto di serializzazione comune. Usato attorno a ogni
+    read-modify-write di case.json.
+
+    Rientrante nello stesso thread: una chiamata annidata (es. write_meta
+    dentro un blocco gia' protetto) non ri-acquisisce il file lock.
+    """
     directory = Path(case_dir)
     directory.mkdir(parents=True, exist_ok=True)
     key = str(directory.resolve())
@@ -50,6 +61,7 @@ def case_json_lock(case_dir, timeout: float = 10.0):
     if key in held:
         yield
         return
+
     lock_file = directory / ".case.json.lock"
     fd = os.open(str(lock_file), os.O_CREAT | os.O_RDWR, 0o644)
     try:

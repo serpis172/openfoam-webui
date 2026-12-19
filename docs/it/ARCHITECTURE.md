@@ -121,7 +121,8 @@ serializzare le read-modify-write concorrenti tra API e worker.
 Backend e worker condividono la stessa configurazione: `task_acks_late=True`,
 `worker_prefetch_multiplier=1`, `task_track_started=True`, soft time limit
 `JOB_TIMEOUT_SECONDS`, hard time limit +600 s, `result_expires=7 giorni`,
-serializzazione JSON. Il worker gira con `--concurrency=2`: due casi diversi in
+serializzazione JSON, e `beat_schedule` con `cleanup-old-cases` nel worker. Il
+worker gira con `--concurrency=2` e `-B` (beat integrato): due casi diversi in
 parallelo, due job sullo stesso caso sempre esclusi dal lock.
 
 ### Residui iniziali
@@ -141,10 +142,57 @@ LRU ne limita la memoria; il client colora (le colormap si applicano nel
 browser: cambiare colormap o range e' istantaneo).
 
 ### Pulizia e quote
-La pulizia TTL (`CASE_TTL_DAYS`, `CASE_CLEANUP_INTERVAL_SECONDS`) elimina i casi
-non aggiornati saltando quelli occupati; `POST /api/cases/cleanup` fa lo stesso
-su richiesta dell'admin. Le quote di archiviazione rispondono **507**; le
-risorse in cache (mesh, utenti, client Redis) hanno limiti o invalidazione.
+La pulizia TTL periodica gira nel **beat del worker** (`celery worker -B`, task
+`tasks.cleanup_old_cases`, intervallo `CASE_CLEANUP_INTERVAL_SECONDS`, default
+3600; 0 la disattiva): elimina i casi non aggiornati oltre `CASE_TTL_DAYS`
+saltando quelli con `lock:case:<id>` attivo e non cancella nulla se Redis non
+risponde. L'API all'avvio fa solo riconciliazione dello storico e import
+idempotente nel DB; `POST /api/cases/cleanup` resta per l'esecuzione manuale
+dell'admin. Le quote di archiviazione rispondono **507**; le risorse in cache
+(mesh, utenti, client Redis) hanno limiti o invalidazione. `/api/health`
+verifica anche che il volume `DATA_ROOT` sia scrivibile (`disk.writable`, con
+scrittura di prova) e segnala `disk.low_space` sotto `MIN_FREE_MB`; `status`
+diventa `degraded` se il volume non e' scrivibile.
+
+### Database relazionale — ADR (Fase B, 19/12/2026)
+**Decisione:** SQLite in `DATA_ROOT/webui.db` (tabelle `cases`, `runs`,
+`job_index`) per metadati dei casi, storico run indicizzato e indice job→caso.
+PostgreSQL solo se servira' il multi-istanza; Redis resta per coda Celery,
+lock, sessioni, rate limit e Pub/Sub. I `case.json` restano la fonte di
+verita': la scrittura e' duale (file + DB best-effort) e ogni lettura ha
+fallback su filesystem se il DB manca o fallisce.
+
+**Costi:** un file in piu' nel volume (backup incluso via `scripts/backup.sh`),
+schema creato con `CREATE TABLE IF NOT EXISTS` all'avvio, import idempotente
+da `case.json`; nessun ORM e nessun servizio nuovo. `DATABASE_ENABLED=false`
+disattiva il DB e riporta al comportamento precedente.
+
+**Rollback:** impostare `DATABASE_ENABLED=false` (o cancellare
+`DATA_ROOT/webui.db`) e riavviare; i `case.json` contengono gia' tutti i dati.
+La lista casi usa il DB quando disponibile (`db.list_cases` rilegge solo i
+`case.json` il cui stat e' cambiato) e altrimenti l'indice Redis/cache.
+
+### Osservabilita' e log strutturati
+`LOG_FORMAT=json` (default `text`) produce una riga JSON per log con `ts`,
+`level`, `logger`, `message`, `request_id` e campi extra (`case_id`, `job_id`,
+`step` nel worker). Il middleware HTTP genera `request_id` (o riusa
+`X-Request-ID`), lo rimette nell'header della risposta e lo lega ai log della
+richiesta; l'access log riporta metodo, percorso, stato e durata. Nessun
+segreto viene loggato: header e corpi non sono inclusi.
+
+### Heartbeat WebSocket
+`case_ws` invia `{"type":"ping"}` ogni 20 s e chiude con **4408** se non arriva
+attivita' (pong o altri messaggi) entro 60 s; il client risponde
+`{"type":"pong"}` e si riconnette con backoff esponenziale. La decisione e'
+nella classe `Heartbeat` (testabile con orologio finto).
+
+### Persistenza dello stato
+Lo stato del wizard vive in uno store Zustand idratato da `ui_state.json` e
+salvato con debounce; `config.json` resta la rappresentazione per OpenFOAM.
+Errori di caricamento e 404 sono distinti; lo schema ha un campo `version` per
+le migrazioni. I metadati relazionali stanno in `/data/webui.db`: lo crea
+l'API all'avvio con `CREATE TABLE IF NOT EXISTS` e lo riempie con import
+idempotente dai `case.json`; il DB e' un indice, non la fonte di verita'.
 
 ### Persistenza dello stato
 Lo stato del wizard vive in uno store Zustand idratato da `ui_state.json` e
@@ -163,12 +211,16 @@ backend/app/
   errors.py               codici errore stabili {detail, message, code, params}
   security.py             autenticazione, ruoli, accesso ai casi, safe_join
   users.py, sessions.py   utenti locali (scrypt, auth_version), sessioni Redis, rate limit
+  db.py                   indice SQLite (cases, runs, job_index) con fallback su file
+  resources.py            monitoraggio CPU (core/package), RAM, GPU, disco
+  logging_config.py       formatter JSON opzionale e request_id (ContextVar)
   foam_templates/         dicts.py (system/constant), fields.py (0/*), solver_info.py
   stl_geometry.py         metriche/riparazione STL, flusso, suggerimenti dominio
   results_service.py      VTK → slice/clip/streamline/iso, codec OFB1, cache LRU
   case_series.py, report_pdf.py   serie forze/residui, report PDF
-  routers/                auth, users, cases, files, jobs (+WebSocket), geometry,
-                          results, terminal, validation, meta
+  routers/                auth, users, cases, files, geometry, results, terminal, validation, meta
+  routers/jobs/           state.py (Redis/storico), locks.py, reconcile.py, runs.py,
+                          logs.py, export.py, ws.py (WebSocket + heartbeat)
 worker/
   tasks.py                entry point Celery, run_step, orchestrazione job
   run_pipeline.py         run completa (mesh, solver, post)
@@ -185,7 +237,8 @@ frontend/src/
   components/viewport/    ProjectViewport, ResultsScene, OfbLayers, loader STL/GLTF
   features/               geometry, mesh, physics, boundaryConditions, simulation, results, files, projects, settings
   stores/ hooks/ lib/     wizardStore, resultsStore, viewportStore; persistenza, WebSocket; ofb/colormap/config mapping
-  i18n/                   dizionari IT/EN e helper di traduzione
+  i18n/                   helper di traduzione; dizionari EN in en/{common,dashboard,project,mesh,simulation,results,settings}.ts
+  features/mesh/          MeshSettingsForm composto da MeshTypeSection, RefinementSection, MeshDomainSection
 scripts/
   setup.sh, backup.sh, cleanup.sh, real_machine_check.py, demo_data.py, gpu_benchmark.py
 docs/
@@ -199,8 +252,10 @@ copertura minima 80%), `worker` (pytest sotto `xvfb-run` con copertura su tutti
 i moduli Python del worker, soglia 85%), `frontend` (Node 22 e 24: typecheck,
 eslint, vitest, coverage su Node 22, build), `openfoam-integration` (OpenFOAM
 ESI 2406 su runner Ubuntu; i test devono passare senza skip e il log del
-fallimento viene pubblicato come annotazione), `e2e` (Playwright + axe), `docker`
-(build compose) e l'audit settimanale delle dipendenze.
+fallimento viene pubblicato come annotazione), `e2e` (Playwright + axe con
+servizio Redis reale, piu' verifica di login, sessione e WebSocket con
+`scripts/check_auth_ws.py`), `docker` (build compose) e l'audit settimanale
+delle dipendenze.
 
 ## Limiti noti
 

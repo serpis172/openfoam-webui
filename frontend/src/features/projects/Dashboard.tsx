@@ -11,6 +11,7 @@ import {
   OnboardingCard,
   QuickActions,
   RecentStrip,
+  ResourceMonitorCard,
   RunningRunsCard,
   SystemStatusCard,
   readFavorites,
@@ -136,6 +137,9 @@ export function Dashboard() {
           <OnboardingCard variant="compact" onNewProject={() => setCreateProjectOpen(true)} />
         </>
       )}
+
+      {/* Monitoraggio risorse: sezione sempre visibile nella Dashboard */}
+      <ResourceMonitorCard />
 
       {/* Filters */}
       <div className="flex items-center gap-4 mb-6">

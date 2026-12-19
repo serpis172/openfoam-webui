@@ -64,10 +64,29 @@ describe('Dashboard', () => {
         status: 'running', step: 'simpleFoam', started_at: '2026-12-19T10:00:00Z',
       }],
     })
-    getMock.mockResolvedValue({
-      status: 'ok', redis: true, worker: true, queue: 0,
-      disk: { free_mb: 1000, total_mb: 2000, used_percent: 42 },
-    } as never)
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/meta/resources') {
+        return {
+          timestamp: '2026-12-19T10:00:00Z',
+          cpu: {
+            total_percent: 37.5, physical_cpus: 2, core_count: 8,
+            cores: [{ id: 0, package: 0, percent: 12.5 }],
+            packages: [
+              { id: 0, percent: 30, core_count: 4, cores: [{ id: 0, package: 0, percent: 12.5 }, { id: 1, package: 0, percent: 47.5 }], temperature_c: 52, power_w: 65 },
+              { id: 1, percent: 45, core_count: 4, cores: [{ id: 4, package: 1, percent: 45 }], temperature_c: 55, power_w: 70 },
+            ],
+            temperature_c: 55, power_w: 135,
+          },
+          memory: { total_mb: 16384, used_mb: 8192, percent: 50, swap_total_mb: 0, swap_used_mb: 0 },
+          gpus: [{ index: 0, name: 'NVIDIA RTX Test', utilization_percent: 22, memory_used_mb: 1024, memory_total_mb: 8192, temperature_c: 61, power_w: 88 }],
+          disk: { total_mb: 100000, free_mb: 42000, used_percent: 58 },
+        } as never
+      }
+      return {
+        status: 'ok', redis: true, worker: true, queue: 0,
+        disk: { free_mb: 1000, total_mb: 2000, used_percent: 42 },
+      } as never
+    })
   })
 
   afterEach(cleanup)
@@ -98,6 +117,18 @@ describe('Dashboard', () => {
     expect(screen.queryByText('Progetti recenti')).toBeNull()
     expect(screen.queryByText('Run in corso')).toBeNull()
     expect(screen.queryByText('Azioni rapide')).toBeNull()
+  })
+
+  it('mostra il monitoraggio risorse: CPU multi-CPU, RAM, GPU e disco', async () => {
+    renderDashboard()
+    expect(await screen.findByText('Risorse')).toBeTruthy()
+    expect(await screen.findByText('37.5%')).toBeTruthy()
+    expect(screen.getByText('50.0%')).toBeTruthy()
+    expect(screen.getByText('NVIDIA RTX Test')).toBeTruthy()
+    expect(screen.getByText('22.0%')).toBeTruthy()
+    expect(screen.getByText('Package 0')).toBeTruthy()
+    expect(screen.getByText('Package 1')).toBeTruthy()
+    expect(screen.getByText(/58.0%/)).toBeTruthy()
   })
 
   it('mette nei preferiti un progetto recente e lo ricorda', async () => {

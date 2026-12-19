@@ -14,7 +14,7 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 import fakeredis
 import pytest
 from app.config import settings
-from app.main import _run_cleanup_once, app, cleanup_scheduler_enabled
+from app.main import app
 from app.routers import jobs
 from fastapi.testclient import TestClient
 
@@ -125,9 +125,11 @@ def test_health_includes_worker_queue_disk():
     assert body["disk"] is None or {"free_mb", "total_mb", "used_percent"} <= set(body["disk"])
 
 
-def test_cleanup_scheduler_and_once(monkeypatch):
-    monkeypatch.setattr(settings, "case_cleanup_interval_seconds", 0)
-    assert cleanup_scheduler_enabled() is False
-    monkeypatch.setattr(settings, "case_cleanup_interval_seconds", 3600)
-    assert cleanup_scheduler_enabled() is True
-    assert isinstance(_run_cleanup_once(), int)
+def test_cleanup_runs_on_request_not_with_api_timer():
+    """La pulizia TTL periodica vive nel beat del worker (Fase A6 16° ciclo)."""
+    import app.main as main_mod
+
+    assert not hasattr(main_mod, "start_cleanup_scheduler")
+    res = client.post("/api/cases/cleanup?ttl_days=30")
+    assert res.status_code == 200
+    assert isinstance(res.json()["count"], int)

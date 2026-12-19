@@ -15,6 +15,15 @@ class Settings(BaseSettings):
 
     redis_url: str = "redis://redis:6379/0"
 
+    # Database relazionale dei metadati (Fase B 16° ciclo): SQLite in
+    # DATA_ROOT/webui.db. DATABASE_ENABLED=false torna al solo filesystem.
+    database_enabled: bool = True
+    database_path: str = ""
+    # Log strutturato: "text" (default) oppure "json" (una riga JSON per log).
+    log_format: str = "text"
+    # Soglia di spazio libero (MB) sotto cui /api/health segnala low_space.
+    min_free_mb: int = 1024
+
     max_upload_mb: int = 2048
     max_cases: int = 100
     # Quote di archiviazione (0 = illimitata). Per caso e per DATA_ROOT.

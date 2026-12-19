@@ -80,6 +80,10 @@ export function useCaseEvents(caseId: string | undefined): CaseEvents {
             case 'done':
             case 'mesh':
               return { ...s, lastEvent: { type: msg.type, at: Date.now() } }
+            case 'ping':
+              // heartbeat applicativo: risponde subito al ping del server
+              ws?.send(JSON.stringify({ type: 'pong' }))
+              return s
             default:
               return s
           }

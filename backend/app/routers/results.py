@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Query
 from fastapi.responses import Response
 
 from app import results_service as rs
 from app.config import settings
+from app.errors import ApiError
 from app.security import safe_join, validate_case_id
 
 router = APIRouter(tags=["results"])
@@ -13,7 +14,7 @@ def _case(case_id: str):
     validate_case_id(case_id)
     case_dir = safe_join(settings.cases_root, case_id)
     if not case_dir.is_dir():
-        raise HTTPException(status_code=404, detail="Caso non trovato")
+        raise ApiError(404, "case.not_found", "Caso non trovato")
     return case_dir
 
 
@@ -21,14 +22,14 @@ def _mesh(case_id: str, time: int | None):
     try:
         return rs.load_mesh(_case(case_id), time)
     except rs.ResultsError as exc:
-        raise HTTPException(status_code=404, detail=str(exc))
+        raise ApiError(404, "results.not_found", str(exc))
 
 
 def _bin(build):
     try:
         return Response(build(), media_type=BINARY, headers={"Cache-Control": "no-store"})
     except rs.ResultsError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise ApiError(422, "results.invalid", str(exc))
 
 
 @router.get("/{case_id}/times")

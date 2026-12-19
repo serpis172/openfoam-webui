@@ -6,11 +6,12 @@ autenticazione configurata) l'identità è ``anonymous`` con ruolo admin, così
 si possono creare i primi account dalla UI.
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel, Field
 from starlette.requests import Request
 
 from app import users
+from app.errors import ApiError
 from app.security import current_identity
 
 router = APIRouter(tags=["users"])
@@ -30,7 +31,7 @@ class UserUpdate(BaseModel):
 
 def _require_admin(request: Request) -> None:
     if current_identity(request).get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Solo un amministratore può gestire gli utenti")
+        raise ApiError(403, "admin.required", "Solo un amministratore può gestire gli utenti")
 
 
 @router.get("/")
@@ -45,8 +46,9 @@ def create_user(payload: UserCreate, request: Request):
     try:
         created = users.create_user(payload.username, payload.password, payload.role)
     except ValueError as exc:
-        status = 409 if "esistente" in str(exc) else 422
-        raise HTTPException(status_code=status, detail=str(exc))
+        if "esistente" in str(exc):
+            raise ApiError(409, "user.exists", str(exc))
+        raise ApiError(422, "validation.error", str(exc))
     return created
 
 
@@ -61,9 +63,9 @@ def update_user(username: str, payload: UserUpdate, request: Request):
             disabled=payload.disabled,
         )
     except KeyError:
-        raise HTTPException(status_code=404, detail="Utente non trovato")
+        raise ApiError(404, "user.not_found", "Utente non trovato")
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise ApiError(422, "validation.error", str(exc))
     return updated
 
 
@@ -73,7 +75,7 @@ def delete_user(username: str, request: Request):
     try:
         users.delete_user(username)
     except KeyError:
-        raise HTTPException(status_code=404, detail="Utente non trovato")
+        raise ApiError(404, "user.not_found", "Utente non trovato")
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise ApiError(422, "validation.error", str(exc))
     return {"status": "deleted", "username": users.normalize_username(username)}
