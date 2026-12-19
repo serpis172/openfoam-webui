@@ -462,8 +462,10 @@ def cleanup_old_cases(now: datetime | None = None, ttl_days: int | None = None) 
                 continue
             shutil.rmtree(case_dir)
             removed += 1
-        except Exception:
-            logger.warning("Pulizia caso %s fallita: %s", case_dir.name, extra={"case_id": case_dir.name})
+        except Exception as exc:
+            logger.warning(
+                "Pulizia caso %s fallita: %s", case_dir.name, exc, extra={"case_id": case_dir.name}
+            )
     return removed
 
 

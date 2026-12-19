@@ -170,7 +170,10 @@ jobs:
   # vero (altrimenti sono skip): senza questo job restavano sempre saltati,
   # e i "meshing fail" si vedevano solo in produzione.
   openfoam-integration:
-    runs-on: ubuntu-latest
+    # ubuntu-24.04: i binari ESI di OpenFOAM 2406 sono compilati per 24.04;
+    # su una release piu' nuova (ubuntu-latest cambia) blockMesh termina con
+    # SIGSEGV.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

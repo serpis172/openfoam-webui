@@ -393,3 +393,146 @@ def test_run_terminal_command_task_reports_missing_case(tmp_path, monkeypatch):
     monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
     with pytest.raises(FileNotFoundError, match="Caso non trovato"):
         tasks.run_terminal_command.run("abcdef12", "ls")
+
+
+# ---------------------------------------------------------------- logging e cleanup
+
+
+def test_json_log_formatter_includes_extra_fields_and_exception():
+    import logging
+
+    formatter = tasks.JsonLogFormatter()
+    try:
+        raise ValueError("boom")
+    except ValueError:
+        exc_info = sys.exc_info()
+    record = logging.LogRecord(
+        "worker", logging.INFO, __file__, 1, "ciao %s", ("mondo",), exc_info
+    )
+    record.case_id = "abcdef12"
+    record.job_id = "job-1"
+    record.step = "blockMesh"
+    payload = json.loads(formatter.format(record))
+    assert payload["message"] == "ciao mondo"
+    assert payload["case_id"] == "abcdef12"
+    assert payload["job_id"] == "job-1"
+    assert payload["step"] == "blockMesh"
+    assert "ValueError: boom" in payload["exception"]
+
+
+def test_configure_logging_supports_json_and_text():
+    import logging
+
+    root = logging.getLogger()
+    try:
+        tasks.configure_logging("json")
+        assert isinstance(root.handlers[0].formatter, tasks.JsonLogFormatter)
+        tasks.configure_logging("text")
+        assert not isinstance(root.handlers[0].formatter, tasks.JsonLogFormatter)
+        tasks.configure_logging("TEXT")
+    finally:
+        tasks.configure_logging()
+
+
+def _old_case(root: Path, name: str, stamp: str, meta: dict | None = None) -> Path:
+    case_dir = root / name
+    case_dir.mkdir(parents=True)
+    data = {"id": name, "updated_at": stamp} if meta is None else meta
+    (case_dir / "case.json").write_text(json.dumps(data))
+    return case_dir
+
+
+def test_cleanup_old_cases_removes_only_expired_unlocked_cases(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 19, tzinfo=timezone.utc)
+    old = _old_case(tmp_path, "oldcase1", "2026-10-01T00:00:00Z")
+    recent = _old_case(tmp_path, "recentcase1", "2026-12-18T00:00:00Z")
+    naive = _old_case(tmp_path, "naivecase1", "2026-10-01T00:00:00")
+    created = _old_case(tmp_path, "createdcase1", None, {"id": "createdcase1", "created_at": "2026-10-01T00:00:00Z"})
+    locked = _old_case(tmp_path, "lockedcase1", "2026-10-01T00:00:00Z")
+    no_date = _old_case(tmp_path, "nodatecase1", None, {"id": "nodatecase1"})
+    broken = tmp_path / "brokencase1"
+    broken.mkdir()
+    (broken / "case.json").write_text("{rotto")
+    (tmp_path / "file.txt").write_text("non e' una cartella")
+
+    fake = fakeredis.FakeRedis()
+    fake.set("lock:case:lockedcase1", "token")
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    monkeypatch.setattr(tasks, "redis_client", lambda: fake)
+
+    removed = tasks.cleanup_old_cases(now=now, ttl_days=30)
+
+    assert removed == 3
+    assert not old.exists()
+    assert not naive.exists()
+    assert not created.exists()
+    for keep in (recent, locked, no_date, broken, tmp_path / "file.txt"):
+        assert keep.exists()
+
+
+def test_cleanup_old_cases_skips_when_disabled_missing_or_redis_down(tmp_path, monkeypatch):
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path / "manca")
+    assert tasks.cleanup_old_cases(ttl_days=30) == 0
+
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    _old_case(tmp_path, "oldcase1", "2020-01-01T00:00:00Z")
+    assert tasks.cleanup_old_cases(ttl_days=0) == 0
+    assert tasks.cleanup_old_cases(ttl_days=-1) == 0
+
+    def redis_down():
+        raise RuntimeError("redis giu'")
+
+    monkeypatch.setattr(tasks, "redis_client", redis_down)
+    assert tasks.cleanup_old_cases(ttl_days=30) == 0
+    assert (tmp_path / "oldcase1").exists()
+
+
+def test_cleanup_old_cases_logs_removal_errors(tmp_path, monkeypatch):
+    from datetime import datetime, timezone
+
+    _old_case(tmp_path, "oldcase1", "2020-01-01T00:00:00Z")
+    monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
+    monkeypatch.setattr(tasks, "redis_client", lambda: fakeredis.FakeRedis())
+    monkeypatch.setattr(tasks.shutil, "rmtree", lambda path: (_ for _ in ()).throw(OSError("permesso")))
+
+    assert tasks.cleanup_old_cases(now=datetime(2026, 12, 19, tzinfo=timezone.utc), ttl_days=30) == 0
+    assert (tmp_path / "oldcase1").exists()
+
+
+def test_cleanup_old_cases_task_returns_count(monkeypatch):
+    monkeypatch.setattr(tasks, "cleanup_old_cases", lambda: 3)
+    assert tasks.cleanup_old_cases_task.apply().get() == {"removed": 3}
+
+
+def test_kill_process_group_returns_after_graceful_wait(monkeypatch):
+    killed = []
+
+    class Calm:
+        pid = 3
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(os, "getpgid", lambda pid: 99)
+    monkeypatch.setattr(os, "killpg", lambda pgid, sig: killed.append(sig))
+    tasks.kill_process_group(Calm(), grace_seconds=1)
+    assert killed == [signal.SIGTERM]
+
+
+def test_run_step_polls_while_process_runs_and_flushes_logs(step_env, monkeypatch):
+    class SlowProc(FakeProc):
+        def wait(self, timeout=None):
+            self.calls += 1
+            if self.calls == 1:
+                raise subprocess.TimeoutExpired("cmd", timeout)
+            return 0
+
+    monkeypatch.setattr(tasks.subprocess, "Popen", lambda *a, **k: SlowProc())
+    monkeypatch.setattr(tasks, "EVENT_LOG_BATCH_SECONDS", 0.0)
+
+    tasks.run_step(FakeTask(), "job-step", step_env["case_dir"], "blockMesh", ["blockMesh"])
+
+    assert step_env["events"][-1]["state"] == "done"
+    tasks.JOB_DEADLINES.pop("job-step", None)
