@@ -143,8 +143,16 @@ jobs:
             if curl -sf http://127.0.0.1:8000/api/health >/dev/null; then break; fi
             sleep 1
           done
-          curl -sf http://127.0.0.1:8000/api/health
-          test "$(redis-cli -h 127.0.0.1 ping)" = "PONG"
+          # Il runner non ha redis-cli: si usa il client Python gia' installato.
+          if ! python -c "import redis, sys; sys.exit(0 if redis.Redis(host='127.0.0.1', port=6379).ping() else 1)"; then
+            echo "Redis non raggiungibile su 127.0.0.1:6379" >&2
+            exit 1
+          fi
+          if ! curl -sf http://127.0.0.1:8000/api/health; then
+            echo "Backend non risponde su 127.0.0.1:8000" >&2
+            cat /tmp/backend.log >&2 || true
+            exit 1
+          fi
       - name: Test end-to-end (Playwright + axe)
         run: cd frontend && npm run test:e2e
       - name: Login, sessione e WebSocket con Redis reale
@@ -157,7 +165,10 @@ jobs:
             if curl -sf http://127.0.0.1:8001/api/health >/dev/null; then break; fi
             sleep 1
           done
-          python ../scripts/check_auth_ws.py
+          if ! python ../scripts/check_auth_ws.py; then
+            cat /tmp/backend-auth.log >&2 || true
+            exit 1
+          fi
       - name: Allega il report Playwright se fallisce
         if: failure()
         uses: actions/upload-artifact@v4
