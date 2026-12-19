@@ -39,11 +39,11 @@ const project: Project = {
   tags: [],
 }
 
-function renderDashboard() {
+function renderDashboard(entry = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Dashboard />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -138,5 +138,117 @@ describe('Dashboard', () => {
     fireEvent.click(star)
     expect(await screen.findByRole('button', { name: 'Rimuovi Ala A320 dai preferiti' })).toBeTruthy()
     await waitFor(() => expect(JSON.parse(localStorage.getItem('ofw.favoriteProjects') ?? '[]')).toEqual(['c1']))
+  })
+
+  it('cambia vista, filtra per stato e azzera i filtri', async () => {
+    renderDashboard('/?solver=simpleFoam')
+    await screen.findByText('Progetti recenti')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vista a elenco' }))
+    expect(localStorage.getItem('ofw.viewMode')).toBe('list')
+    fireEvent.click(screen.getByRole('button', { name: 'Vista a griglia' }))
+    expect(localStorage.getItem('ofw.viewMode')).toBe('grid')
+
+    fireEvent.change(screen.getByLabelText('Stato'), { target: { value: 'ready' } })
+    await waitFor(() => expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ solver: 'simpleFoam', status: 'ready' }),
+      expect.anything(),
+    ))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Azzera filtri' }))
+    await waitFor(() => expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ solver: '', status: '' }),
+      expect.anything(),
+    ))
+
+    // il filtro solver cambia la query string
+    fireEvent.change(screen.getByLabelText('Solver'), { target: { value: 'simpleFoam' } })
+    await waitFor(() => expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ solver: 'simpleFoam' }),
+      expect.anything(),
+    ))
+  })
+
+  it('cerca con debounce e naviga tra le pagine', async () => {
+    list.mockResolvedValue({ items: [project], total: 30, page: 1, size: 24 })
+    renderDashboard()
+    await screen.findByText('Progetti recenti')
+
+    fireEvent.change(screen.getByPlaceholderText('Cerca progetti...'), { target: { value: 'ala' } })
+    await waitFor(() => expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'ala' }),
+      expect.anything(),
+    ), { timeout: 2000 })
+
+    const next = await screen.findByRole('button', { name: 'Successiva' })
+    fireEvent.click(next)
+    await waitFor(() => expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 2 }),
+      expect.anything(),
+    ))
+    fireEvent.click(await screen.findByRole('button', { name: 'Precedente' }))
+    await waitFor(() => expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 1 }),
+      expect.anything(),
+    ))
+  })
+
+  it('mostra l\'errore di caricamento e riprova', async () => {
+    list.mockRejectedValueOnce(new Error('boom'))
+    renderDashboard('/?status=ready')
+    expect(await screen.findByText('Impossibile caricare i progetti')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
+    expect((await screen.findAllByText('Ala A320')).length).toBeGreaterThan(0)
+  })
+
+  it('senza progetti con filtro attivo mostra lo stato vuoto dei filtri', async () => {
+    list.mockResolvedValue({ items: [], total: 0, page: 1, size: 6 })
+    renderDashboard('/?q=zzz')
+    expect(await screen.findByText('Nessun progetto')).toBeTruthy()
+    expect(screen.getByText('Nessun progetto corrisponde ai filtri. Prova ad azzerarli.')).toBeTruthy()
+  })
+
+  it('apre la palette comandi, il nuovo progetto e i link delle azioni rapide', async () => {
+    const { container } = renderDashboard()
+    await screen.findByText('Progetti recenti')
+
+    fireEvent.click(screen.getByRole('button', { name: /Cerca comandi/ }))
+    expect(useUIStore.getState().commandPaletteOpen).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Nuovo Progetto' }))
+    expect(useUIStore.getState().createProjectOpen).toBe(true)
+    expect(container.querySelector('a[href="/projects/c1/geometry"]')).toBeTruthy()
+  })
+
+  it('mostra stato sistema e risorse anche con valori mancanti', async () => {
+    getMock.mockImplementation(async (url: string) => {
+      if (url === '/meta/resources') {
+        return {
+          timestamp: '2026-12-19T10:00:00Z',
+          cpu: {
+            total_percent: 95, physical_cpus: 1, core_count: 2,
+            cores: [{ id: 0, package: 0, percent: null }],
+            packages: [{ id: 0, percent: null, core_count: 2, cores: [{ id: 0, package: 0, percent: 95 }], temperature_c: null, power_w: null }],
+            temperature_c: null, power_w: null,
+          },
+          memory: { total_mb: null, used_mb: null, percent: null, swap_total_mb: 1024, swap_used_mb: 256 },
+          gpus: [],
+        } as never
+      }
+      return { status: 'ok', redis: false, worker: false } as never
+    })
+    renderDashboard()
+    expect(await screen.findByText('95.0%')).toBeTruthy()
+    expect(await screen.findByText('Nessuna GPU rilevata')).toBeTruthy()
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0)
+    expect(screen.getByText('Assente')).toBeTruthy()
+    expect(screen.getByText('Fermo')).toBeTruthy()
+    expect(screen.queryByText('Package 0')).toBeNull()
+  })
+
+  it('mostra i messaggi di stato non disponibile se le API falliscono', async () => {
+    getMock.mockRejectedValue(new Error('down'))
+    renderDashboard()
+    expect(await screen.findByText('Risorse non disponibili', undefined, { timeout: 4000 })).toBeTruthy()
+    expect(await screen.findByText('Stato non disponibile', undefined, { timeout: 4000 })).toBeTruthy()
   })
 })
