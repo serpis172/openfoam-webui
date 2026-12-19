@@ -27,6 +27,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
   const { toast } = useToast()
   const setGeometryFile = useWizardStore(s => s.setGeometryFile)
   const setGeometryFileName = useWizardStore(s => s.setGeometryFileName)
+  const geometryFile = useWizardStore(s => s.geometryFile)
   const [files, setFiles] = useState<File[]>([])
   const [uploading, setUploading] = useState(false)
 
@@ -54,6 +55,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
     onSuccess: (_data, file) => {
       if (file.name.toLowerCase().endsWith('.stl')) setGeometryFileName(file.name)
       queryClient.invalidateQueries({ queryKey: ['project', projectId] })
+      queryClient.invalidateQueries({ queryKey: ['geometryFiles', projectId] })
       toast({
         title: t('Upload completato'),
         description: t('Geometria caricata con successo.'),
@@ -71,16 +73,21 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
 
   const handleUploadAll = async () => {
     setUploading(true)
-
-    for (const file of files) {
-      await uploadMutation.mutateAsync(file)
+    try {
+      for (const file of files) {
+        await uploadMutation.mutateAsync(file)
+      }
+    } catch {
+      // l'errore lo mostra gia' onError del mutation
+    } finally {
+      setUploading(false)
     }
-
-    setUploading(false)
   }
 
   const removeFile = (index: number) => {
+    const removed = files[index]
     setFiles((prev) => prev.filter((_, i) => i !== index))
+    if (removed && removed === geometryFile) setGeometryFile(null)
   }
 
   return (

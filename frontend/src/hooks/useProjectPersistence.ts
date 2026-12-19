@@ -118,28 +118,36 @@ export function useProjectPersistence(projectId: string | undefined) {
         }
       }
       if (cancelled) return
+      // Elenco STL del caso: serve a riconoscere una geometria gia' caricata e
+      // a scartare un nome salvato che non esiste sul server (upload mai
+      // completato, file cancellato): chiederlo al viewport dava 404.
+      let stlNames: string[] | null = null
+      try {
+        const res = await apiClient.get<{ files: { path: string }[] }>(`/files/${projectId}/list`, {
+          params: { prefix: 'constant/triSurface' },
+        })
+        stlNames = (res.data.files ?? [])
+          .map((f) => f.path.split('/').pop()!)
+          .filter((name) => name.toLowerCase().endsWith('.stl'))
+      } catch { /* elenco non disponibile: si usa lo stato salvato */ }
+      if (cancelled) return
+      const savedName = state?.geometryFileName ?? null
+      if (state && savedName && stlNames && !stlNames.includes(savedName)) {
+        state = { ...state, geometryFileName: null }
+      }
       hydrate(state)
-      if (!state?.geometryFileName) {
-        // nessuno stato salvato: se c'e' un STL gia' caricato lo si riconosce
-        try {
-          const res = await apiClient.get<{ files: { path: string }[] }>(`/files/${projectId}/list`, {
-            params: { prefix: 'constant/triSurface' },
-          })
-          const stl = res.data.files?.find((f) => f.path.toLowerCase().endsWith('.stl'))
-          if (stl && !cancelled) {
-            const name = stl.path.split('/').pop()!
-            setGeometryFileName(name)
-            // P0-1: se non c'erano BC salvate, applica i default ora che
-            // conosciamo il nome dell'STL (serve per aggiungere il patch
-            // della geometria come parete).
-            const s = useWizardStore.getState()
-            if (!s.boundaryConditions || s.boundaryConditions.length === 0) {
-              useWizardStore.getState().setBoundaryConditions(
-                defaultBoundaryConditions(s.meshSettings, name)
-              )
-            }
-          }
-        } catch { /* nessuna geometria */ }
+      if (!useWizardStore.getState().geometryFileName && stlNames && stlNames.length > 0) {
+        const name = stlNames[0]
+        setGeometryFileName(name)
+        // P0-1: se non c'erano BC salvate, applica i default ora che
+        // conosciamo il nome dell'STL (serve per aggiungere il patch
+        // della geometria come parete).
+        const s = useWizardStore.getState()
+        if (!s.boundaryConditions || s.boundaryConditions.length === 0) {
+          useWizardStore.getState().setBoundaryConditions(
+            defaultBoundaryConditions(s.meshSettings, name)
+          )
+        }
       }
       lastSaved.current = useWizardStore.getState().revision
     })()

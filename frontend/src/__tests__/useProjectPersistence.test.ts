@@ -31,7 +31,7 @@ describe('useProjectPersistence', () => {
     useWizardStore.setState({ revision: 0, hydrated: false })
 
     get.mockImplementation((async (url: string) => {
-      if (url.endsWith('/list')) return { data: { files: [] } }
+      if (url.endsWith('/list')) return { data: { files: [{ path: 'constant/triSurface/wing.stl' }] } }
       return { data: { content: JSON.stringify(SAVED) } }
     }) as never)
     put.mockResolvedValue({ data: {} } as never)
@@ -133,5 +133,19 @@ describe('useProjectPersistence', () => {
 
     await waitFor(() => expect(useWizardStore.getState().geometryFileName).toBe('car.stl'))
     expect(useWizardStore.getState().boundaryConditions.map((b) => b.patchName)).toContain('car')
+  })
+
+  it('scarta un nome geometria salvato se il file non esiste nel caso', async () => {
+    get.mockImplementation((async (url: string) => {
+      if (url.endsWith('/text/ui_state.json')) {
+        return { data: { content: JSON.stringify({ version: 1, geometryFileName: 'caca.STL' }) } }
+      }
+      return { data: { files: [] } }
+    }) as never)
+
+    renderHook(() => useProjectPersistence('p1'))
+    await hydrated()
+
+    expect(useWizardStore.getState().geometryFileName).toBeNull()
   })
 })

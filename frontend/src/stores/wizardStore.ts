@@ -134,8 +134,10 @@ export const useWizardStore = create<WizardState>((set) => ({
   reloadNonce: 0,
   saveNonce: 0,
 
-  setGeometryFile: (file) =>
-    set((s) => ({ geometryFile: file, geometryFileName: file?.name ?? s.geometryFileName, revision: s.revision + 1 })),
+  // Solo anteprima locale: il nome della geometria del progetto si imposta
+  // dopo che l'upload e' riuscito, altrimenti ui_state.json salverebbe un
+  // nome senza file sul server (il viewport poi riceveva 404).
+  setGeometryFile: (file) => set({ geometryFile: file }),
   setGeometryFileName: (name) => set((s) => ({ geometryFileName: name, revision: s.revision + 1 })),
   setMeshSettings: (settings) =>
     set((s) => ({ meshSettings: { ...s.meshSettings, ...settings }, revision: s.revision + 1 })),

@@ -167,6 +167,22 @@ describe('GeometryUpload', () => {
     expect(screen.queryByText('Carica 1 file')).toBeNull()
   })
 
+  it('non segna la geometria del progetto se l\'upload non riesce', async () => {
+    const { container } = render(withProviders(<GeometryUpload projectId="c1" />))
+
+    const file = new File(['solid'], 'caca.STL', { type: 'model/stl' })
+    fireEvent.change(container.querySelector('input[type="file"]')!, { target: { files: [file] } })
+    expect(await screen.findByText('caca.STL')).toBeTruthy()
+    expect(useWizardStore.getState().geometryFile).toBe(file)
+    expect(useWizardStore.getState().geometryFileName).toBeNull()
+
+    uploadGeometry.mockRejectedValueOnce(new Error('quota superata'))
+    fireEvent.click(screen.getByText('Carica 1 file'))
+    expect(await screen.findByText('Errore upload')).toBeTruthy()
+    expect(useWizardStore.getState().geometryFileName).toBeNull()
+    expect(screen.getByText('Carica 1 file')).toBeTruthy()
+  })
+
   it('rimuove un file dalla lista prima dell\'upload', async () => {
     const { container } = render(withProviders(<GeometryUpload projectId="c1" />))
 
