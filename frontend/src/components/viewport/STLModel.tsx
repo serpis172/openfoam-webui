@@ -7,13 +7,45 @@ import type { GeometryStats, GeometryValidation } from '@/types/geometry'
 /** Calcola le statistiche reali da una BufferGeometry three.js: nessun
  * dato inventato, se qualcosa non è calcolabile (es. il volume su una
  * mesh non manifold) semplicemente non lo includiamo. */
-export function computeGeometryStats(geometry: THREE.BufferGeometry): GeometryStats {
-  geometry.computeBoundingBox()
-  const box = geometry.boundingBox!
-  const position = geometry.attributes.position
+/** Legge un vertice solo se l'indice esiste e le coordinate sono finite.
+ * Un STL con una faccia incompleta produce un BufferGeometry con pochi
+ * vertici: senza questo controllo `getX` torna undefined e il viewport
+ * lancia, spegnendo l'intera app. */
+function readVertex(position: THREE.BufferAttribute, index: number, out: THREE.Vector3): boolean {
+  if (!Number.isInteger(index) || index < 0 || index >= position.count) return false
+  const x = position.getX(index)
+  const y = position.getY(index)
+  const z = position.getZ(index)
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return false
+  out.set(x, y, z)
+  return true
+}
 
-  const vertices = position.count
-  const faces = geometry.index ? geometry.index.count / 3 : position.count / 3
+function validTriangleCount(geometry: THREE.BufferGeometry): number {
+  const position = geometry.attributes?.position as THREE.BufferAttribute | undefined
+  if (!position || !Number.isFinite(position.count)) return 0
+  const count = geometry.index ? geometry.index.count : position.count
+  return Math.max(0, Math.floor(count / 3))
+}
+
+export function computeGeometryStats(geometry: THREE.BufferGeometry): GeometryStats {
+  const position = geometry.attributes?.position as THREE.BufferAttribute | undefined
+  const vertices = position?.count ?? 0
+  const triCount = validTriangleCount(geometry)
+
+  if (!position || triCount === 0) {
+    return {
+      vertices,
+      faces: 0,
+      edges: 0,
+      surfaceArea: 0,
+      boundingBox: { min: [0, 0, 0], max: [0, 0, 0] },
+    }
+  }
+
+  geometry.computeBoundingBox()
+  const box = geometry.boundingBox
+  const hasBox = !!box && Number.isFinite(box.min.x) && Number.isFinite(box.max.x)
 
   // area di superficie: somma delle aree dei triangoli
   let surfaceArea = 0
@@ -21,36 +53,31 @@ export function computeGeometryStats(geometry: THREE.BufferGeometry): GeometrySt
   const b = new THREE.Vector3()
   const c = new THREE.Vector3()
   const triangle = new THREE.Triangle()
-
   const indices = geometry.index
-  const triCount = indices ? indices.count / 3 : position.count / 3
 
   for (let i = 0; i < triCount; i++) {
-    if (indices) {
-      a.fromBufferAttribute(position, indices.getX(i * 3))
-      b.fromBufferAttribute(position, indices.getX(i * 3 + 1))
-      c.fromBufferAttribute(position, indices.getX(i * 3 + 2))
-    } else {
-      a.fromBufferAttribute(position, i * 3)
-      b.fromBufferAttribute(position, i * 3 + 1)
-      c.fromBufferAttribute(position, i * 3 + 2)
+    const ia = indices ? indices.getX(i * 3) : i * 3
+    const ib = indices ? indices.getX(i * 3 + 1) : i * 3 + 1
+    const ic = indices ? indices.getX(i * 3 + 2) : i * 3 + 2
+    if (!readVertex(position, ia, a) || !readVertex(position, ib, b) || !readVertex(position, ic, c)) {
+      continue
     }
     triangle.set(a, b, c)
-    surfaceArea += triangle.getArea()
+    const area = triangle.getArea()
+    if (Number.isFinite(area)) surfaceArea += area
   }
 
   return {
     vertices,
-    faces: Math.round(faces),
+    faces: triCount,
     // STL non ha il concetto di "spigolo" esplicito come STEP/BRep:
     // per una mesh triangolare chiusa edges ≈ faces * 3 / 2 (Eulero,
     // approssimato). Non è un valore CAD esatto, è una stima onesta.
-    edges: Math.round((faces * 3) / 2),
+    edges: Math.round((triCount * 3) / 2),
     surfaceArea,
-    boundingBox: {
-      min: [box.min.x, box.min.y, box.min.z],
-      max: [box.max.x, box.max.y, box.max.z],
-    },
+    boundingBox: hasBox
+      ? { min: [box!.min.x, box!.min.y, box!.min.z], max: [box!.max.x, box!.max.y, box!.max.z] }
+      : { min: [0, 0, 0], max: [0, 0, 0] },
   }
 }
 
@@ -60,9 +87,17 @@ export function computeGeometryStats(geometry: THREE.BufferGeometry): GeometrySt
 const MAX_TRIANGLES_FOR_VALIDATION = 500_000
 
 export function validateGeometry(geometry: THREE.BufferGeometry): GeometryValidation {
-  const position = geometry.attributes.position
-  const indices = geometry.index
-  const triCount = indices ? indices.count / 3 : position.count / 3
+  const position = geometry.attributes?.position as THREE.BufferAttribute | undefined
+  const triCount = validTriangleCount(geometry)
+
+  if (!position || triCount === 0) {
+    return {
+      valid: false,
+      errors: ['Il file non contiene triangoli validi'],
+      warnings: [],
+      suggestions: ["Controlla il file STL nell'esportazione CAD: deve essere un solido con almeno una faccia triangolare"],
+    }
+  }
 
   if (triCount > MAX_TRIANGLES_FOR_VALIDATION) {
     return {
@@ -75,12 +110,15 @@ export function validateGeometry(geometry: THREE.BufferGeometry): GeometryValida
     }
   }
 
-  const getVertexKey = (i: number): string => {
+  const indices = geometry.index
+  const getVertexKey = (i: number): string | null => {
     const idx = indices ? indices.getX(i) : i
-    const x = position.getX(idx).toFixed(5)
-    const y = position.getY(idx).toFixed(5)
-    const z = position.getZ(idx).toFixed(5)
-    return `${x},${y},${z}`
+    if (!Number.isInteger(idx) || idx < 0 || idx >= position.count) return null
+    const x = position.getX(idx)
+    const y = position.getY(idx)
+    const z = position.getZ(idx)
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null
+    return `${x.toFixed(5)},${y.toFixed(5)},${z.toFixed(5)}`
   }
 
   const edgeCounts = new Map<string, number>()
@@ -91,7 +129,7 @@ export function validateGeometry(geometry: THREE.BufferGeometry): GeometryValida
     const vb = getVertexKey(t * 3 + 1)
     const vc = getVertexKey(t * 3 + 2)
 
-    if (va === vb || vb === vc || va === vc) {
+    if (va === null || vb === null || vc === null || va === vb || vb === vc || va === vc) {
       degenerateTriangles++
       continue
     }
@@ -195,10 +233,13 @@ function STLGeometryLoader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stats, validation])
 
+  const hasFaces = validTriangleCount(geometry) > 0
+
   useEffect(() => {
+    if (!hasFaces) return
     geometry.computeBoundingSphere()
     const sphere = geometry.boundingSphere
-    if (sphere && camera) {
+    if (sphere && camera && Number.isFinite(sphere.radius)) {
       const distance = sphere.radius * 2.5 || 5
       camera.position.set(distance, distance, distance)
       camera.lookAt(sphere.center)
@@ -208,7 +249,9 @@ function STLGeometryLoader({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [geometry])
+  }, [geometry, hasFaces])
+
+  if (!hasFaces) return null
 
   return (
     <mesh geometry={geometry} onClick={(e) => {

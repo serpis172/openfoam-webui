@@ -257,7 +257,11 @@ export function ProjectLayout() {
           ))}
         </nav>
 
-        <div className="flex-1 min-w-0 h-64 lg:h-auto"><ProjectViewport projectId={projectId} /></div>
+        <div className="flex-1 min-w-0 h-64 lg:h-auto">
+          <ErrorBoundary>
+            <ProjectViewport projectId={projectId} />
+          </ErrorBoundary>
+        </div>
 
         <div
           className="hidden lg:block w-1 cursor-col-resize bg-black/20 hover:bg-ok/60 focus:bg-ok/60 focus:outline-none transition-colors"

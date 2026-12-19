@@ -40,7 +40,13 @@ vi.mock('@/api/projects', () => ({ projectsApi: { get: vi.fn(), update: vi.fn() 
 vi.mock('@/api/mesh', () => ({ meshApi: { report: vi.fn() } }))
 vi.mock('@/api/runs', () => ({ runsApi: { list: vi.fn() } }))
 vi.mock('@/hooks/useProjectPersistence', () => ({ useProjectPersistence: () => 'saved' }))
-vi.mock('@/components/viewport/ProjectViewport', () => ({ ProjectViewport: () => <div>viewport 3d</div> }))
+const viewportMock = vi.hoisted(() => ({ boom: false }))
+vi.mock('@/components/viewport/ProjectViewport', () => ({
+  ProjectViewport: () => {
+    if (viewportMock.boom) throw new Error('viewport esploso')
+    return <div>viewport 3d</div>
+  },
+}))
 
 import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
@@ -317,6 +323,7 @@ describe('ProjectLayout', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    viewportMock.boom = false
     localStorage.clear()
     useWizardStore.getState().reset()
     useWizardStore.getState().hydrate({})
@@ -359,6 +366,18 @@ describe('ProjectLayout', () => {
     expect(screen.getByLabelText('Passi del progetto')).toBeTruthy()
     expect(screen.getAllByLabelText('completato').length).toBeGreaterThanOrEqual(2)
     expect(container.textContent).toContain('Condizioni al contorno')
+  })
+
+  it('un errore del viewport non spegne il resto della pagina', async () => {
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    viewportMock.boom = true
+    renderLayout()
+
+    expect(await screen.findByText('Si è verificato un errore')).toBeTruthy()
+    expect(screen.getByText('viewport esploso')).toBeTruthy()
+    expect(screen.getByText('pannello geometria')).toBeTruthy()
+    expect(screen.getByLabelText('Passi del progetto')).toBeTruthy()
+    consoleSpy.mockRestore()
   })
 
   it('rinomina il progetto dal titolo', async () => {

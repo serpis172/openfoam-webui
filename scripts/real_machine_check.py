@@ -390,7 +390,7 @@ def run_checks(args) -> list[Result]:
 
     def create_case():
         name = args.case_name or f"check-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-        case = client.request("POST", "/api/cases", json_body={
+        case = client.request("POST", "/api/cases/", json_body={
             "name": name, "solver": "simpleFoam", "description": "verifica automatica",
         })
         state["case_id"] = case["id"]
@@ -398,7 +398,7 @@ def run_checks(args) -> list[Result]:
         return f"caso {case['id']} ({name})"
 
     check("3. Creazione caso", create_case,
-          ["POST /api/cases: guarda il messaggio, di solito e' un 401 o un volume non scrivibile."])
+          ["POST /api/cases/: guarda il messaggio, di solito e' un 401 o un volume non scrivibile."])
 
     def save_config():
         if "case_id" not in state:

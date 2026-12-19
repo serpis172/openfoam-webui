@@ -72,6 +72,32 @@ describe('validateGeometry', () => {
     expect(validation.valid).toBe(true)
     expect(validation.suggestions[0]).toContain('troppo grande')
   })
+
+  it('una faccia STL incompleta non fa lanciare il viewport', () => {
+    const partial = new THREE.BufferGeometry()
+    partial.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3))
+
+    const validation = validateGeometry(partial)
+    const stats = computeGeometryStats(partial)
+
+    expect(validation.valid).toBe(false)
+    expect(validation.errors[0]).toContain('triangoli validi')
+    expect(stats.faces).toBe(0)
+    expect(stats.surfaceArea).toBe(0)
+    expect(Number.isNaN(stats.boundingBox.min[0])).toBe(false)
+  })
+
+  it('ignora le coordinate non finite nel calcolo delle statistiche', () => {
+    const broken = new THREE.BufferGeometry()
+    broken.setAttribute('position', new THREE.Float32BufferAttribute([
+      0, 0, 0, NaN, 1, 0, 1, 1, 0,
+    ], 3))
+
+    const stats = computeGeometryStats(broken)
+
+    expect(stats.faces).toBe(1)
+    expect(stats.surfaceArea).toBe(0)
+  })
 })
 
 describe('STLModel', () => {
