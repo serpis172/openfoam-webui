@@ -17,7 +17,15 @@ from app.foam_templates.dicts import FoamGenerationError, generate_case_files
 from app.foam_templates.templates import apply_template
 from app.fsutil import case_json_lock, read_json_or_500, write_text_atomic
 from app.models import CaseConfig, CaseCreate, CaseUpdate
-from app.routers.jobs import case_write_lock, ensure_case_free
+from app.routers.jobs import (
+    TERMINAL_RUN_STATUSES,
+    _map_run_status,
+    _task_state,
+    bulk_task_meta,
+    cancelled_jobs,
+    case_write_lock,
+    ensure_case_free,
+)
 from app.security import current_identity, require_case_owner, safe_join, validate_case_id
 from app.stl_geometry import analyse, analyse_stl, write_ascii_stl
 from app.stl_geometry import repair as repair_geometry
@@ -361,6 +369,52 @@ def list_cases(
         "page": page,
         "size": size,
     }
+
+
+@router.get("/summary")
+def cases_summary(request: Request):
+    """Riepilogo per la Dashboard: progetti visibili e run in corso.
+
+    Una sola risposta evita che la Dashboard interroghi le run di ogni
+    progetto (N+1). Lo stato live viene letto in blocco da Redis; le run
+    con esito gia' persistito non vengono toccate.
+    """
+    listing = list_cases(
+        request, q="", solver="", status="", updated_after="", page=1, size=100
+    )
+    items = listing["items"]
+    candidates: list[tuple[dict, dict]] = []
+    for meta in items:
+        for entry in meta.get("runs") or []:
+            if not isinstance(entry, dict) or not entry.get("job_id"):
+                continue
+            if entry.get("status") in TERMINAL_RUN_STATUSES:
+                continue
+            candidates.append((meta, entry))
+
+    job_ids = [entry["job_id"] for _, entry in candidates]
+    metas = bulk_task_meta(job_ids)
+    cancelled = cancelled_jobs(job_ids)
+    running = []
+    for meta, entry in candidates:
+        job_id = entry["job_id"]
+        state, info, _done = _task_state(job_id, metas.get(job_id))
+        step = info.get("step") if isinstance(info, dict) else None
+        status = _map_run_status(
+            state, entry.get("kind", "run"), step, cancelled=job_id in cancelled
+        )
+        if status in ("queued", "preparing", "meshing", "running", "postprocessing"):
+            running.append({
+                "case_id": meta.get("id"),
+                "case_name": meta.get("name", ""),
+                "run_id": job_id,
+                "kind": entry.get("kind", "run"),
+                "status": status,
+                "step": step,
+                "started_at": entry.get("dispatched_at"),
+            })
+    running.sort(key=lambda r: r.get("started_at") or "", reverse=True)
+    return {"total": listing["total"], "running": running[:10]}
 
 
 @router.get("/{case_id}/patches")

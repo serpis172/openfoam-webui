@@ -68,6 +68,7 @@ export function CreateProjectModal({ open, onOpenChange }: CreateProjectModalPro
     mutationFn: projectsApi.create,
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['projects'] })
+      queryClient.invalidateQueries({ queryKey: ['casesSummary'] })
       toast({
         title: t('Progetto creato'),
         description: t('{name} è stato creato con successo.', { name }),

@@ -65,6 +65,32 @@ def test_run_dispatches_and_records(fake, case_id):
     assert runs[0]["job_id"] == "job-abc"
 
 
+def test_cases_summary_lists_running_runs(fake, case_id, monkeypatch):
+    class Running:
+        state = "RUNNING"
+        info = {"step": "simpleFoam"}
+        date_done = None
+
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: Running())
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    r = client.get("/api/cases/summary").json()
+    assert r["total"] >= 1
+    run = next(x for x in r["running"] if x["case_id"] == case_id)
+    assert run["case_name"] == "t" and run["status"] == "running"
+    assert run["step"] == "simpleFoam" and run["kind"] == "run"
+
+
+def test_cases_summary_skips_finished_runs(fake, case_id, monkeypatch):
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: (_ for _ in ()).throw(AssertionError("non deve leggere run concluse")))
+    client.post("/api/jobs/run", json={"case_id": case_id})
+    meta_file = jobs.settings.cases_root / case_id / "case.json"
+    meta = json.loads(meta_file.read_text())
+    meta["runs"][0].update({"status": "completed", "finished_at": "2026-12-19T10:00:00Z"})
+    meta_file.write_text(json.dumps(meta))
+    r = client.get("/api/cases/summary").json()
+    assert all(x["case_id"] != case_id for x in r["running"])
+
+
 def test_busy_case_returns_409_and_does_not_queue(fake, case_id):
     fake.redis.set(f"lock:case:{case_id}", "x")
     r = client.post("/api/jobs/run", json={"case_id": case_id})

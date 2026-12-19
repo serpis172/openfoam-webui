@@ -11,6 +11,10 @@
 - [Stato attuale](#stato-attuale)
 - [Cosa resta aperto](#cosa-resta-aperto)
 - [Archivio dei cicli](#archivio-dei-cicli)
+- [16° ciclo — Debito tecnico e Dashboard](#16°-ciclo--debito-tecnico-e-dashboard-19122026)
+  - [16.1 Criticità verificate](#161-criticità-verificate-il-19122026)
+  - [16.2 Piano di lavoro](#162-piano-di-lavoro-in-ordine-di-esecuzione)
+  - [16.3 Traiettoria](#163-traiettoria-delle-percentuali)
 - [15° ciclo — Audit completo](#15°-ciclo--audit-completo-di-codice-architettura-ui-e-ux-18122026)
   - [15.1 Percentuali](#151-percentuali)
   - [15.7 Piano di lavoro](#157-piano-di-lavoro-in-ordine-di-esecuzione)
@@ -19,7 +23,7 @@
 
 ## Stato attuale
 
-**Release 5.1.0 — aggiornato al 18/12/2026.**
+**Release 5.1.0 — aggiornato al 19/12/2026.**
 
 | Area | Stato |
 |---|---|
@@ -28,6 +32,8 @@
 | i18n ed errori (Fase D) | UI e documentazione IT/EN, errori strutturati `{detail, message, code, params}` tradotti dal frontend. |
 | Contratto e worker (Fase E) | `/api/meta` unico per la UI, whitelist condivise, worker diviso in moduli piccoli, cache risultati LRU con budget, quote (507), pulizia TTL periodica, health con worker/coda/disco. |
 | Documentazione (Fase F) | API, ARCHITECTURE, DEPLOY, README e SECURITY allineati al codice; ROADMAP con indice e archivi; verifiche automatiche in `backend/tests/test_docs.py`. |
+| Dashboard (16° ciclo) | Progetti recenti con preferiti, run in corso, azioni rapide, stato sistema compatto e percorso rapido; riquadro iniziale grande senza progetti; endpoint `/api/cases/summary`. |
+| Debito tecnico (16° ciclo) | Aperto: split `jobs.py`, codice condiviso backend/worker, errori e logging uniformi, heartbeat WebSocket, pulizia TTL nel worker, e2e con Redis, split i18n e `MeshSettingsForm`, valutazione database relazionale. |
 | CI | `lint`, `backend`, `worker` (copertura 92% su tutti i moduli), `frontend` (Node 22/24), `openfoam-integration` con OpenFOAM reale e annotazioni dei fallimenti, `e2e`, `docker`, audit dipendenze. |
 
 **Completamento stimato: 94% complessivo, ~96% pronto multiutente** (stime
@@ -51,6 +57,9 @@ pesate del 15° ciclo, §15.8). Nessun P0/P1 di prodotto e sicurezza e' aperto.
 
 Dettagli, file e test di accettazione sono nel §15.7 (Fase G) qui sotto.
 
+**16° ciclo — Debito tecnico (97–98%)**, aperto: le criticità verificate il
+19/12/2026 e il piano sono nel §16 qui sotto.
+
 ## Archivio dei cicli
 
 - [Cicli 1–10](docs/archive/ROADMAP-cycles-1-10.md) — design iniziale e fasi
@@ -64,6 +73,86 @@ Altri archivi storici: [`docs/archive/AUDIT_PROMPTS.md`](docs/archive/AUDIT_PROM
 (prompt di remediation del 2026-12-10, tutti chiusi o superati),
 [`docs/archive/MESHING_FIXES.md`](docs/archive/MESHING_FIXES.md) (diario dei
 bug di meshing, storico).
+
+---
+
+## 16° ciclo — Debito tecnico e Dashboard (19/12/2026)
+
+Chiusi i P0/P1 di prodotto, questo ciclo attacca il debito tecnico trovato
+nella verifica del 19/12/2026 e completa la Dashboard. La Fase G del 15° ciclo
+(verifica su macchina vera) resta aperta.
+
+### 16.1 Criticità verificate (19/12/2026)
+
+| # | Criticità | Verifica sul codice | Priorità |
+|---|---|---|---|
+| 1 | `jobs.py` monolitico | `backend/app/routers/jobs.py`: 1328 righe, 47 KB; job, run, export, log, WebSocket e risultati nello stesso file | Alta |
+| 2 | Duplicazione backend/worker | `fsutil.py` duplicato (dichiarato in testa), costanti solver/terminale e parsing residui ripetuti; il worker non importa `app` | Alta |
+| 3 | i18n monolitico | `frontend/src/i18n/index.ts`: 614 righe, un solo dizionario EN | Media |
+| 4 | Nessun database relazionale | Nessun SQLite/PostgreSQL: `case.json`, `users.json`, Redis e indice metadati Redis | Alta |
+| 5 | `foam_templates` grande | `dicts.py` 32 KB (13 KB `fields.py`): il pacchetto è già diviso in 4 file | Bassa |
+| 6 | Gestione errori inconsistente | `errors.py` c’è, ma molte rotte usano `HTTPException` con testo e `infer_code` deduce il codice dal prefisso | Media |
+| 7 | Immagine worker | `ubuntu:26.04` (è una LTS, il punto «non LTS» non risulta corretto) e `pip3 --break-system-packages` per PEP 668 | Bassa |
+| 8 | Healthcheck volume | Compose controlla Redis/API/worker, non che il volume `cases` sia scrivibile e con spazio libero | Bassa |
+| 9 | WebSocket senza heartbeat strutturato | `case_ws` rileva la disconnessione con `receive_text` a ogni giro, ma non invia ping/pong periodici | Bassa |
+| 10 | Cleanup scheduler nell’API | `main.py`: pulizia all’avvio e timer asyncio periodico dentro l’API | Bassa |
+| 11 | Test e2e senza Redis reale | Job `e2e` in CI: backend con `REDIS_URL=redis://127.0.0.1:6399/0` e nessun servizio Redis | Bassa |
+| 12 | `MeshSettingsForm` troppo grande | `frontend/src/features/mesh/MeshSettingsForm.tsx`: 475 righe | Bassa |
+| 13 | Logging non strutturato | `logging.basicConfig` testuale, f-string, nessun request id né JSON | Media |
+
+### 16.2 Piano di lavoro (in ordine di esecuzione)
+
+#### Fase A — Backend, worker e osservabilità · stima 4–6 giorni → 95,5%
+
+| # | Task | File | Test di accettazione |
+|---|---|---|---|
+| A1 | Split `jobs.py` in `routers/jobs/` (`runs.py`, `logs.py`, `export.py`, `results.py`, `ws.py`, `__init__.py` che ri-esporta le funzioni usate da casi/test) | `backend/app/routers/jobs.py` → pacchetto | pytest `test_jobs.py` verde senza modifiche; nessun file > ~400 righe |
+| A2 | Codice condiviso backend/worker: `fsutil`, costanti (solver, comandi terminale, residui) in un package montato in entrambe le immagini (o copia con test di parità automatico nel job worker) | `backend/app/fsutil.py`, `worker/fsutil.py`, `constants.py` | test parity: stessi contenuti/hash; worker test verdi |
+| A3 | Errori strutturati ovunque: usare `ApiError(code, message)` in tutte le rotte; `infer_code` resta solo come fallback di compatibilità | `routers/*`, `errors.py` | pytest: ogni rotta d’errore espone `code` stabile; test IT/EN invariati |
+| A4 | Logging strutturato: formatter JSON opzionale (`LOG_FORMAT=json`), middleware con `request_id`, campi `case_id`/`job_id` nel worker, nessun segreto nei log | `main.py`, `logs.py`, `worker/` | pytest: riga di log JSON con request_id; log testuale resta il default |
+| A5 | WebSocket con heartbeat: ping applicativo ogni 20 s, chiusura se manca pong/attività, riconnessione lato client; commento e test con timer finti | `routers/jobs/ws.py`, `useCaseEvents.ts` | pytest/vitest: socket inattiva chiusa, socket attiva resta; client riprova con backoff |
+| A6 | Pulizia TTL fuori dall’API: task Celery beat o beat del worker; l’API mantiene solo la riconciliazione all’avvio | `celery_app.py`, `worker/tasks.py`, `main.py` | pytest: task periodico registrato ed eseguito; nessun timer asyncio nell’API |
+| A7 | Healthcheck volume: verifica scrittura/lettura su `DATA_ROOT` + soglia spazio libero in `/api/health` (già presente `disk`, aggiungere `writable` e `low_space`) | `main.py`, `config.py`, `docker-compose.yml` | pytest: volume non scrivibile → health degradato; compose healthcheck invariato |
+| A8 | E2E con Redis reale: servizio Redis in CI, backend con `REDIS_URL` vero, login/logout, WebSocket e sessione; il job pubblico con `AUTH_MODE=off` resta | `.github/workflows/ci.yml`, `frontend/e2e/` | job `e2e` verde con Redis; test login + evento live |
+| A9 | Immagine worker: Python in venv (o base con PEP 668 gestito) senza `--break-system-packages`; policy base Ubuntu LTS (26.04 è LTS) con digest fissato | `worker/Dockerfile`, `worker/Dockerfile.gpu` | build worker verde; `grep --break-system-packages` = 0 |
+
+#### Fase B — Database relazionale (decisione e primo passo) · stima 3–5 giorni → 97%
+
+| # | Task | File | Test di accettazione |
+|---|---|---|---|
+| B1 | ADR: SQLite per metadati casi/run e indice job (single host), PostgreSQL solo se serve multi-istanza; Redis resta per coda, lock e Pub/Sub | `docs/it/ARCHITECTURE.md` | decisione scritta con costi e rollback |
+| B2 | Schema e repository: tabelle `cases`, `runs`, `job_index`; import idempotente da `case.json` e scrittura duale con fallback su file se DB assente | `backend/app/db.py`, `routers/cases.py`, `routers/jobs` | pytest: migrazione due volte non duplica; DB assente → comportamento attuale; test esistenti verdi |
+| B3 | Query lista/riepilogo e storico run dal DB (niente scansione directory); test di concorrenza con lock per caso | `routers/cases.py`, `routers/jobs/runs.py` | pytest: lista e summary non leggono N file; test concorrenti verdi |
+
+#### Fase C — Frontend e documentazione · stima 2–3 giorni → 98%
+
+| # | Task | File | Test di accettazione |
+|---|---|---|---|
+| C1 | i18n modulare: `i18n/en/{common,dashboard,project,mesh,simulation,results,settings}.ts` con `EN` aggregato; API `t()` invariata | `frontend/src/i18n/` | `i18n.test.ts` verde; nessuna chiave duplicata o mancante |
+| C2 | `MeshSettingsForm` diviso in sotto-componenti (dimensione globale, raffinamenti, strati limite, stime) sotto ~250 righe ciascuno | `frontend/src/features/mesh/` | vitest esistenti verdi, nessuna modifica di comportamento |
+| C3 | Documentazione: API `/cases/summary`, ARCHITECTURE (DB, heartbeat, cleanup worker, log JSON), DEPLOY (healthcheck volume, Redis e2e), CHANGELOG 16° ciclo | `docs/it|en/API.md`, `ARCHITECTURE.md`, `DEPLOY.md`, `CHANGELOG.md` | `pytest tests/test_docs.py` verde; grep endpoint e variabili |
+
+#### Idee Dashboard da valutare (dal confronto con Flow360, SimScale, csauto)
+
+* Intestazione con contatori (progetti, run in corso, concluse, fallite) come in csauto.
+* Pannello «errori recenti» e coda code/log delle ultime run (csauto, SimScale Job Status).
+* Risorse in coda e divergenze/errori evidenziati (Flow360 Pending resources).
+* Barra uso spazio del volume e quota per progetto (Flow360 storage usage).
+* «Parti da un esempio»: creazione rapida da template o STL `examples/cubo.stl` (Flow360 Start with example).
+* Confronto run/DOE in tabella con colonne configurabili (csauto) e viste salvate.
+
+### 16.3 Traiettoria delle percentuali
+
+| Dopo | Complessivo | Pronto multiutente | Motivo |
+|---|---:|---:|---|
+| **oggi** | **94%** | ~96% | 15° ciclo A–F chiuso; Fase G aperta; debito tecnico del 16° ciclo aperto |
+| Fase A | 95,5% | ~97% | backend diviso, condiviso, errori/log/WS/heartbeat, e2e con Redis |
+| Fase B | 97% | ~98% | metadati relazionali con fallback |
+| Fase C | 98% | ~98% | i18n e form divisi, documentazione allineata |
+
+**Stato al 19/12/2026:** Dashboard del 16° ciclo completata (recenti/preferiti,
+run in corso, azioni rapide, stato sistema, onboarding); Fasi A–C in pianificazione.
+Restano aperti la Fase G del 15° ciclo e le Fasi A–C del 16° ciclo.
 
 ---
 

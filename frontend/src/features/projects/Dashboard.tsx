@@ -7,11 +7,21 @@ import { formatApiError } from '@/api/client'
 import { Button } from '@/components/ui/Button'
 import { ProjectCard } from './ProjectCard'
 import { CreateProjectModal } from './CreateProjectModal'
+import {
+  OnboardingCard,
+  QuickActions,
+  RecentStrip,
+  RunningRunsCard,
+  SystemStatusCard,
+  readFavorites,
+  writeFavorites,
+} from './DashboardPanels'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { SkeletonLoader } from '@/components/ui/SkeletonLoader'
 import { useUIStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
 import { SOLVERS } from '@/lib/solvers'
+import { pollWhileVisible } from '@/lib/polling'
 
 const VIEW_KEY = 'ofw.viewMode'
 const SEARCH_DEBOUNCE_MS = 250
@@ -28,6 +38,7 @@ export function Dashboard() {
   const SIZE = 24
   const [searchInput, setSearchInput] = useState(q)
   const [showFilters, setShowFilters] = useState(Boolean(solver || status))
+  const [favorites, setFavorites] = useState<string[]>(readFavorites)
   const [viewMode, setViewMode] = useState<'grid' | 'list'>(() => {
     try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid' } catch { return 'grid' }
   })
@@ -70,9 +81,28 @@ export function Dashboard() {
     queryFn: ({ signal }) => projectsApi.list({ q, solver, status, page, size: SIZE }, signal),
   })
 
+  // Riepilogo per le sezioni in alto: una richiesta sola, aggiornata solo a
+  // scheda visibile.
+  const summaryQ = useQuery({
+    queryKey: ['casesSummary'],
+    queryFn: () => projectsApi.summary(),
+    refetchInterval: pollWhileVisible(10000),
+  })
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      writeFavorites(next)
+      return next
+    })
+  }
+
   const projects = data?.items || []
   const total = data?.total ?? projects.length
   const totalPages = Math.max(1, Math.ceil(total / SIZE))
+  const totalProjects = summaryQ.data?.total ?? total
+  const hasProjects = totalProjects > 0
+  const showOnboarding = !isLoading && !summaryQ.isLoading && totalProjects === 0 && !q && !solver && !status
 
   return (
     <div className="p-8">
@@ -90,6 +120,22 @@ export function Dashboard() {
           {t('Nuovo Progetto')}
         </Button>
       </div>
+
+      {showOnboarding ? (
+        <OnboardingCard variant="hero" onNewProject={() => setCreateProjectOpen(true)} />
+      ) : (
+      <>
+      {hasProjects && (
+        <>
+          <RecentStrip favorites={favorites} onToggleFavorite={toggleFavorite} />
+          <div className="grid gap-4 lg:grid-cols-12 mb-6">
+            <RunningRunsCard running={summaryQ.data?.running ?? []} loading={summaryQ.isLoading} />
+            <QuickActions latestProject={projects[0]} onNewProject={() => setCreateProjectOpen(true)} />
+            <SystemStatusCard />
+          </div>
+          <OnboardingCard variant="compact" onNewProject={() => setCreateProjectOpen(true)} />
+        </>
+      )}
 
       {/* Filters */}
       <div className="flex items-center gap-4 mb-6">
@@ -244,6 +290,8 @@ export function Dashboard() {
             <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setParam('page', String(page + 1))}>{t('Successiva')}</Button>
           </div>
         </div>
+      )}
+      </>
       )}
 
       {/* Create Modal */}

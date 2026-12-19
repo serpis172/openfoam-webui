@@ -24,6 +24,21 @@ export interface ProjectListResponse {
   size: number
 }
 
+export interface ActiveRun {
+  case_id: string
+  case_name: string
+  run_id: string
+  kind: string
+  status: string
+  step?: string | null
+  started_at?: string | null
+}
+
+export interface CasesSummary {
+  total: number
+  running: ActiveRun[]
+}
+
 export interface CreateProjectRequest {
   name: string
   description?: string

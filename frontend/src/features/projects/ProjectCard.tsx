@@ -28,7 +28,10 @@ function CardMenu({ project }: { project: Project }) {
   const menuRef = useRef<HTMLDivElement | null>(null)
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ['projects'] })
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ['projects'] })
+    queryClient.invalidateQueries({ queryKey: ['casesSummary'] })
+  }
 
   // Un utente condiviso (non proprietario, non admin) non vede Elimina.
   const canDelete = !project.owner || !username || role === 'admin' || username === project.owner

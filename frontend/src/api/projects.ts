@@ -1,5 +1,5 @@
 import { get, post, patch, put, del } from './client'
-import type { Project, ProjectListResponse, CreateProjectRequest } from '@/types/project'
+import type { Project, ProjectListResponse, CreateProjectRequest, CasesSummary } from '@/types/project'
 
 interface RawCaseMeta {
   id: string
@@ -54,6 +54,8 @@ export const projectsApi = {
       : await get<{ items: RawCaseMeta[]; total: number; page: number; size: number }>('/cases/', params)
     return { ...res, items: res.items.map(normalizeProject) }
   },
+
+  summary: (): Promise<CasesSummary> => get<CasesSummary>('/cases/summary'),
 
   get: async (id: string): Promise<{ meta: Project; config: any }> => {
     const res = await get<{ meta: RawCaseMeta; config: any }>(`/cases/${id}`)
