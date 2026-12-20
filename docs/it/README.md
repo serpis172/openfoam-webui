@@ -306,8 +306,8 @@ prima di `source`.
 | Divergenza alle prime iterazioni | Riduci la non-ortogonalità, controlla i valori in ingresso, parti con schemi del primo ordine. |
 | Niente in Risultati | La run è fallita prima di `foamToVTK`; leggi il log in Simulazione o scarica il log intero. |
 | Forze senza campioni | Manca il function object `forces` o non ha girato: verifica in Fisica/Simulazione. |
-| Coefficienti forze inattesi | Area, densità e corda nel pannello Forze partono da 1, 1.225 e 1: inserisci i riferimenti reali del tuo caso. |
-| Min/max dei campi non cambiano al cambio tempo | Bug noto della chiave query in `ResultsScene.tsx` (finding F1 in `ROADMAP.md` §17): ricarica la pagina come workaround. |
+| Coefficienti forze inattesi | Area, densità e corda nel pannello Forze partono dai riferimenti del caso (default 1, 1.225 e 1 se assenti): controlla i valori in Fisica. |
+| Min/max dei campi non cambiano al cambio tempo | La query `res-fields` usa il tempo selezionato (F1 risolto nel 17° ciclo): verifica che il passo temporale sia cambiato e ricarica i risultati. |
 
 ## Test e CI
 
@@ -320,8 +320,12 @@ cd worker && pip install -r requirements-dev.txt && xvfb-run -a pytest tests -q
 cd frontend && npm ci && npm run typecheck && npm run lint && npm test
 ```
 
-La CI (`.github/workflows/ci.yml`) esegue: `lint` (ruff), `backend` (pytest),
+La CI (`.github/workflows/ci.yml`) esegue: `lint` (`ruff check`, `ruff format --check`
+e `mypy` sui moduli core: `constants`, `errors`, `fsutil`, `case_lock`,
+`file_locking`), `backend` (pytest),
 `worker` (pytest sotto `xvfb-run` con copertura su tutti i moduli del worker),
+le immagini Docker installano da `requirements.lock` (pin diretti, versioni
+condivise allineate tra backend e worker).
 `frontend` (Node 22 e 24: typecheck, eslint, vitest, coverage, build), `e2e`
 (Playwright + axe con servizio Redis reale e verifica login/sessione/WebSocket
 con `scripts/check_auth_ws.py`), `openfoam-integration` (OpenFOAM ESI 2406 su

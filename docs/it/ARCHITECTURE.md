@@ -52,7 +52,10 @@ bundle statico (`/app/static`).
 
 `pyvista==0.49.3` e `vtk==9.7.2` vanno aggiornati insieme: l'API di PyVista
 dipende dalla versione di VTK. FastAPI `0.165.1`, Celery `5.7.0`, redis `8.2.0`,
-foamlib `1.10.7` sono fissati nei requirements.
+foamlib `1.10.7` sono fissati nei requirements. Le immagini Docker installano da
+`backend/requirements.lock` e `worker/requirements.lock`; backend e worker
+condividono le stesse versioni di `numpy`, `trimesh`, `celery[redis]`, `redis`,
+`pyvista` e `vtk` (test di parita' in `worker/tests/test_parity.py`).
 
 ## Vita di un caso
 
@@ -334,7 +337,8 @@ test di integrazione in `backend/tests/integration`), `worker/tests` (pytest
 sotto `xvfb-run`), `frontend/src/__tests__` (Vitest + Testing Library) e
 `frontend/e2e` (Playwright: smoke e a11y con axe).
 
-`.github/workflows/ci.yml` esegue: `lint` (ruff), `backend` (pytest),
+`.github/workflows/ci.yml` esegue: `lint` (`ruff check`, `ruff format --check`,
+`mypy` sui moduli core), `backend` (pytest),
 `worker` (pytest sotto `xvfb-run`), `frontend` (Node 22 e 24: typecheck,
 eslint, vitest, coverage, build), `openfoam-integration` (OpenFOAM ESI 2406
 su runner Ubuntu; i test devono passare senza skip e il log del fallimento

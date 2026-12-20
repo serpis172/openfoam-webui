@@ -518,6 +518,38 @@ def test_api_only_endpoints_are_declared_and_dead_frontend_methods_removed():
     assert re.search(r"^\s*report\s*:", runs, re.M) is None, "runsApi.report deve restare rimosso"
 
 
+def test_phase17_e_final_docs_ci_lock_and_roadmap():
+    """Fase E: docs IT/EN allineate a gate CI, lock e stato finale del ciclo;
+    nessun workaround obsoleto del bug F1; ROADMAP con esito §17.6."""
+    for doc in ("docs/it/README.md", "docs/en/README.md"):
+        text = read(doc)
+        assert "ruff format --check" in text, f"gate format mancante in {doc}"
+        assert "mypy" in text, f"gate mypy mancante in {doc}"
+        assert "requirements.lock" in text, f"lock mancante in {doc}"
+        assert "Bug noto della chiave query" not in text, f"workaround F1 obsoleto in {doc}"
+        assert "Known query-key bug" not in text, f"stale F1 workaround in {doc}"
+    for doc in ("docs/it/ARCHITECTURE.md", "docs/en/ARCHITECTURE.md"):
+        text = read(doc)
+        assert "ruff format --check" in text, f"gate format mancante in {doc}"
+        assert "mypy" in text, f"gate mypy mancante in {doc}"
+        assert "requirements.lock" in text, f"lock mancante in {doc}"
+    for doc in ("docs/it/DEPLOY.md", "docs/en/DEPLOY.md"):
+        assert "requirements.lock" in read(doc), f"lock di build non documentato in {doc}"
+
+    roadmap = read("ROADMAP.md")
+    assert len(roadmap.encode("utf-8")) < 60 * 1024
+    assert "Stato: Fasi A–E completate" in roadmap
+    assert "17.6 Esito del 17° ciclo" in roadmap
+    assert "Fase G" in roadmap and "D4" in roadmap
+    assert roadmap.count("**Stato: completata (20/12/2026)") >= 5
+    for phase in ("Fase A", "Fase B", "Fase C", "Fase D", "Fase E"):
+        assert f"#### {phase}" in roadmap
+    changelog = read("CHANGELOG.md")
+    assert "17° ciclo" in changelog
+    for phase in ("Fase A", "Fase B", "Fase C", "Fase D", "Fase E"):
+        assert f"**{phase}" in changelog, f"{phase} mancante nel CHANGELOG"
+
+
 def test_phase17_c_cleanup_patch_rules_and_comments():
     """Fase C: /api/meta espone patch_rules, pulizia TTL unica nel worker,
     commento Vite corretto e CASE_ROOT fuori da .env.example."""

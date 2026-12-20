@@ -52,7 +52,10 @@ bundle (`/app/static`).
 
 `pyvista==0.49.3` and `vtk==9.7.2` must be upgraded together: PyVista's API
 depends on the VTK version. FastAPI `0.165.1`, Celery `5.7.0`, redis `8.2.0`,
-foamlib `1.10.7` are pinned in the requirements.
+foamlib `1.10.7` are pinned in the requirements. Docker images install from
+`backend/requirements.lock` and `worker/requirements.lock`; backend and worker
+share the same versions of `numpy`, `trimesh`, `celery[redis]`, `redis`,
+`pyvista` and `vtk` (parity test in `worker/tests/test_parity.py`).
 
 ## Life of a case
 
@@ -333,7 +336,8 @@ the integration tests in `backend/tests/integration`), `worker/tests` (pytest
 under `xvfb-run`), `frontend/src/__tests__` (Vitest + Testing Library) and
 `frontend/e2e` (Playwright: smoke and a11y with axe).
 
-`.github/workflows/ci.yml` runs: `lint` (ruff), `backend` (pytest), `worker`
+`.github/workflows/ci.yml` runs: `lint` (`ruff check`, `ruff format --check`,
+`mypy` on core modules), `backend` (pytest), `worker`
 (pytest under `xvfb-run`), `frontend` (Node 22 and 24: typecheck, eslint, vitest,
 coverage, build), `openfoam-integration` (OpenFOAM ESI 2406 on an Ubuntu runner;
 tests must pass with no skips and failure logs are published as an annotation),

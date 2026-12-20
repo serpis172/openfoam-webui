@@ -224,6 +224,10 @@ riavvio dell'API e non tocca gli utenti salvati in `users.json`.
 
 ## 8. Aggiornamento
 
+Le immagini `api` e `worker` installano le dipendenze da `requirements.lock`
+(pin diretti allineati tra backend e worker, in particolare `numpy` e
+`trimesh`) per una build riproducibile.
+
 ```bash
 git pull
 docker compose build

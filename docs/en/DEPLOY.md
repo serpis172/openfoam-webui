@@ -224,6 +224,10 @@ restart and does not touch users stored in `users.json`.
 
 ## 8. Update
 
+The `api` and `worker` images install dependencies from `requirements.lock`
+(direct pins aligned between backend and worker, notably `numpy` and
+`trimesh`) for a reproducible build.
+
 ```bash
 git pull
 docker compose build

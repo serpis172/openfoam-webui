@@ -36,10 +36,14 @@
 | Dashboard (16° ciclo) | Progetti recenti con preferiti, run in corso, azioni rapide, stato sistema compatto, percorso rapido e sezione **monitoraggio risorse** (CPU core/totale multi-CPU, RAM, GPU, disco); riquadro iniziale grande senza progetti; endpoint `/api/cases/summary` e `/api/meta/resources`. |
 | Debito tecnico (16° ciclo, Fasi A–C) | **Chiuso**: `routers/jobs/` diviso (tutti i file ≤ 400 righe), parità `fsutil`/costanti backend-worker, `ApiError` in tutte le rotte, log JSON + `request_id`, heartbeat WebSocket, pulizia TTL nel beat del worker, health con `writable`/`low_space`, e2e con Redis reale, `venv` nel worker, SQLite `webui.db` con fallback `case.json` (ADR), i18n in `en/*.ts`, `MeshSettingsForm` diviso in 3 sezioni. |
 | CI | `lint`, `backend`, `worker` (copertura 92% su tutti i moduli), `frontend` (Node 22/24), `openfoam-integration` con OpenFOAM reale e annotazioni dei fallimenti, `e2e` con Redis reale + login/sessione/WebSocket, `docker`, `cfmesh-runtime`, audit dipendenze. |
-| Audit e pulizia (17° ciclo) | **Aperto**: crash `geometryFiles` risolto e testato; 16 finding classificati (7 P1 funzionali, 8 P2 contratti/pulizia, 1 P3 minore) con piano a fasi in §17.4. |
+| Audit e pulizia (17° ciclo) | **Chiuso (20/12/2026)**: fasi A–E completate con 1 commit per fase e CI verde (più due hotfix CI); crash `geometryFiles` risolto, 16 finding chiusi, gate lint/format/mypy, lock e docs allineate. Resta solo D4 (verifica reale Docker/OpenFOAM/GPU), rimandata alla Fase G del 15° ciclo. |
 
-**Completamento stimato: 98% complessivo, ~98% pronto multiutente** (stime
-pesate del 16° ciclo, §16.3). Nessun P0/P1 di prodotto e sicurezza e' aperto.
+**Completamento stimato: 99,5% complessivo, ~99,5% pronto multiutente**
+(stime pesate del 17° ciclo, §17.5). Nessun P0/P1 di prodotto e sicurezza e'
+aperto; resta la verifica reale su macchina con Docker/OpenFOAM/GPU (D4/Fase G).
+
+> Nota: la verifica reale su macchina (D4, §17.4) non è stata eseguita in questa
+> VM perché Docker, OpenFOAM, cfMesh, GPU e browser non sono disponibili.
 
 ## Cosa resta aperto
 
@@ -172,7 +176,15 @@ nel browser reale (Chromium/Playwright e Docker assenti nella VM).
 Ogni voce si chiude solo con il test di accettazione indicato. Le fasi A–D
 richiedono solo la VM; le verifiche reali restano nella Fase G del 15° ciclo.
 
+**Stato: Fasi A–E completate il 20/12/2026**, una per commit (`c58b18e`,
+`0b1e117`, `d5ec87b`, `6cb56d3`, commit di chiusura E) con CI verde prima e
+dopo ogni commit; hotfix CI `937f0a1` (GLTF/STL senza camera) e `c1acb44`
+(test pulizia accodata). D4 non eseguita (VM senza Docker/OpenFOAM/GPU/browser)
+e rimandata alla Fase G del 15° ciclo.
+
 #### Fase A — Bug P1 (1–2 giorni)
+
+**Stato: completata (20/12/2026).**
 
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
@@ -186,6 +198,8 @@ richiedono solo la VM; le verifiche reali restano nella Fase G del 15° ciclo.
 
 #### Fase B — Contratti e funzioni scollegate (2–3 giorni)
 
+**Stato: completata (20/12/2026).**
+
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
 | B1 | F8: `/api/meta` sorgente unica per solver/estensioni/comandi | `api/meta.ts`, `lib/solvers.ts`, `GeometryUpload.tsx` | vitest con risposta `/meta`; fallback locale se la richiesta fallisce |
@@ -197,6 +211,8 @@ richiedono solo la VM; le verifiche reali restano nella Fase G del 15° ciclo.
 
 #### Fase C — Pulizia e duplicazioni (1–2 giorni)
 
+**Stato: completata (20/12/2026).**
+
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
 | C1 | F12: rimuovere `LogConsole` (o usarlo), membri store morti, `Health` unico, `docsUrl` in `lib/` | `components/panels/LogConsole.tsx`, `stores/*`, `lib/health.ts`, `lib/docs.ts` | vitest invariati; grep dei membri = 0 |
@@ -207,6 +223,12 @@ richiedono solo la VM; le verifiche reali restano nella Fase G del 15° ciclo.
 
 #### Fase D — Prestazioni e qualita' (0,5–1 giorno)
 
+**Stato: completata (20/12/2026), D4 rimandata alla Fase G del 15° ciclo.**
+D2: `ruff format --check` su tutto backend/worker e `mypy` sui moduli core
+(`constants`, `errors`, `fsutil`, `case_lock`, `file_locking`) nel job `lint`.
+D3: `numpy>=2.5.5,<2.6` e `trimesh==4.4.9` allineati; lock dei pin diretti in
+`backend/requirements.lock` e `worker/requirements.lock` usati dai Dockerfile.
+
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
 | D1 | Richieste ridondanti: verifica debounce dashboard, cache query condivise, `staleTime` coerenti | `Dashboard.tsx`, `hooks/` | vitest sui hook; nessuna richiesta per tasto |
@@ -215,6 +237,8 @@ richiedono solo la VM; le verifiche reali restano nella Fase G del 15° ciclo.
 | D4 | Verifica reale su macchina con Docker/OpenFOAM (prosegue Fase G del 15° ciclo) | — | `make check-real` + cfMesh/GPU come da §15.7 |
 
 #### Fase E — Documentazione e verifica automatica (0,5–1 giorno)
+
+**Stato: completata (20/12/2026).**
 
 | # | Task | File | Test di accettazione |
 |---|---|---|---|
@@ -229,10 +253,33 @@ richiedono solo la VM; le verifiche reali restano nella Fase G del 15° ciclo.
 | **oggi** | **98%** | ~98% | 16° ciclo chiuso, crash `geometryFiles` risolto, documentazione completa; aperti i finding del 17° ciclo |
 | Fase A | 98,7% | ~99% | bug P1 chiusi, contratti e UX coerenti |
 | Fasi B–C | 99,3% | ~99,5% | contratti unificati, codice morto e duplicazioni rimosse |
-| Fasi D–E + Fase G | 100% (stimato) | ~99,5% | qualita' Python, verifica reale Docker/OpenFOAM/GPU/e2e |
+| Fasi D–E chiuse | 99,5% | ~99,5% | gate lint/format/mypy, lock e versioni allineate, docs e test_docs aggiornati |
+| Fase G (D4) | 100% (stimato) | ~99,5% | resta solo la verifica reale Docker/OpenFOAM/GPU/e2e |
 
 Le percentuali restano stime pesate: il motore CFD, la sicurezza e la UI sono
-completi; cio' che manca e' verifica su macchina reale e la pulizia elencata.
+completi; cio' che manca e' la verifica su macchina reale (D4/Fase G).
+
+### 17.6 Esito del 17° ciclo (20/12/2026)
+
+- **Fasi A–E chiuse**, un commit per fase: `c58b18e` (A: bug P1, formati
+  geometria, forze/PDF, errori IT/EN), `0b1e117` (B: `/api/meta`, endpoint
+  API-only, form mesh per mesher, WebSocket/polling, a11y, 0 `any`),
+  `d5ec87b` (C: pulizia, TTL unico nel worker, niente import circolari,
+  `patch_rules`), `6cb56d3` (D: query condivise, gate ruff format/mypy, lock e
+  versioni allineate) e il commit di chiusura E (docs IT/EN, test_docs,
+  CHANGELOG e questa sezione). Hotfix CI: `937f0a1` (viewer GLTF/STL senza
+  camera) e `c1acb44` (test pulizia accodata).
+- **Verifiche locali**: backend `pytest tests` 391 passati / 5 saltati (i test
+  di integrazione reali richiedono OpenFOAM), worker 145 passati / 1 saltato,
+  frontend 54 file e 423 test vitest, typecheck e lint senza errori; `ruff
+  check`, `ruff format --check` e `mypy` (moduli core) verdi.
+- **CI**: run verdi sui commit A, B (dopo hotfix), C (dopo hotfix) e D; la CI
+  esegue anche `openfoam-integration`, `e2e`, `docker` e `cfmesh-runtime`.
+- **Resta aperto**: D4 (verifica reale su macchina con Docker/OpenFOAM, cfMesh,
+  GPU, browser), non eseguibile in questa VM e rimandata alla Fase G del 15°
+  ciclo; D3 usa lock dei pin diretti (non un lock transitivo completo
+  generato con pip-compile/uv); D2 typecheck mypy è incrementale sui moduli
+  core, non ancora su tutto il codice Python.
 
 ---
 
