@@ -27,11 +27,12 @@ const initial = {
   rangeMode: 'auto' as const,
   min: 0,
   max: 1,
-  // semitrasparente: con superficie opaca taglio e linee di flusso (dentro il volume) non si vedono
-  surface: { enabled: true, opacity: 0.25 },
+  // semitrasparente ma leggibile: i contorni sulla superficie si vedono,
+  // e con le linee di flusso attive si intravede anche l'interno.
+  surface: { enabled: true, opacity: 0.7 },
   slice: { enabled: true, normal: 'y' as Axis, position: 0.5 },
   clip: { enabled: false, normal: 'y' as Axis, position: 0.5, invert: false },
-  streamlines: { enabled: false, seeds: 10 },
+  streamlines: { enabled: true, seeds: 10 },
   iso: { enabled: false, field: 'p', value: null as number | null },
 }
 

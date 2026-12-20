@@ -39,7 +39,7 @@ export function OfbSurface({
   const { geometry, colored } = useColoredGeometry(data, spec)
   useEffect(() => { geometry.computeVertexNormals() }, [geometry])
   return (
-    <mesh geometry={geometry}>
+    <mesh geometry={geometry} castShadow receiveShadow>
       <meshStandardMaterial
         vertexColors={colored}
         color={colored ? '#ffffff' : spec.fallback}
@@ -58,7 +58,7 @@ export function OfbSurface({
 export function OfbLines({ data, spec }: { data: OfbData; spec: ColorSpec }) {
   const { geometry, colored } = useColoredGeometry(data, spec)
   return (
-    <lineSegments geometry={geometry}>
+    <lineSegments geometry={geometry} castShadow>
       <lineBasicMaterial vertexColors={colored} color={colored ? '#ffffff' : spec.fallback} />
     </lineSegments>
   )

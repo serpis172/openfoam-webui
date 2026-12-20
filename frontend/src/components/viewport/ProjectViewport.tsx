@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { STLModel } from './STLModel'
 import { GLTFModel } from './GLTFModel'
 import { ResultsScene } from './ResultsScene'
-import { DomainOverlay, FitCamera, ScreenshotBinder } from './SceneUtils'
+import { DomainOverlay, FitCamera, ScreenshotBinder, ShadowFloor } from './SceneUtils'
 import { meshApi } from '@/api/mesh'
 import { filesApi } from '@/api/files'
 import { useWizardStore } from '@/stores/wizardStore'
@@ -106,11 +106,25 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
           className="h-full text-slate-400 dark"
         />
       ) : (
-        <Canvas camera={{ fov: 45 }} gl={{ preserveDrawingBuffer: true }}>
+        <Canvas shadows camera={{ fov: 45 }} gl={{ preserveDrawingBuffer: true }}>
           <color attach="background" args={['#071013']} />
-          <ambientLight intensity={0.6} />
-          <directionalLight position={[10, -10, 10]} intensity={1} />
+          <ambientLight intensity={0.45} />
+          <directionalLight
+            position={[10, -10, 15]}
+            intensity={1.15}
+            castShadow
+            shadow-mapSize-width={2048}
+            shadow-mapSize-height={2048}
+            shadow-camera-left={-15}
+            shadow-camera-right={15}
+            shadow-camera-top={15}
+            shadow-camera-bottom={-15}
+            shadow-camera-near={0.1}
+            shadow-camera-far={80}
+            shadow-bias={-0.0005}
+          />
           <gridHelper args={[20, 40, '#2a2f45', '#171a2a']} rotation={[Math.PI / 2, 0, 0]} />
+          <ShadowFloor bounds={bounds} />
           <Suspense fallback={null}>
             {showMeshPreview ? (
               <GLTFModel url={meshApi.previewUrl(projectId, meshReport.data?.generatedAt)} wireframe color="#ccffdd" />

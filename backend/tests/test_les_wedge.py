@@ -114,3 +114,16 @@ def test_wedge_rejected_with_other_meshers_and_patches_available():
     assert "back" in cfg._available_patches()
     cfg2 = CaseConfig(mesh=MeshSettings(mesh_type="blockMesh", dimension="wedge"))
     assert set(cfg2._available_patches()) == {"inlet", "outlet", "walls", "front", "back"}
+
+
+@pytest.mark.parametrize("shape", ["cylinder", "duct_circular_inlet"])
+def test_shaped_blockmesh_is_an_ogrid_of_five_blocks(shape):
+    cfg = CaseConfig(mesh=MeshSettings(mesh_type="blockMesh", domain_shape=shape))
+    d = _gen(cfg)
+    path = d / "system/blockMeshDict"
+    assert_parses(path)
+    text = path.read_text()
+    assert text.count("hex (") == 5
+    assert "arc " in text if shape == "cylinder" else True
+    for name in ("inlet", "outlet", "walls"):
+        assert f"    {name}" in text

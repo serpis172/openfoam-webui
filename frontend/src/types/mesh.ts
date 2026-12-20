@@ -1,4 +1,5 @@
 export type MeshType = 'blockMesh' | 'snappyHexMesh' | 'cfMesh'
+export type DomainShape = 'box' | 'cylinder' | 'duct_circular_inlet'
 
 export interface RefinementDistance {
   distance: number
@@ -14,6 +15,8 @@ export interface RefinementBox {
 
 export interface MeshSettings {
   meshType: MeshType
+  /** Forma del dominio per blockMesh (solo 3D tranne box). */
+  domainShape?: DomainShape
   /** "2d" = un solo strato di celle lungo z con i patch `front`/`back` di
    * tipo empty (solo blockMesh); "3d" = caso tridimensionale normale. */
   dimension?: '2d' | '3d' | 'wedge'

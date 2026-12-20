@@ -8,7 +8,8 @@ import { useResultsStore } from '@/stores/resultsStore'
 import { useViewportStore } from '@/stores/viewportStore'
 import { colormapGradientCss } from '@/lib/colormaps'
 import { OfbLines, OfbSurface } from './OfbLayers'
-import { FitCamera, ScreenshotBinder } from './SceneUtils'
+import { FitCamera, ScreenshotBinder, ShadowFloor } from './SceneUtils'
+import { fieldLabel } from '@/lib/resultFields'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useI18n } from '@/i18n'
 
@@ -81,10 +82,23 @@ export function ResultsScene({ caseId }: { caseId: string }) {
 
   return (
     <div className="relative h-full">
-      <Canvas camera={{ fov: 45 }} gl={{ preserveDrawingBuffer: true }}>
+      <Canvas shadows camera={{ fov: 45 }} gl={{ preserveDrawingBuffer: true }}>
         <color attach="background" args={['#071013']} />
-        <ambientLight intensity={0.7} />
-        <directionalLight position={[10, -10, 10]} intensity={1} />
+        <ambientLight intensity={0.5} />
+        <directionalLight
+          position={[10, -10, 15]}
+          intensity={1.15}
+          castShadow
+          shadow-mapSize-width={2048}
+          shadow-mapSize-height={2048}
+          shadow-camera-left={-15}
+          shadow-camera-right={15}
+          shadow-camera-top={15}
+          shadow-camera-bottom={-15}
+          shadow-camera-near={0.1}
+          shadow-camera-far={80}
+          shadow-bias={-0.0005}
+        />
         <Suspense fallback={null}>
           {surfaceQ.data && v.surface.enabled && (
             <OfbSurface data={surfaceQ.data} spec={spec} opacity={v.surface.opacity} wireframe={wireframe} />
@@ -97,6 +111,7 @@ export function ResultsScene({ caseId }: { caseId: string }) {
           )}
         </Suspense>
         <FitCamera bounds={fieldsQ.data?.bounds ?? null} />
+        <ShadowFloor bounds={fieldsQ.data?.bounds ?? null} />
         <ScreenshotBinder />
         <OrbitControls makeDefault />
         <GizmoHelper alignment="bottom-right" margin={[60, 60]}><GizmoViewport /></GizmoHelper>
@@ -110,7 +125,7 @@ export function ResultsScene({ caseId }: { caseId: string }) {
       )}
       {info && (
         <div className="absolute bottom-3 left-3 w-56 text-[11px] text-slate-200 bg-black/50 rounded p-2">
-          <div className="mb-1 font-medium">{v.field}{info.type === 'vector' ? ` ${t('(modulo)')}` : ''}</div>
+          <div className="mb-1 font-medium">{fieldLabel(v.field, t)}{info.type === 'vector' ? ` ${t('(modulo)')}` : ''}</div>
           <div className="h-2.5 rounded" style={{ background: colormapGradientCss(v.colormap) }} />
           <div className="flex justify-between mt-1 font-mono"><span>{min.toPrecision(3)}</span><span>{max.toPrecision(3)}</span></div>
         </div>

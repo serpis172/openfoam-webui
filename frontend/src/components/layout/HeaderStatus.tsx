@@ -88,7 +88,7 @@ export function HeaderRunningJobs() {
     queryFn: () => projectsApi.summary(),
     refetchInterval: pollWhileVisible((q) => {
       const summary = q.state.data as CasesSummary | undefined
-      return summary?.running?.length ? 4000 : 15000
+      return summary?.running?.length ? 4000 : 5000
     }),
     retry: 1,
   })

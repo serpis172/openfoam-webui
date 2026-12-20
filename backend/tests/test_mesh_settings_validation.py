@@ -66,3 +66,23 @@ def test_default_location_is_safe_not_the_origin():
     via API o con un config.json scritto a mano. Il default e' ora lo stesso
     punto sicuro del wizard."""
     assert MeshSettings().location_in_mesh == [-0.8, -0.8, 0.8]
+
+
+@pytest.mark.parametrize("shape", ["cylinder", "duct_circular_inlet"])
+def test_shaped_domain_accepted_with_3d_blockmesh(shape):
+    settings = MeshSettings(mesh_type="blockMesh", domain_shape=shape)
+    assert settings.domain_shape == shape
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"mesh_type": "blockMesh", "dimension": "2d", "domain_shape": "cylinder"},
+        {"mesh_type": "snappyHexMesh", "stl_file": "a.stl", "domain_shape": "cylinder"},
+        {"mesh_type": "cfMesh", "stl_file": "a.stl", "domain_shape": "duct_circular_inlet"},
+        {"mesh_type": "blockMesh", "domain_shape": "piramide"},
+    ],
+)
+def test_shaped_domain_rejected_outside_3d_blockmesh(kwargs):
+    with pytest.raises(ValidationError):
+        MeshSettings(**kwargs)

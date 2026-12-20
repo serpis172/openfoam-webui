@@ -78,9 +78,9 @@ export function SolverRecommendation() {
         <CardTitle>{t('Solver Raccomandato')}</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="p-4 rounded-lg bg-primary/5 border-2 border-primary">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="font-mono font-semibold text-lg">{solver}</h3>
+        <div className="p-4 rounded-lg bg-primary/5 border-2 border-primary min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <h3 className="font-mono font-semibold text-lg break-all">{solver}</h3>
             <Badge variant="success">{t('Raccomandato')}</Badge>
           </div>
           <p className="text-sm text-muted-foreground mb-4">
@@ -94,21 +94,21 @@ export function SolverRecommendation() {
           </p>
 
           <div className="space-y-2 text-sm">
-            <div className="flex justify-between">
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
               <span className="text-muted-foreground">{t('Tipo:')}</span>
-              <span>{physicsConfig.analysisType}</span>
+              <span className="break-words text-right">{physicsConfig.analysisType}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
               <span className="text-muted-foreground">{t('Comprimibilità:')}</span>
-              <span>{physicsConfig.compressibility}</span>
+              <span className="break-words text-right">{physicsConfig.compressibility}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
               <span className="text-muted-foreground">{t('Termico:')}</span>
-              <span>{physicsConfig.thermal}</span>
+              <span className="break-words text-right">{physicsConfig.thermal}</span>
             </div>
-            <div className="flex justify-between">
+            <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
               <span className="text-muted-foreground">{t('Turbolenza:')}</span>
-              <span>{physicsConfig.turbulenceModel}</span>
+              <span className="break-words text-right">{physicsConfig.turbulenceModel}</span>
             </div>
           </div>
 
@@ -117,7 +117,7 @@ export function SolverRecommendation() {
               quello dell'utente. */}
           <div className="mt-4 border-t pt-3">
             <p className="text-xs font-medium mb-2">{t('Valori di riferimento')}</p>
-            <div className="grid grid-cols-3 gap-2 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               <label className="block">
                 <span className="text-muted-foreground">{t('Velocità [m/s]')}</span>
                 <input
@@ -159,13 +159,13 @@ export function SolverRecommendation() {
 
           {aero ? (
             <div className="mt-4 border-t pt-3 space-y-2 text-xs">
-              <div className="flex justify-between">
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
                 <span className="text-muted-foreground">{t('Reynolds stimato:')}</span>
-                <span className="font-mono">
+                <span className="font-mono break-all text-right">
                   {aero.reynolds.toExponential(2)} (U·L/ν)
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5">
                 <span className="text-muted-foreground">{t('Regime:')}</span>
                 <span>{t(REGIME_LABEL[aero.regime])}</span>
               </div>

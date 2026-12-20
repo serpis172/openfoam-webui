@@ -551,3 +551,19 @@ def test_list_cases_cache_reloads_when_case_changes(fake, case_id, monkeypatch):
     assert response.status_code == 200
     item = next(i for i in response.json()["items"] if i["id"] == case_id)
     assert item["name"] == "Nome aggiornato"
+
+
+def test_job_status_reports_mapped_status_and_kind(fake, case_id, monkeypatch):
+    class Running:
+        state = "RUNNING"
+        info = {"step": "snappyHexMesh"}
+
+    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: Running())
+    launched = client.post("/api/jobs/mesh", json={"case_id": case_id})
+    job_id = launched.json()["job_id"]
+
+    data = client.get(f"/api/jobs/{job_id}").json()
+    assert data["status"] == "meshing"
+    assert data["kind"] == "mesh"
+    assert jobs._map_run_status("RUNNING", "run", None) == "running"
+    assert jobs._map_run_status("PENDING", "mesh", None) == "queued"

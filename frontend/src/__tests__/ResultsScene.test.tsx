@@ -107,7 +107,11 @@ describe('ResultsScene', () => {
   it('disegna superficie e piano di taglio con la legenda del campo', async () => {
     const { container } = renderScene()
 
-    await waitFor(() => expect(container.querySelectorAll('mesh').length).toBe(2))
+    // superficie, piano di taglio e piano d'ombra
+    await waitFor(() => expect(container.querySelectorAll('mesh').length).toBe(3))
+    // le linee di flusso sono attive di default
+    await waitFor(() => expect(container.querySelectorAll('lineSegments').length).toBe(1))
+    expect(container.querySelector('shadowmaterial')).toBeTruthy()
     expect(screen.getByTestId('canvas')).toBeTruthy()
     expect(container.textContent).toContain('0.00')
     expect(container.textContent).toContain('1.00')
@@ -123,8 +127,8 @@ describe('ResultsScene', () => {
     })
     const { container } = renderScene()
 
-    // superficie, piano di taglio, clip e isosuperficie
-    await waitFor(() => expect(container.querySelectorAll('mesh').length).toBe(4))
+    // superficie, piano di taglio, clip, isosuperficie e piano d'ombra
+    await waitFor(() => expect(container.querySelectorAll('mesh').length).toBe(5))
     expect(container.querySelectorAll('lineSegments').length).toBe(1)
     expect(clip).toHaveBeenCalledWith('c1', { normal: 'x', position: 0.3, invert: true, time: undefined })
     expect(streamlines).toHaveBeenCalledWith('c1', { seeds: 8, time: undefined })

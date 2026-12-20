@@ -14,6 +14,7 @@ import { formatApiError } from '@/api/client'
 import { runsApi } from '@/api/runs'
 import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
 import { useI18n } from '@/i18n'
+import { isTerminalJobStatus, mapJobState } from '@/lib/jobProgress'
 
 export function MeshPage() {
   const { t } = useI18n()
@@ -28,7 +29,11 @@ export function MeshPage() {
     queryKey: ['meshJob', meshJobId],
     queryFn: () => runsApi.status(meshJobId!),
     enabled: !!meshJobId,
-    refetchInterval: q => (['SUCCESS', 'FAILURE'].includes(q.state.data?.state ?? '') ? false : 2000),
+    refetchInterval: q => {
+      const data = q.state.data
+      const status = data?.status ?? mapJobState(data?.state)
+      return isTerminalJobStatus(status) ? false : 2000
+    },
   })
 
   const meshReportQuery = useQuery({
@@ -36,23 +41,6 @@ export function MeshPage() {
     queryFn: () => meshApi.report(currentProject!.id),
     enabled: !!currentProject,
   })
-
-  const meshJobState = meshJobQuery.data?.state
-
-  useEffect(() => {
-    if (meshJobState === 'SUCCESS' && meshJobId) {
-      queryClient.invalidateQueries({ queryKey: ['meshReport', currentProject?.id] })
-      toast({ title: t('Mesh generata'), description: t('La mesh è pronta, guarda il preview qui sotto.') })
-    }
-    if (meshJobState === 'FAILURE' && meshJobId) {
-      toast({
-        title: t('Meshing fallito'),
-        description: t('Controlla i log nella sezione Esecuzione per i dettagli.'),
-        variant: 'destructive',
-      })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meshJobState, meshJobId])
 
   const generateMeshMutation = useMutation({
     onMutate: () => setMeshStartedAt(new Date().toISOString()),
@@ -84,8 +72,34 @@ export function MeshPage() {
     },
   })
 
-  const isGenerating = meshJobState === 'PENDING' || meshJobState === 'STARTED' || generateMeshMutation.isPending
-  const progressStatus = generateMeshMutation.isPending ? 'PENDING' : (meshJobState ?? 'PENDING')
+  // Il backend manda `status` già mappato; il fallback copre mock e risposte
+  // senza il campo. RUNNING (stato custom del worker) e STARTED restano
+  // attivi: prima il job sembrava sparito o "in coda" mentre lavorava.
+  const meshJobStatus = meshJobId
+    ? (meshJobQuery.data
+      ? (meshJobQuery.data.status ?? mapJobState(meshJobQuery.data.state))
+      : 'preparing')
+    : generateMeshMutation.isPending
+      ? 'preparing'
+      : null
+
+  useEffect(() => {
+    if (meshJobStatus === 'completed' && meshJobId) {
+      queryClient.invalidateQueries({ queryKey: ['meshReport', currentProject?.id] })
+      toast({ title: t('Mesh generata'), description: t('La mesh è pronta, guarda il preview qui sotto.') })
+    }
+    if (meshJobStatus === 'failed' && meshJobId) {
+      toast({
+        title: t('Meshing fallito'),
+        description: t('Controlla i log nella sezione Esecuzione per i dettagli.'),
+        variant: 'destructive',
+      })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [meshJobStatus, meshJobId])
+
+  const isGenerating = generateMeshMutation.isPending || (!!meshJobId && !!meshJobStatus && !isTerminalJobStatus(meshJobStatus))
+  const progressStatus = meshJobStatus ?? 'preparing'
   const meshStep = typeof meshJobQuery.data?.info?.step === 'string' ? meshJobQuery.data.info.step : null
 
   const report = meshReportQuery.data

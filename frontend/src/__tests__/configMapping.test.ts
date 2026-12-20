@@ -123,6 +123,22 @@ describe('mapMeshSettings', () => {
     expect(cfg.min_cell_size).toBeCloseTo(0.05)
   })
 
+  it('mappa la forma dominio e forza una sola cella in z nel 2D', () => {
+    const cyl = mapMeshSettings(
+      { ...defaultMeshSettings, meshType: 'blockMesh', domainShape: 'cylinder' } as any,
+      'ala.stl',
+    )
+    expect(cyl.domain_shape).toBe('cylinder')
+    const flat = mapMeshSettings(
+      { ...defaultMeshSettings, meshType: 'blockMesh', dimension: '2d', cells: [20, 10, 20] } as any,
+      'ala.stl',
+    )
+    expect(flat.cells).toEqual([20, 10, 1])
+    expect(() =>
+      mapMeshSettings({ ...defaultMeshSettings, dimension: '2d', domainShape: 'cylinder' } as any),
+    ).toThrow(/solo con blockMesh in 3D/)
+  })
+
   it('rifiuta il 2D senza blockMesh', () => {
     expect(() =>
       mapMeshSettings({ ...defaultMeshSettings, dimension: '2d', meshType: 'cfMesh' } as any),

@@ -48,6 +48,24 @@ export function FitCamera({ bounds }: { bounds: number[] | null }) {
   return null
 }
 
+/** Piano d'ombra sotto il dominio: solo ombra (shadowMaterial), non copre
+ * la scena. Riceve l'ombra della luce direzionale del viewport. */
+export function ShadowFloor({ bounds }: { bounds: number[] | null }) {
+  if (!bounds || bounds.length < 6) return null
+  const spanX = Math.abs(bounds[1] - bounds[0]) || 1
+  const spanY = Math.abs(bounds[3] - bounds[2]) || 1
+  const spanZ = Math.abs(bounds[5] - bounds[4]) || 1
+  const cx = (bounds[0] + bounds[1]) / 2
+  const cy = (bounds[2] + bounds[3]) / 2
+  const size = Math.max(spanX, spanY, spanZ) * 2.5
+  return (
+    <mesh receiveShadow position={[cx, cy, bounds[4] - Math.max(spanZ, 1) * 0.002]}>
+      <planeGeometry args={[size, size]} />
+      <shadowMaterial transparent opacity={0.38} />
+    </mesh>
+  )
+}
+
 /** Scatola wireframe del dominio + marcatore verde di location_in_mesh. */
 export function DomainOverlay({
   min, max, seed,

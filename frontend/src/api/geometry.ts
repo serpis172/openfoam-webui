@@ -62,12 +62,20 @@ export interface GeometryScaleResponse {
   size?: number[]
 }
 
+export interface GeometryTransformResponse extends GeometryScaleResponse {
+  translation: number[]
+  rotation: number[]
+}
+
 export const geometryApi = {
   analyze: (caseId: string, body: { stl_file: string; velocity: number; nu: number; target_yplus?: number; repair?: boolean }) =>
     post<GeometryAnalysis>(`/geometry/${caseId}/analyze`, body),
 
   scale: (caseId: string, body: { stl_file: string; factor: number }) =>
     post<GeometryScaleResponse>(`/geometry/${caseId}/scale`, body),
+
+  transform: (caseId: string, body: { stl_file: string; translate: number[]; rotate: number[] }) =>
+    post<GeometryTransformResponse>(`/geometry/${caseId}/transform`, body),
 
   /** Metriche dello STL del caso (GET /cases/{id}/geometry): usate come
    * riferimenti di default di forze e coefficienti. */

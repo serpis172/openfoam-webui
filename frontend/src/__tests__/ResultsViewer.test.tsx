@@ -106,9 +106,10 @@ describe('ResultsControls', () => {
     const { container } = renderControls()
     await screen.findByText('Campo e tempo')
 
-    fireEvent.click(screen.getByLabelText('Superficie del dominio'))
+    fireEvent.click(screen.getByLabelText('Superficie del dominio (contorni)'))
     expect(useResultsStore.getState().surface.enabled).toBe(false)
-    fireEvent.click(screen.getByLabelText('Superficie del dominio'))
+    fireEvent.click(screen.getByLabelText('Superficie del dominio (contorni)'))
+    expect(useResultsStore.getState().surface.opacity).toBe(0.7)
     const opacity = screen.getByText(/Opacità/).querySelector('input') as HTMLInputElement
     fireEvent.change(opacity, { target: { value: '0.5' } })
     expect(useResultsStore.getState().surface.opacity).toBe(0.5)
@@ -130,7 +131,10 @@ describe('ResultsControls', () => {
     fireEvent.click(axisGroups[0].querySelectorAll('button')[2])
     expect(useResultsStore.getState().slice.normal).toBe('z')
 
-    fireEvent.click(screen.getByLabelText('Linee di flusso'))
+    expect(useResultsStore.getState().streamlines.enabled).toBe(true)
+    fireEvent.click(screen.getByLabelText('Linee di flusso (streamlines)'))
+    expect(useResultsStore.getState().streamlines.enabled).toBe(false)
+    fireEvent.click(screen.getByLabelText('Linee di flusso (streamlines)'))
     const seeds = screen.getByText(/Semi:/).querySelector('input') as HTMLInputElement
     fireEvent.change(seeds, { target: { value: '12' } })
     expect(useResultsStore.getState().streamlines.seeds).toBe(12)

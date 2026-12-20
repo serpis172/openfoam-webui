@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { resultsApi } from '@/api/results'
 import { COLORMAP_NAMES, type ColormapName } from '@/lib/colormaps'
 import { useResultsStore } from '@/stores/resultsStore'
+import { fieldLabel } from '@/lib/resultFields'
 import { useI18n } from '@/i18n'
 
 const AXES = ['x', 'y', 'z'] as const
@@ -66,7 +67,7 @@ export function ResultsControls({ caseId }: { caseId: string }) {
             {t('Campo')}
             <select value={v.field} onChange={(e) => v.set({ field: e.target.value, iso: { ...v.iso, field: e.target.value, value: null } })}
               className="mt-1 w-full px-3 py-1.5 rounded-md border bg-background">
-              {fields.map((f) => <option key={f.name} value={f.name}>{f.name}{f.type === 'vector' ? ' (modulo)' : ''}</option>)}
+              {fields.map((f) => <option key={f.name} value={f.name}>{fieldLabel(f.name, t)}{f.type === 'vector' ? ' (modulo)' : ''}</option>)}
             </select>
           </label>
           <label className="text-sm block">
@@ -92,7 +93,7 @@ export function ResultsControls({ caseId }: { caseId: string }) {
         <CardHeader><CardTitle>{t('Livelli')}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Toggle label={t('Superficie del dominio')} checked={v.surface.enabled} onChange={(enabled) => v.set({ surface: { ...v.surface, enabled } })} />
+            <Toggle label={t('Superficie del dominio (contorni)')} checked={v.surface.enabled} onChange={(enabled) => v.set({ surface: { ...v.surface, enabled } })} />
             {v.surface.enabled && (
               <label className="text-xs block">{t('Opacità {value}%', { value: Math.round(v.surface.opacity * 100) })}
                 <input type="range" min={0.1} max={1} step={0.05} value={v.surface.opacity} onChange={(e) => v.set({ surface: { ...v.surface, opacity: Number(e.target.value) } })} className="w-full" />
@@ -118,7 +119,7 @@ export function ResultsControls({ caseId }: { caseId: string }) {
           </div>
 
           <div className="space-y-2">
-            <Toggle label={t('Linee di flusso')} checked={v.streamlines.enabled} onChange={(enabled) => v.set({ streamlines: { ...v.streamlines, enabled } })} />
+            <Toggle label={t('Linee di flusso (streamlines)')} checked={v.streamlines.enabled} onChange={(enabled) => v.set({ streamlines: { ...v.streamlines, enabled } })} />
             {v.streamlines.enabled && (
               <label className="text-xs block">{t('Semi: {x}×{y}', { x: v.streamlines.seeds, y: v.streamlines.seeds })}
                 <input type="range" min={3} max={30} value={v.streamlines.seeds} onChange={(e) => v.set({ streamlines: { ...v.streamlines, seeds: Number(e.target.value) } })} className="w-full" />

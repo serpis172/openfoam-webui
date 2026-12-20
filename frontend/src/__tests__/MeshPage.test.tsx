@@ -141,10 +141,10 @@ describe('MeshSettingsForm', () => {
     useWizardStore.getState().setMeshSettings({ meshType: 'snappyHexMesh' })
     const { container } = render(<FormHarness />)
 
-    const domainMin = Array.from(container.querySelectorAll<HTMLInputElement>('input')).find(
-      (i) => i.value === '-1 -1 -1',
-    )!
-    fireEvent.change(domainMin, { target: { value: '-2 -2 -2' } })
+    for (const axis of ['x', 'y', 'z']) {
+      const input = container.querySelector<HTMLInputElement>(`#mesh-domain-min-${axis}`)!
+      fireEvent.change(input, { target: { value: '-2' } })
+    }
     expect(useWizardStore.getState().meshSettings.domainMin).toEqual([-2, -2, -2])
 
     const ranges = container.querySelectorAll<HTMLInputElement>('input[type="range"]')
@@ -181,15 +181,51 @@ describe('MeshSettingsForm', () => {
     fireEvent.change(firstLayer, { target: { value: '0.01' } })
     expect(useWizardStore.getState().meshSettings.firstLayerThickness).toBe(0.01)
 
-    const texts = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="text"]'))
-    const minInput = texts.find((i) => i.value === '-1 -1 -1')!
-    const maxInput = texts.find((i) => i.value === '5 1 1')!
-    fireEvent.change(maxInput, { target: { value: '2 3 4' } })
+    const maxX = container.querySelector<HTMLInputElement>('#mesh-domain-max-x')!
+    const maxY = container.querySelector<HTMLInputElement>('#mesh-domain-max-y')!
+    const maxZ = container.querySelector<HTMLInputElement>('#mesh-domain-max-z')!
+    fireEvent.change(maxX, { target: { value: '2' } })
+    fireEvent.change(maxY, { target: { value: '3' } })
+    fireEvent.change(maxZ, { target: { value: '4' } })
     expect(useWizardStore.getState().meshSettings.domainMax).toEqual([2, 3, 4])
-    fireEvent.change(maxInput, { target: { value: 'x y z' } })
+    fireEvent.change(maxX, { target: { value: 'x' } })
     expect(useWizardStore.getState().meshSettings.domainMax).toEqual([2, 3, 4])
-    fireEvent.change(minInput, { target: { value: 'non valido' } })
+    const minX = container.querySelector<HTMLInputElement>('#mesh-domain-min-x')!
+    fireEvent.change(minX, { target: { value: 'non valido' } })
     expect(useWizardStore.getState().meshSettings.domainMin).toEqual([-1, -1, -1])
+  })
+
+  it('in 2D mostra solo X e Y e uno spessore Z con una sola cella', () => {
+    useWizardStore.getState().setMeshSettings({ dimension: '2d' })
+    const { container } = render(<FormHarness />)
+
+    expect(container.querySelector('#mesh-domain-min-x')).toBeTruthy()
+    expect(container.querySelector('#mesh-domain-min-y')).toBeTruthy()
+    expect(container.querySelector('#mesh-domain-min-z')).toBeNull()
+    expect(container.querySelector('#mesh-domain-max-z')).toBeNull()
+    fireEvent.change(container.querySelector('#mesh-domain-thickness')!, { target: { value: '5' } })
+    expect(useWizardStore.getState().meshSettings.domainMax[2]).toBe(4)
+    expect(useWizardStore.getState().meshSettings.cells[2]).toBe(1)
+  })
+
+  it('sceglie forme dominio predefinite solo in 3D con blockMesh', () => {
+    render(<FormHarness />)
+
+    fireEvent.click(screen.getByText('Cilindro (asse X)'))
+    expect(useWizardStore.getState().meshSettings).toMatchObject({
+      domainShape: 'cylinder',
+      dimension: '3d',
+      meshType: 'blockMesh',
+    })
+
+    const button2d = screen.getByText('2D').closest('button')!
+    expect(button2d.disabled).toBe(true)
+
+    fireEvent.click(screen.getByText('Rettangolo / Parallelepipedo'))
+    expect(useWizardStore.getState().meshSettings.domainShape).toBe('box')
+    expect(button2d.disabled).toBe(false)
+    fireEvent.click(screen.getByText('2D'))
+    expect(useWizardStore.getState().meshSettings.dimension).toBe('2d')
   })
 
   it('aggiorna fasce e box con valori validi e non validi', () => {

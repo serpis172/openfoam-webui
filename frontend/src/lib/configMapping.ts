@@ -101,8 +101,17 @@ export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string) {
       `La dimensione ${dimension} e' disponibile solo con blockMesh: ${mesh.meshType} non crea i patch front/back. Scegli blockMesh oppure torna a 3D.`
     )
   }
+  const domainShape = mesh.domainShape ?? 'box'
+  if (domainShape !== 'box' && (mesh.meshType !== 'blockMesh' || dimension !== '3d')) {
+    throw new ConfigMappingError(
+      `La forma dominio "${domainShape}" e' disponibile solo con blockMesh in 3D.`
+    )
+  }
+  const cells = toSnakeVector(mesh.cells).map(Math.round)
+  if (dimension === '2d') cells[2] = 1
   return {
     mesh_type: mesh.meshType,
+    domain_shape: domainShape,
     dimension,
     // Solo cfMesh li usa: dimensione massima di cella = global size della
     // UI, minima un ottavo (cfMesh rifiuta min > boundary cell size).
@@ -111,7 +120,7 @@ export function mapMeshSettings(mesh: MeshSettings, stlFileName?: string) {
     cfmesh_domain: mesh.cfmeshDomain ?? 'internal',
     domain_min: toSnakeVector(mesh.domainMin),
     domain_max: toSnakeVector(mesh.domainMax),
-    cells: toSnakeVector(mesh.cells).map(Math.round),
+    cells,
     stl_file: stlFileName ?? '',
     location_in_mesh: toSnakeVector(mesh.locationInMesh),
     surface_refinement: mesh.surfaceRefinement,

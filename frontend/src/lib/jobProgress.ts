@@ -36,14 +36,15 @@ export function fallbackProgress(
   if (state === 'success' || state === 'completed') return 100
   if (state === 'failure' || state === 'failed' || state === 'revoked' || state === 'cancelled') return 0
   if (state === 'pending' || state === 'queued' || state === '') return 0
+  const runState = state === 'running' && kind === 'mesh' ? 'meshing' : state
   const seconds = elapsed ?? 0
-  if (state === 'preparing') return Math.round(creep(seconds, 0, 5, 4))
+  if (runState === 'preparing') return Math.round(creep(seconds, 0, 5, 4))
   if (kind === 'mesh') {
     if (step && MESH_STAGES[step]) {
       const [start, end, estimated] = MESH_STAGES[step]
       return Math.round(creep(seconds, start, end, estimated))
     }
-    return state === 'postprocessing' ? 97 : state === 'meshing' ? Math.round(creep(seconds, 2, 6, 3)) : 3
+    return runState === 'postprocessing' ? 97 : runState === 'meshing' ? Math.round(creep(seconds, 2, 6, 3)) : 3
   }
   if (step && MESH_STAGES[step]) {
     const [start, end, estimated] = MESH_STAGES[step]
@@ -65,12 +66,33 @@ export function progressMessageKey(kind: string, status: string, step?: string |
   if (step && STEP_MESSAGES[step]) {
     return STEP_MESSAGES[step]
   }
+  if (state === 'preparing') return 'Prepariamo il caso per OpenFOAM.'
   if (step && kind === 'run' && !['blockMesh', 'cartesianMesh', 'snappyHexMesh', 'checkMesh'].includes(step)) {
     return 'Il solver {step} calcola il flusso.'
   }
-  if (state === 'preparing') return 'Prepariamo il caso per OpenFOAM.'
   if (state === 'meshing') return "Costruiamo la mesh attorno all'oggetto."
   if (state === 'postprocessing') return 'Raccogliamo risultati e immagini.'
   if (kind === 'run') return 'Il solver calcola il flusso, iterazione dopo iterazione.'
   return 'Lavoro in corso…'
+}
+
+/** Mappa i nomi di stato Celery (PENDING/STARTED/RUNNING/SUCCESS/...) negli
+ * stati della UI. Il backend ora manda anche `status` già mappato; questa
+ * funzione resta come fallback per risposte vecchie o mock. */
+export function mapJobState(state?: string | null): string {
+  const raw = (state || '').toLowerCase()
+  if (raw === 'pending') return 'queued'
+  if (raw === 'started' || raw === 'retry') return 'started'
+  if (raw === 'preparing') return 'preparing'
+  if (raw === 'running') return 'running'
+  if (raw === 'success') return 'completed'
+  if (raw === 'failure') return 'failed'
+  if (raw === 'revoked') return 'cancelled'
+  return raw || 'queued'
+}
+
+export function isTerminalJobStatus(status: string): boolean {
+  return ['completed', 'success', 'failed', 'failure', 'cancelled', 'revoked'].includes(
+    (status || '').toLowerCase(),
+  )
 }

@@ -184,3 +184,50 @@ def test_scale_rejects_invalid_factor_and_missing_file():
         json={"stl_file": "nope.stl", "factor": 0.001},
     )
     assert missing.status_code == 404
+
+
+def test_transform_rotates_translates_and_keeps_original():
+    case_id = create_case_with_stl()
+    path = settings.cases_root / case_id / "constant/triSurface/box.stl"
+    original = path.read_bytes()
+
+    rotated = client.post(
+        f"/api/geometry/{case_id}/transform",
+        json={"stl_file": "box.stl", "rotate": [0, 0, 45]},
+    )
+    assert rotated.status_code == 200, rotated.text
+    # un cubo ruotato di 45 gradi attorno a z ha estensione sqrt(2) in x e y
+    assert rotated.json()["size"][0] == pytest.approx(2**0.5, abs=1e-4)
+    assert rotated.json()["size"][1] == pytest.approx(2**0.5, abs=1e-4)
+    assert rotated.json()["size"][2] == pytest.approx(1.0, abs=1e-4)
+
+    moved = client.post(
+        f"/api/geometry/{case_id}/transform",
+        json={"stl_file": "box.stl", "translate": [1, 2, 3]},
+    )
+    assert moved.status_code == 200, moved.text
+    data = moved.json()
+    assert data["translation"] == [1, 2, 3]
+    assert data["backup"] == ".original/box.stl"
+    check = client.post(f"/api/geometry/{case_id}/analyze", json={"stl_file": "box.stl"}).json()
+    box = check["metrics"]["bounding_box"]
+    center = [(box["min"][i] + box["max"][i]) / 2 for i in range(3)]
+    assert center == pytest.approx([1, 2, 3], abs=1e-4)
+    # il backup resta l'originale non trasformato
+    assert (path.parent / ".original/box.stl").read_bytes() == original
+
+
+def test_transform_rejects_bad_vectors_and_missing_file():
+    case_id = create_case_with_stl()
+
+    bad = client.post(
+        f"/api/geometry/{case_id}/transform",
+        json={"stl_file": "box.stl", "translate": [1, 2]},
+    )
+    assert bad.status_code == 422
+
+    missing = client.post(
+        f"/api/geometry/{case_id}/transform",
+        json={"stl_file": "nope.stl", "translate": [1, 0, 0]},
+    )
+    assert missing.status_code == 404

@@ -212,8 +212,15 @@ class RefinementBox(BaseModel):
         return v
 
 
+ALLOWED_DOMAIN_SHAPES = {"box", "cylinder", "duct_circular_inlet"}
+
+
 class MeshSettings(BaseModel):
     mesh_type: str = "blockMesh"
+    # Forma del dominio per blockMesh: parallelepipedo (default), cilindro
+    # orizzontale (O-grid a 5 blocchi) o condotto da sezione circolare in
+    # ingresso a sezione rettangolare in uscita (sempre O-grid).
+    domain_shape: str = "box"
     # "2d" = un solo strato di celle lungo z, con i patch `front` e `back`
     # di tipo `empty` (OpenFOAM risolve il caso come bidimensionale).
     # "3d" = comportamento storico: nessun patch aggiuntivo.
@@ -273,6 +280,15 @@ class MeshSettings(BaseModel):
             )
         return v
 
+    @field_validator("domain_shape")
+    @classmethod
+    def known_domain_shape(cls, v: str) -> str:
+        if v not in ALLOWED_DOMAIN_SHAPES:
+            raise ValueError(
+                f"domain_shape non supportata: {v!r} (ammesse: {', '.join(sorted(ALLOWED_DOMAIN_SHAPES))})"
+            )
+        return v
+
     @field_validator("cfmesh_domain")
     @classmethod
     def known_cfmesh_domain(cls, v: str) -> str:
@@ -327,6 +343,11 @@ class MeshSettings(BaseModel):
                 f"dimension {self.dimension!r} e' supportata solo con mesh_type 'blockMesh': "
                 f"{self.mesh_type} non genera i patch 'front' e 'back', quindi il "
                 "solver fallirebbe subito. Usa la mesh 3D oppure blockMesh."
+            )
+
+        if self.domain_shape != "box" and (self.mesh_type != "blockMesh" or self.dimension != "3d"):
+            raise ValueError(
+                f"La forma dominio {self.domain_shape!r} e' disponibile solo con blockMesh in 3D"
             )
 
         if self.mesh_type == "snappyHexMesh":

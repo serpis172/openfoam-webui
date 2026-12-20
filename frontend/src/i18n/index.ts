@@ -9,6 +9,7 @@ import settings from './en/settings'
 import simulation from './en/simulation'
 import phase17b from './en/phase17b'
 import phase18 from './en/phase18'
+import phase19 from './en/phase19'
 
 export function translate(
   language: Language,
@@ -49,4 +50,5 @@ export const EN: Record<string, string> = {
   ...settings,
   ...phase17b,
   ...phase18,
+  ...phase19,
 }

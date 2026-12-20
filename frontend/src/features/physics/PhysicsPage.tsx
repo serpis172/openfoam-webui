@@ -7,17 +7,19 @@ import { useI18n } from '@/i18n'
 export function PhysicsPage() {
   const { t } = useI18n()
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 space-y-6">
       <div>
-        <h2 className="text-2xl font-bold mb-2">{t('Fisica')}</h2>
-        <p className="text-muted-foreground">
+        <h2 className="text-xl font-bold mb-1">{t('Fisica')}</h2>
+        <p className="text-sm text-muted-foreground">
           {t('Configura la fisica della simulazione')}
         </p>
       </div>
 
       <PhysicsWizard />
-      
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      {/* Una colonna sola: nel pannello stretto due schede affiancate
+          schiacciavano materiale e solver consigliato e il testo usciva. */}
+      <div className="space-y-6 min-w-0">
         <MaterialSelector />
         <SolverRecommendation />
       </div>

@@ -133,3 +133,13 @@ def test_legacy_layout_ignores_patch_directories():
         (vtk / "walls" / f"walls_{t}.vtu").write_text("x")  # patch: da ignorare
     times = client.get(f"/api/results/{cid}/times").json()["times"]
     assert [x["file"] for x in times] == ["VTK/caso_5.vtu", "VTK/caso_50.vtu"]
+
+
+def test_derived_fields_add_p_total_and_vorticity(case_id):
+    h, _ = _decode(client.get(f"/api/results/{case_id}/surface"))
+    f = client.get(f"/api/results/{case_id}/fields").json()
+    names = {x["name"] for x in f["fields"]}
+    assert {"p_total", "vorticity"} <= names
+    # U = 2 m/s lungo x, rho = 1.225: p_total = p + 0.5*rho*U^2
+    assert "p_total" in h["fields"]
+    assert h["fields"]["vorticity"]["max"] == pytest.approx(0.0, abs=1e-5)

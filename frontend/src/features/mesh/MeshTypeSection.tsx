@@ -18,8 +18,26 @@ export function MeshTypeSection({ settings, onChange }: Props) {
       const span = Math.abs(settings.domainMax[i] - settings.domainMin[i])
       return Math.max(1, Math.round(span / size))
     }) as [number, number, number]
+    if ((settings.dimension ?? '3d') === '2d') cells[2] = 1
     onChange({ globalSize: size, cells })
   }
+
+  const selectDimension = (dimension: '2d' | '3d' | 'wedge') => {
+    const cells = [...settings.cells] as [number, number, number]
+    const shape = settings.domainShape ?? 'box'
+    // 2D e wedge usano il dominio rettangolare: le forme cilindro/condotto
+    // sono solo 3D.
+    const nextShape = dimension === '3d' ? shape : 'box'
+    if (dimension === '2d') cells[2] = 1
+    onChange({ dimension, cells, domainShape: nextShape })
+  }
+
+  const shape = settings.domainShape ?? 'box'
+  const shapes = [
+    { id: 'box', label: t('Rettangolo / Parallelepipedo'), hint: t('Dominio a scatola: rettangolo in 2D, parallelepipedo in 3D') },
+    { id: 'cylinder', label: t('Cilindro (asse X)'), hint: t('Sezione circolare nel piano Y-Z, ingresso e uscita circolari') },
+    { id: 'duct_circular_inlet', label: t('Condotto con inlet circolare'), hint: t('Ingresso circolare, uscita rettangolare, pareti di transizione') },
+  ] as const
 
   return (
     <>
@@ -36,7 +54,7 @@ export function MeshTypeSection({ settings, onChange }: Props) {
             <p className="text-xs text-muted-foreground">{t('Mesh strutturata uniforme, per domini semplici')}</p>
           </button>
           <button
-            onClick={() => onChange({ meshType: 'snappyHexMesh', dimension: '3d' })}
+            onClick={() => onChange({ meshType: 'snappyHexMesh', dimension: '3d', domainShape: 'box' })}
             className={`p-4 rounded-lg border-2 text-left transition-all ${
               settings.meshType === 'snappyHexMesh' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
             }`}
@@ -45,7 +63,7 @@ export function MeshTypeSection({ settings, onChange }: Props) {
             <p className="text-xs text-muted-foreground">{t('Mesh automatica da STL, con raffinamento locale')}</p>
           </button>
           <button
-            onClick={() => onChange({ meshType: 'cfMesh', dimension: '3d' })}
+            onClick={() => onChange({ meshType: 'cfMesh', dimension: '3d', domainShape: 'box' })}
             className={`p-4 rounded-lg border-2 text-left transition-all ${
               settings.meshType === 'cfMesh' ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50'
             }`}
@@ -57,10 +75,36 @@ export function MeshTypeSection({ settings, onChange }: Props) {
 
         {settings.meshType === 'blockMesh' && (
           <div className="mt-3 space-y-2">
+            <label className="block text-sm font-medium">{t('Forma dominio')}</label>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {shapes.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onChange(
+                    item.id === 'box'
+                      ? { domainShape: 'box' }
+                      : { domainShape: item.id, dimension: '3d' },
+                  )}
+                  className={`p-3 rounded-lg border-2 text-left transition-all ${
+                    shape === item.id
+                      ? 'border-primary bg-primary/5'
+                      : 'border-border hover:border-primary/50'
+                  }`}
+                >
+                  <h3 className="font-medium text-sm mb-1">{item.label}</h3>
+                  <p className="text-xs text-muted-foreground">{item.hint}</p>
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              {t('Le forme cilindro e condotto generano una mesh O-grid a 5 blocchi con blockMesh in 3D.')}
+            </p>
+
             <label className="block text-sm font-medium">{t('Dimensioni del caso')}</label>
             <div className="grid grid-cols-3 gap-3">
               <button
-                onClick={() => onChange({ dimension: '3d' })}
+                onClick={() => selectDimension('3d')}
                 className={`p-3 rounded-lg border-2 text-left transition-all ${
                   (settings.dimension ?? '3d') === '3d'
                     ? 'border-primary bg-primary/5'
@@ -71,19 +115,23 @@ export function MeshTypeSection({ settings, onChange }: Props) {
                 <p className="text-xs text-muted-foreground">{t('Volume completo')}</p>
               </button>
               <button
-                onClick={() => onChange({ dimension: '2d' })}
-                className={`p-3 rounded-lg border-2 text-left transition-all ${
+                onClick={() => selectDimension('2d')}
+                disabled={shape !== 'box'}
+                title={shape !== 'box' ? t('Disponibile solo con dominio a scatola') : undefined}
+                className={`p-3 rounded-lg border-2 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                   settings.dimension === '2d'
                     ? 'border-primary bg-primary/5'
                     : 'border-border hover:border-primary/50'
                 }`}
               >
                 <h3 className="font-medium text-sm mb-1">2D</h3>
-                <p className="text-xs text-muted-foreground">{t('Un solo strato di celle lungo z')}</p>
+                <p className="text-xs text-muted-foreground">{t('Un solo strato di celle lungo z, dominio X-Y')}</p>
               </button>
               <button
-                onClick={() => onChange({ dimension: 'wedge' })}
-                className={`p-3 rounded-lg border-2 text-left transition-all ${
+                onClick={() => selectDimension('wedge')}
+                disabled={shape !== 'box'}
+                title={shape !== 'box' ? t('Disponibile solo con dominio a scatola') : undefined}
+                className={`p-3 rounded-lg border-2 text-left transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                   settings.dimension === 'wedge'
                     ? 'border-primary bg-primary/5'
                     : 'border-border hover:border-primary/50'

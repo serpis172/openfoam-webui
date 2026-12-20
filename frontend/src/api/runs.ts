@@ -4,6 +4,9 @@ import type { Run, Residuals } from '@/types/run'
 export interface JobStatus {
   job_id: string
   state: 'PENDING' | 'STARTED' | 'SUCCESS' | 'FAILURE' | 'REVOKED' | string
+  /** Stato mappato dal backend: queued, preparing, meshing, running, completed, failed, cancelled. */
+  status?: string
+  kind?: string
   info: Record<string, unknown>
   progress?: number | null
   started_at?: string | null

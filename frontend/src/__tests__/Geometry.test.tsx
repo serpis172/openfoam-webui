@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('@/api/geometry', () => ({ geometryApi: { analyze: vi.fn(), scale: vi.fn() } }))
+vi.mock('@/api/geometry', () => ({ geometryApi: { analyze: vi.fn(), scale: vi.fn(), transform: vi.fn() } }))
 vi.mock('@/api/files', () => ({ filesApi: { uploadGeometry: vi.fn() } }))
 
 import { geometryApi } from '@/api/geometry'
@@ -16,12 +16,14 @@ import { GeometryAnalysis } from '@/features/geometry/GeometryAnalysis'
 import { GeometryStats } from '@/features/geometry/GeometryStats'
 import { GeometryValidation } from '@/features/geometry/GeometryValidation'
 import { GeometryScaleCard } from '@/features/geometry/GeometryScaleCard'
+import { GeometryTransformCard } from '@/features/geometry/GeometryTransformCard'
 import { ToastProvider } from '@/hooks/useToast'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useViewportStore } from '@/stores/viewportStore'
 
 const analyze = vi.mocked(geometryApi.analyze)
 const scaleGeometry = vi.mocked(geometryApi.scale)
+const transformGeometry = vi.mocked(geometryApi.transform)
 const uploadGeometry = vi.mocked(filesApi.uploadGeometry)
 
 const analysis = {
@@ -326,5 +328,40 @@ describe('GeometryAnalysis', () => {
 
     expect(await screen.findByText('Analisi non riuscita')).toBeTruthy()
     expect(screen.getByText('STL illeggibile')).toBeTruthy()
+  })
+})
+
+
+describe('GeometryTransformCard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useWizardStore.getState().reset()
+    useWizardStore.getState().setGeometryFileName('wing.stl')
+    transformGeometry.mockResolvedValue({ size: [1, 1, 1], analysis: { size: [1, 1, 1] } } as any)
+  })
+  afterEach(cleanup)
+
+  it('ruota e sposta la geometria chiamando il server', async () => {
+    render(withProviders(<GeometryTransformCard projectId="c1" />))
+
+    const apply = screen.getByText('Applica trasformazione').closest('button')!
+    expect(apply.disabled).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Rotazione Z (°)'), { target: { value: '45' } })
+    fireEvent.change(screen.getByLabelText('Spostamento X (m)'), { target: { value: '2' } })
+    expect(apply.disabled).toBe(false)
+
+    fireEvent.click(apply)
+    await waitFor(() =>
+      expect(transformGeometry).toHaveBeenCalledWith('c1', {
+        stl_file: 'wing.stl',
+        rotate: [0, 0, 45],
+        translate: [2, 0, 0],
+      }),
+    )
+    expect(await screen.findByText('Geometria trasformata')).toBeTruthy()
+
+    fireEvent.click(screen.getByText('Azzera'))
+    expect(apply.disabled).toBe(true)
   })
 })

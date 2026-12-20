@@ -10,6 +10,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   - Aggiunto `filesApi.listFolder(caseId, prefix)` in `frontend/src/api/files.ts` (ritorna sempre `{path, size}[]`), usato da `ProjectViewport`, `ProjectLayout` e `useProjectPersistence`; guard `Array.isArray` nel viewport; test di regressione in `ProjectViewport.test.tsx` e mock aggiornato in `useProjectPersistence.test.ts`.
 
 ### Added
+- **19° ciclo — Geometria, forme dominio, risultati e viewport (20/12/2026)**
+  - **Ruota e sposta geometria**: `POST /api/geometry/{id}/transform` con `translate` (metri) e `rotate` (gradi attorno al centro della bounding box, X→Y→Z); backup in `constant/triSurface/.original/`, lock del caso; card `GeometryTransformCard` nella pagina Geometria.
+  - **Dominio mesh per asse**: min e max separati per x, y e z (`mesh-domain-min/max-{x,y,z}`), in 2D solo X/Y con spessore Z e `cells[2]=1` anche nel mapping; niente più bounding box 3D quando è selezionato 2D.
+  - **Forme dominio predefinite** (`domain_shape` in `MeshSettings`, solo blockMesh 3D): `box` (rettangolo/parallelepipedo), `cylinder` (O-grid a 5 blocchi, `arc`), `duct_circular_inlet` (ingresso circolare, uscita rettangolare); validazione in Pydantic e test che rileggono il `blockMeshDict` con foamlib.
+  - **Risultati**: campi derivati lato server `p_total`, `vorticity`, alias `wall_heat_flux`; streamlines attive di default e superficie con opacità 0,7 (contorni leggibili); etichette IT/EN dei campi (`lib/resultFields.ts`) e nuovo file `i18n/en/phase19.ts`.
+  - **Viewport con ombre**: `Canvas shadows`, luce direzionale con `castShadow`, `ShadowFloor` (`shadowMaterial`) e `castShadow`/`receiveShadow` su mesh STL/GLTF/OFB e linee.
+  - **Nuovo logo**: SVG inline `Logo.tsx` (monitor stilizzato con simbolo gradiente OpenFOAM e streamlines) nella Topbar; pannello Fisica a colonna singola (materiale sopra, solver raccomandato sotto) con griglie e testi che non escono dai box.
+- **18° ciclo — Navigazione fasi, progressi job, header e scala geometria (20/12/2026)**
+  - **Navigazione fasi**: passi del progetto precedente/successivo con stato disabilitato leggibile (contrasto corretto), vista persistente.
+  - **Barre di avanzamento**: `JobProgressCard` e `jobProgress.ts` con fasi, messaggi e avanzamento stimato; backend `app/job_progress.py` con `progress` e `started_at` in `GET /api/jobs/{job_id}`.
+  - **Header risorse e job**: `HeaderStatus.tsx` con CPU/RAM/disco e job in corso aggiornati a polling (4 s con job attivi, 5 s senza), collegato a `/api/meta/resources` e `/api/jobs`.
+  - **Scala geometria**: `POST /api/geometry/{id}/scale` con `factor > 0`, backup `.original` e card `GeometryScaleCard`; test mirati in `test_geometry_router.py`, `test_job_progress.py`, `phase18UI.test.tsx`, `Layout.test.tsx`.
+- **Fix 19° ciclo**:
+  - **Falso stato "In coda" del meshing**: `GET /api/jobs/{job_id}` ora restituisce `status` mappato e `kind` (`RUNNING`/`STARTED`/`RETRY` restano attivi); `MeshPage` usa `status` con fallback `mapJobState`, mostra "preparazione" finché il primo poll non arriva e non dice più "in coda" senza un job reale; polling terminato solo sugli stati finali.
 - **17° ciclo — Audit, pulizia e documentazione (20/12/2026)**
   - Audit statico completo di backend, worker, frontend, script, CI e documentazione con 16 finding classificati (7 P1 funzionali, 8 P2 contratti/pulizia, 1 P3 minore) e piano a fasi in `ROADMAP.md` §17.
   - Documentazione IT/EN riscritta e allineata al codice: manuale utente, tutorial, architettura, API e deploy; corretti cookie `ofweb_session`, `store` di `/api/auth/mode` (`redis|memory`), sezione duplicata in ARCHITECTURE, selezioni nominate e template, formati geometria, default forze/export, elenco codici errore, archivio cicli 1–15.

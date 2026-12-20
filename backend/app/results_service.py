@@ -159,12 +159,58 @@ def _read_cached(path: str, mtime: float, size: int) -> pv.DataSet:
         # tenere anche gli array di cella raddoppiava la memoria per nulla.
         if mesh.n_cells and mesh.cell_data.keys():
             mesh = mesh.cell_data_to_point_data(pass_cell_data=False)
+        _add_derived_fields(mesh, Path(path).parent.parent)
         estimate = _estimate_bytes(mesh)
         with _CACHE_LOCK:
             _CACHE[key] = (mesh, estimate)
             _CACHE.move_to_end(key)
             _evict_locked()
         return mesh
+
+
+def _density_from_config(case_dir: Path) -> float:
+    """Densita' del fluido dal config.json del caso (default aria)."""
+    try:
+        raw = json.loads((case_dir / "config.json").read_text())
+        rho = float((raw.get("physics") or {}).get("rho") or 0.0)
+        return rho if rho > 0 else 1.225
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return 1.225
+
+
+def _add_derived_fields(mesh: pv.DataSet, case_dir: Path) -> None:
+    """Campi derivati per i contorni: pressione totale, vorticità e
+    flusso termico di parete (se il solver lo esporta come wallHeatFlux)."""
+    keys = set(mesh.point_data.keys())
+
+    if "p_total" not in keys and "p" in keys and "U" in keys:
+        p = np.asarray(mesh.point_data["p"], dtype=np.float32).reshape(-1)
+        u = np.asarray(mesh.point_data["U"], dtype=np.float32)
+        if u.ndim == 2 and u.shape[1] == 3:
+            dynamic = 0.5 * _density_from_config(case_dir) * np.sum(u * u, axis=1)
+            mesh.point_data["p_total"] = p + dynamic
+            keys.add("p_total")
+
+    if "vorticity" not in keys and "U" in keys:
+        try:
+            derived = mesh.compute_derivative(
+                scalars="U",
+                gradient=False,
+                divergence=False,
+                vorticity="vorticity",
+                qcriterion=False,
+            )
+            if "vorticity" in derived.point_data:
+                mesh.point_data["vorticity"] = derived.point_data["vorticity"]
+                keys.add("vorticity")
+        except Exception:
+            # un campo derivato non disponibile non deve impedire i risultati
+            pass
+
+    for alias, source in (("wall_heat_flux", "wallHeatFlux"), ("wall_heat_flux", "wall_heat_flux")):
+        if alias not in keys and source in keys:
+            mesh.point_data[alias] = mesh.point_data[source]
+            keys.add(alias)
 
 
 def load_mesh(case_dir: Path, time_index: int | None) -> tuple[pv.DataSet, dict]:

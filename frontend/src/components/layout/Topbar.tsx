@@ -1,7 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Box,
   Search,
   Moon,
   Sun,
@@ -17,6 +16,7 @@ import { useProjectStore } from '@/stores/projectStore'
 import { useI18n } from '@/i18n'
 import { docsUrl } from '@/lib/docs'
 import { HeaderResources, HeaderRunningJobs } from './HeaderStatus'
+import { Logo } from './Logo'
 
 export function Topbar() {
   const { theme, setTheme, setCommandPalette } = useUIStore()
@@ -27,9 +27,9 @@ export function Topbar() {
   return (
     <header className="h-14 border-b bg-card flex items-center px-4 gap-4">
       {/* Logo */}
-      <Link to="/" className="flex items-center gap-2">
-        <Box className="w-6 h-6 text-primary" />
-        <span className="font-semibold text-lg">OpenFOAM Web UI</span>
+      <Link to="/" className="flex items-center gap-2 text-primary">
+        <Logo className="w-8 h-7 shrink-0" />
+        <span className="font-semibold text-lg text-foreground">OpenFOAM Web UI</span>
       </Link>
 
       {/* Breadcrumb progetto corrente */}

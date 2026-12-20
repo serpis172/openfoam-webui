@@ -37,24 +37,24 @@ export function MaterialSelector() {
             <button
               key={material.id}
               onClick={() => setPhysicsConfig({ materialId: material.id })}
-              className={`w-full p-4 rounded-lg border-2 text-left transition-all ${
+              className={`w-full min-w-0 p-3 rounded-lg border-2 text-left transition-all ${
                 physicsConfig.materialId === material.id
                   ? 'border-primary bg-primary/5'
                   : 'border-border hover:border-primary/50'
               }`}
             >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="font-medium">{t(material.name)}</h3>
-                <span className="text-xs text-muted-foreground">{t(material.type)}</span>
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
+                <h3 className="font-medium break-words">{t(material.name)}</h3>
+                <span className="text-xs text-muted-foreground break-words">{t(material.type)}</span>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                <div>
-                  <span>{t('Densità: ')}</span>
-                  <span className="font-mono">{material.density} kg/m³</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-baseline gap-1 min-w-0">
+                  <span className="shrink-0">{t('Densità: ')}</span>
+                  <span className="font-mono break-all">{material.density} kg/m³</span>
                 </div>
-                <div>
-                  <span>{t('ν: ')}</span>
-                  <span className="font-mono">{material.kinematicViscosity} m²/s</span>
+                <div className="flex flex-wrap items-baseline gap-1 min-w-0">
+                  <span className="shrink-0">{t('ν: ')}</span>
+                  <span className="font-mono break-all">{material.kinematicViscosity} m²/s</span>
                 </div>
               </div>
             </button>

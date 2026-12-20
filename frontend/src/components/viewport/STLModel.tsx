@@ -272,7 +272,7 @@ function STLGeometryView({
   if (!hasFaces) return null
 
   return (
-    <mesh geometry={geometry} onClick={(e) => {
+    <mesh geometry={geometry} castShadow receiveShadow onClick={(e) => {
       e.stopPropagation()
       const p = e.point
       onPick?.([p.x, p.y, p.z])

@@ -138,6 +138,13 @@ keeps the original in `constant/triSurface/.original/` and returns the updated
 metrics (`analysis` plus the same fields as `analyse_stl`). **409** while a job
 runs, **422** `geometry.invalid` for an invalid factor.
 
+`POST /api/geometry/{id}/transform` — body `{stl_file, translate=[x,y,z], rotate=[x,y,z]}`:
+moves the STL in place (translation in metres) and rotates it by `rotate` degrees
+around the bounding-box centre (X, then Y, then Z). Keeps the original in
+`constant/triSurface/.original/` and returns `{case_id, stl_file, translation,
+rotation, backup, analysis, ...metrics}`. **409** while a job runs, **422**
+`geometry.invalid` for a vector without 3 finite components, **404** if the STL is missing.
+
 ```json
 {
   "repair": {"applied": false, "watertight_before": true, "watertight_after": true, "actions": []},
@@ -230,7 +237,7 @@ and a memory budget (`RESULTS_CACHE_BUDGET_MB`).
 | Method & path | Description |
 |---|---|
 | `GET /api/results/{id}/times` | `{times: [{index, time, file}]}`. |
-| `GET /api/results/{id}/fields` | `bounds`, `n_cells`, fields with `min/max` (vectors by magnitude). |
+| `GET /api/results/{id}/fields` | `bounds`, `n_cells`, fields with `min/max` (vectors by magnitude). Server-computed derived fields are included: `p_total` (`p + 0.5*rho*|U|²`), `vorticity` (from the gradient of `U`) and the `wall_heat_flux` alias when the solver exports `wallHeatFlux`. |
 | `GET /api/results/{id}/surface` | Boundary surface (binary OFB1). |
 | `GET /api/results/{id}/slice?normal=x\|y\|z&position=0..1` | Cut plane (binary). |
 | `GET /api/results/{id}/clip?normal=&position=&invert=` | Clipped volume surface (binary). |

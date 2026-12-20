@@ -11,6 +11,8 @@
 - [Stato attuale](#stato-attuale)
 - [Cosa resta aperto](#cosa-resta-aperto)
 - [Archivio dei cicli](#archivio-dei-cicli)
+- [19° ciclo — Geometria, forme dominio, risultati e viewport](#19°-ciclo--geometria-forme-dominio-risultati-e-viewport-20122026)
+- [18° ciclo — Navigazione fasi, progressi e scala geometria](#18°-ciclo--navigazione-fasi-progressi-e-scala-geometria-20122026)
 - [17° ciclo — Audit, pulizia e documentazione](#17°-ciclo--audit-pulizia-e-documentazione-20122026)
   - [17.1 Esito immediato](#171-esito-immediato--crash-geometryfiles-20122026)
   - [17.2 Metodo e misure](#172-metodo-e-misure)
@@ -36,6 +38,8 @@
 | Dashboard (16° ciclo) | Progetti recenti con preferiti, run in corso, azioni rapide, stato sistema compatto, percorso rapido e sezione **monitoraggio risorse** (CPU core/totale multi-CPU, RAM, GPU, disco); riquadro iniziale grande senza progetti; endpoint `/api/cases/summary` e `/api/meta/resources`. |
 | Debito tecnico (16° ciclo, Fasi A–C) | **Chiuso**: `routers/jobs/` diviso (tutti i file ≤ 400 righe), parità `fsutil`/costanti backend-worker, `ApiError` in tutte le rotte, log JSON + `request_id`, heartbeat WebSocket, pulizia TTL nel beat del worker, health con `writable`/`low_space`, e2e con Redis reale, `venv` nel worker, SQLite `webui.db` con fallback `case.json` (ADR), i18n in `en/*.ts`, `MeshSettingsForm` diviso in 3 sezioni. |
 | CI | `lint`, `backend`, `worker` (copertura 92% su tutti i moduli), `frontend` (Node 22/24), `openfoam-integration` con OpenFOAM reale e annotazioni dei fallimenti, `e2e` con Redis reale + login/sessione/WebSocket, `docker`, `cfmesh-runtime`, audit dipendenze. |
+| Fase 18 (20/12/2026) | **Completata e in CI**: navigazione fasi, `JobProgressCard`/`job_progress.py`, header risorse e job (`HeaderStatus`), scala geometria con backup; commit `02bab23`, hotfix contrasto `f84b247`. |
+| Fase 19 (20/12/2026) | **Completata**: trasformazione geometria (`/transform`), dominio per asse e forme blockMesh (cilindro/condotto O-grid 5 blocchi), fix falso «In coda» del meshing, campi derivati e streamlines/contorni, ombre nel viewport, logo SVG, pannello Fisica a colonna singola. |
 | Audit e pulizia (17° ciclo) | **Chiuso (20/12/2026)**: fasi A–E completate con 1 commit per fase e CI verde (più due hotfix CI); crash `geometryFiles` risolto, 16 finding chiusi, gate lint/format/mypy, lock e docs allineate. Resta solo D4 (verifica reale Docker/OpenFOAM/GPU), rimandata alla Fase G del 15° ciclo. |
 
 **Completamento stimato: 99,5% complessivo, ~99,5% pronto multiutente**
@@ -401,3 +405,45 @@ reale del monitoraggio risorse.
   useCaseEvents, MeshPage) e `test_docs.py`. **Non verificato:** Docker,
   OpenFOAM, GPU, browser e Redis reale (assenti nella VM); il job `e2e` con
   Redis e `check_auth_ws.py` girera' in CI.
+
+
+## 19° ciclo — Geometria, forme dominio, risultati e viewport (20/12/2026)
+
+**Stato: completato (20/12/2026).**
+
+- **Geometria**: `POST /api/geometry/{id}/transform` (`{stl_file, translate, rotate}`,
+  gradi attorno al centro bbox, rotazioni X→Y→Z, traslazione in metri, backup
+  `.original/`, lock del caso) e card `GeometryTransformCard`; voci in `docs/it/API.md`
+  e `docs/en/API.md`.
+- **Dominio mesh**: input separati min/max per x, y, z; in 2D solo X/Y con spessore Z
+  e una sola cella (`cells[2]=1` in mapping e dizionario). Forme predefinite
+  `domain_shape` (`box`, `cylinder`, `duct_circular_inlet`) validate solo con
+  blockMesh 3D, O-grid a 5 blocchi in `generate_shaped_block_mesh_dict` e test foamlib.
+- **Meshing «In coda»**: `GET /api/jobs/{job_id}` espone `status` mappato e `kind`;
+  `MeshPage` tratta `running`/`started`/`retry` come attivi, mostra preparazione
+  finché il primo poll non arriva e termina il polling solo sugli stati finali.
+- **Risultati**: campi derivati `p_total`, `vorticity`, alias `wall_heat_flux`;
+  streamlines attive di default, superficie al 70% di opacità, etichette chiare dei
+  campi (`lib/resultFields.ts`).
+- **Viewport e UI**: ombre (Canvas `shadows`, luce direzionale, `ShadowFloor`),
+  logo SVG del monitor con simbolo gradiente e streamlines, pannello Fisica a
+  colonna singola con testi che non escono dai box.
+- **Verifica in VM**: `pytest backend/tests` (410 passed, 5 skipped), test frontend
+  (55 file, 438 test), typecheck, lint, build Vite e `ruff`; Docker/OpenFOAM/browser
+  reali restano non disponibili in questa VM.
+
+## 18° ciclo — Navigazione fasi, progressi e scala geometria (20/12/2026)
+
+**Stato: completato (20/12/2026).**
+
+- **Navigazione fasi**: passi del progetto precedente/successivo con bordi e
+  contrasto leggibili anche da disabilitati; vista del workspace persistente.
+- **Barre di avanzamento**: `JobProgressCard` con fasi e messaggi (`lib/jobProgress.ts`),
+  `backend/app/job_progress.py` con `progress` e `started_at` nelle risposte job.
+- **Header risorse e job**: `HeaderStatus.tsx` con CPU/RAM/disco e job attivi,
+  polling 4 s con job in corso e 5 s senza.
+- **Scala geometria**: `POST /api/geometry/{id}/scale` con `factor > 0`, backup
+  `.original/` e misure aggiornate; card `GeometryScaleCard` in Geometria.
+- **Verifica**: committato in `02bab23` (test in `test_geometry_router.py`,
+  `test_job_progress.py`, `phase18UI.test.tsx`, `Layout.test.tsx`,
+  `MeshPage.test.tsx`, `Simulation.test.tsx`), hotfix contrasto `f84b247`, CI verde.

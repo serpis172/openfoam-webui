@@ -649,6 +649,10 @@ mergePatchPairs
         write_file(case_dir / "system/blockMeshDict", content, "dictionary")
         return
 
+    if config.mesh.domain_shape in ("cylinder", "duct_circular_inlet"):
+        generate_shaped_block_mesh_dict(case_dir, config)
+        return
+
     vertices = [
         (xmin, ymin, zmin),
         (xmax, ymin, zmin),
@@ -694,6 +698,9 @@ mergePatchPairs
         )
         face_patches = ""
 
+    # Caso 2D: un solo strato di celle lungo z (lo spessore e' zmax-zmin).
+    nz_effective = 1 if config.mesh.dimension == "2d" else nz
+
     content = f"""convertToMeters 1;
 
 vertices
@@ -703,7 +710,7 @@ vertices
 
 blocks
 (
-    hex (0 1 2 3 4 5 6 7) ({nx} {ny} {nz}) simpleGrading (1 1 1)
+    hex (0 1 2 3 4 5 6 7) ({nx} {ny} {nz_effective}) simpleGrading (1 1 1)
 );
 
 edges
@@ -744,6 +751,155 @@ mergePatchPairs
 (
 );
 """
+
+    write_file(case_dir / "system/blockMeshDict", content, "dictionary")
+
+
+def generate_shaped_block_mesh_dict(case_dir: Path, config: CaseConfig):
+    """blockMesh con O-grid a 5 blocchi per cilindro e condotto circolare.
+
+    La sezione (y,z) e' un O-grid: un blocco centrale a rombo e quattro
+    blocchi esterni. Per il cilindro entrambe le estremita' sono cerchi
+    (edge `arc`); per il condotto l'ingresso (xmin) e' circolare e l'uscita
+    (xmax) e' il rettangolo del dominio (pareti dritte). Patch: inlet,
+    outlet, walls.
+    """
+    xmin, ymin, zmin = config.mesh.domain_min
+    xmax, ymax, zmax = config.mesh.domain_max
+    nx, ny, nz = config.mesh.cells
+    cy, cz = (ymin + ymax) / 2.0, (zmin + zmax) / 2.0
+    ry, rz = (ymax - ymin) / 2.0, (zmax - zmin) / 2.0
+    radius = min(abs(ry), abs(rz))
+    if radius <= 0:
+        raise ValueError("Dominio non valido: raggio della sezione nullo")
+    inner = radius * 0.45
+    diag = radius * math.sqrt(0.5)
+
+    # sezione xmin (indici 0-7) e xmax (indici 8-15), in senso antiorario
+    # nel piano (y,z): inner E,N,W,S poi outer a 45, 135, 225, 315 gradi.
+    plane0 = [
+        (xmin, cy + inner, cz),
+        (xmin, cy, cz + inner),
+        (xmin, cy - inner, cz),
+        (xmin, cy, cz - inner),
+        (xmin, cy + diag, cz + diag),
+        (xmin, cy - diag, cz + diag),
+        (xmin, cy - diag, cz - diag),
+        (xmin, cy + diag, cz - diag),
+    ]
+    if config.mesh.domain_shape == "cylinder":
+        outer_out = [
+            (xmax, cy + diag, cz + diag),
+            (xmax, cy - diag, cz + diag),
+            (xmax, cy - diag, cz - diag),
+            (xmax, cy + diag, cz - diag),
+        ]
+    else:
+        # uscita rettangolare: i quattro vertici esterni sono gli angoli
+        outer_out = [
+            (xmax, cy + ry, cz + rz),
+            (xmax, cy - ry, cz + rz),
+            (xmax, cy - ry, cz - rz),
+            (xmax, cy + ry, cz - rz),
+        ]
+    plane1 = [
+        (xmax, cy + inner, cz),
+        (xmax, cy, cz + inner),
+        (xmax, cy - inner, cz),
+        (xmax, cy, cz - inner),
+        *outer_out,
+    ]
+    vertices = plane0 + plane1
+    vertex_lines = "\n".join(f"    ({x:.9g} {y:.9g} {z:.9g})" for x, y, z in vertices)
+
+    nb_y = max(1, ny // 2)
+    nb_z = max(1, nz // 2)
+    cells = f"({nx} {nb_y} {nb_z})"
+    blocks = "\n".join(
+        [
+            f"    hex (0 1 2 3 8 9 10 11) {cells} simpleGrading (1 1 1)",
+            f"    hex (0 4 5 1 8 12 13 9) {cells} simpleGrading (1 1 1)",
+            f"    hex (1 5 6 2 9 13 14 10) {cells} simpleGrading (1 1 1)",
+            f"    hex (2 6 7 3 10 14 15 11) {cells} simpleGrading (1 1 1)",
+            f"    hex (3 7 4 0 11 15 12 8) {cells} simpleGrading (1 1 1)",
+        ]
+    )
+
+    # archi di cerchio: sempre a xmin, a xmax solo per il cilindro
+    arcs = [
+        ((4, 5), (cy, cz + radius)),
+        ((5, 6), (cy - radius, cz)),
+        ((6, 7), (cy, cz - radius)),
+        ((7, 4), (cy + radius, cz)),
+    ]
+    edge_lines = [f"    arc {a} {b} ({xmin:.9g} {my:.9g} {mz:.9g})" for (a, b), (my, mz) in arcs]
+    if config.mesh.domain_shape == "cylinder":
+        edge_lines += [
+            f"    arc {a + 8} {b + 8} ({xmax:.9g} {my:.9g} {mz:.9g})" for (a, b), (my, mz) in arcs
+        ]
+
+    inlet_faces = ["(3 2 1 0)", "(1 5 4 0)", "(2 6 5 1)", "(3 7 6 2)", "(0 4 7 3)"]
+    outlet_faces = ["(8 9 10 11)", "(8 12 13 9)", "(9 13 14 10)", "(10 14 15 11)", "(11 15 12 8)"]
+    wall_faces = ["(4 5 13 12)", "(5 6 14 13)", "(6 7 15 14)", "(7 4 12 15)"]
+
+    def face_block(faces: list[str]) -> str:
+        return "\n".join(f"            {face}" for face in faces)
+
+    content = (
+        f"""convertToMeters 1;
+
+vertices
+(
+{vertex_lines}
+);
+
+blocks
+(
+{blocks}
+);
+
+edges
+(
+"""
+        + "\n".join(edge_lines)
+        + f"""
+);
+
+boundary
+(
+    inlet
+    {{
+        type patch;
+        faces
+        (
+{face_block(inlet_faces)}
+        );
+    }}
+
+    outlet
+    {{
+        type patch;
+        faces
+        (
+{face_block(outlet_faces)}
+        );
+    }}
+
+    walls
+    {{
+        type wall;
+        faces
+        (
+{face_block(wall_faces)}
+        );
+    }}
+);
+
+mergePatchPairs
+(
+);
+"""
+    )
 
     write_file(case_dir / "system/blockMeshDict", content, "dictionary")
 

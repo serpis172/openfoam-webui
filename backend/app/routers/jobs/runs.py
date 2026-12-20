@@ -73,6 +73,9 @@ def job_status(job_id: str):
 
     progress = None
     started_at = None
+    kind = "run"
+    step = info.get("step") if isinstance(info, dict) else None
+    mapped = _map_run_status(result.state, kind, step, cancelled=cancelled)
     case_id = lookup_job_case(job_id)
     if case_id:
         case_dir = safe_join(settings.cases_root, case_id)
@@ -89,13 +92,17 @@ def job_status(job_id: str):
             )
             kind = entry.get("kind", "run")
             started_at = entry.get("dispatched_at")
-            step = info.get("step") if isinstance(info, dict) else None
             mapped = _map_run_status(result.state, kind, step, cancelled=cancelled)
             progress = estimate_progress(case_dir, kind, mapped, step, started_at)
 
     return {
         "job_id": job_id,
         "state": result.state,
+        # stato mappato (queued/preparing/meshing/running/completed/...): la
+        # UI non deve interpretare i nomi Celery, inclusi gli stati custom
+        # come RUNNING impostati da run_step.
+        "status": mapped,
+        "kind": kind,
         "cancelled": cancelled,
         "info": info,
         "progress": progress,

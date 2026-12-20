@@ -139,6 +139,13 @@ conserva l'originale in `constant/triSurface/.original/` e risponde con le
 metriche aggiornate (`analysis` e gli stessi campi di `analyse_stl`). **409**
 se un job e' in corso, **422** `geometry.invalid` per un fattore non valido.
 
+`POST /api/geometry/{id}/transform` — body `{stl_file, translate=[x,y,z], rotate=[x,y,z]}`:
+sposta l'STL sul posto (traslazione in metri) e lo ruota di `rotate` gradi attorno
+al centro della bounding box (rotazioni X, poi Y, poi Z). Conserva l'originale in
+`constant/triSurface/.original/` e risponde con `{case_id, stl_file, translation,
+rotation, backup, analysis, ...metriche}`. **409** se un job e' in corso, **422**
+`geometry.invalid` se un vettore non ha 3 componenti finite, **404** se l'STL manca.
+
 ```json
 {
   "repair": {"applied": false, "watertight_before": true, "watertight_after": true, "actions": []},
@@ -233,7 +240,7 @@ l'ultimo). La cache delle mesh e' LRU con limite di voci
 | Metodo e percorso | Descrizione |
 |---|---|
 | `GET /api/results/{id}/times` | `{times: [{index, time, file}]}`. |
-| `GET /api/results/{id}/fields` | `bounds`, `n_cells`, campi con `min/max` (vettori secondo il modulo). |
+| `GET /api/results/{id}/fields` | `bounds`, `n_cells`, campi con `min/max` (vettori secondo il modulo). Tra i campi ci sono i derivati calcolati dal server: `p_total` (`p + 0.5*rho*|U|²`), `vorticity` (dal gradiente di `U`) e l'alias `wall_heat_flux` se il solver esporta `wallHeatFlux`. |
 | `GET /api/results/{id}/surface` | Superficie di bordo (binario OFB1). |
 | `GET /api/results/{id}/slice?normal=x\|y\|z&position=0..1` | Piano di taglio (binario). |
 | `GET /api/results/{id}/clip?normal=&position=&invert=` | Superficie del volume tagliato (binario). |
