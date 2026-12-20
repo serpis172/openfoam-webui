@@ -34,6 +34,16 @@ def _require_admin(request: Request) -> None:
         raise ApiError(403, "admin.required", "Solo un amministratore può gestire gli utenti")
 
 
+@router.get("/directory")
+def get_user_directory(request: Request):
+    """Directory per la condivisione: utenti attivi, solo nome e ruolo.
+
+    Serve al proprietario non amministratore che apre ShareDialog: la lista
+    completa (GET /) resta riservata agli admin."""
+    current_identity(request)
+    return {"users": users.user_directory()}
+
+
 @router.get("/")
 def get_users(request: Request):
     _require_admin(request)

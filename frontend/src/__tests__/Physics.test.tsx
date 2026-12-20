@@ -52,6 +52,29 @@ describe('PhysicsWizard', () => {
     expect(useWizardStore.getState().physicsConfig.turbulenceModel).toBe('DES')
   })
 
+  it('attiva interFoam con i parametri della seconda fase', () => {
+    const { container } = render(<PhysicsWizard />)
+
+    fireEvent.click(screen.getByText('Multifase (interFoam)'))
+    expect(useWizardStore.getState().physicsConfig).toMatchObject({
+      multiphase: true,
+      solver: 'interFoam',
+    })
+
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[type="number"]')
+    expect(inputs.length).toBe(4)
+    fireEvent.change(inputs[0], { target: { value: '998' } })
+    fireEvent.change(inputs[2], { target: { value: '0.072' } })
+    expect(useWizardStore.getState().physicsConfig.rho2).toBe(998)
+    expect(useWizardStore.getState().physicsConfig.surfaceTension).toBe(0.072)
+
+    fireEvent.click(screen.getByText('Multifase (interFoam)'))
+    expect(useWizardStore.getState().physicsConfig).toMatchObject({
+      multiphase: false,
+      solver: 'simpleFoam',
+    })
+  })
+
   it('accetta pressione e temperatura come numeri', () => {
     useWizardStore.getState().setPhysicsConfig({ compressibility: 'compressible', thermal: 'heatTransfer' })
     const { container } = render(<PhysicsWizard />)
@@ -128,6 +151,15 @@ describe('SolverRecommendation', () => {
     rerender(<SolverRecommendation />)
     expect(container.textContent).toContain('rhoSimpleFoam')
     expect(container.textContent).toContain('Solver steady-state per flussi comprimibili')
+  })
+
+  it('consiglia interFoam quando il flusso è bifase', () => {
+    useWizardStore.getState().setPhysicsConfig({ multiphase: true })
+    const { container } = render(<SolverRecommendation />)
+
+    expect(container.textContent).toContain('interFoam')
+    expect(container.textContent).toContain('Solver bifase')
+    expect(useWizardStore.getState().physicsConfig.solver).toBe('interFoam')
   })
 
   it('mostra Reynolds e y+ stimati e salva i valori di riferimento', () => {

@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { Dialog, DialogContent } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { projectsApi } from '@/api/projects'
-import { usersApi, type UserAccount } from '@/api/users'
+import { usersApi, type DirectoryUser } from '@/api/users'
 import { formatApiError } from '@/api/client'
 import { useI18n } from '@/i18n'
 import { useToast } from '@/hooks/useToast'
@@ -20,7 +20,7 @@ interface ShareDialogProps {
 export function ShareDialog({ open, onOpenChange, projectId, owner, sharedWith, onSaved }: ShareDialogProps) {
   const { t } = useI18n()
   const { toast } = useToast()
-  const [users, setUsers] = useState<UserAccount[]>([])
+  const [users, setUsers] = useState<DirectoryUser[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -33,7 +33,7 @@ export function ShareDialog({ open, onOpenChange, projectId, owner, sharedWith, 
     setError(null)
     setLoading(true)
     usersApi
-      .list()
+      .directory()
       .then((data) => setUsers(data.users))
       .catch((err) => setError(formatApiError(err)))
       .finally(() => setLoading(false))
@@ -79,20 +79,16 @@ export function ShareDialog({ open, onOpenChange, projectId, owner, sharedWith, 
         ) : (
           <div className="space-y-2">
             {candidates.map((user) => (
-              <label key={user.username} className={`flex items-center gap-2 text-sm ${user.disabled ? 'opacity-60' : ''}`}>
+              <label key={user.username} className="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
-                  disabled={user.disabled}
-                  checked={!user.disabled && selected.includes(user.username)}
+                  checked={selected.includes(user.username)}
                   onChange={() => toggle(user.username)}
                 />
                 <span>{user.username}</span>
                 <span className="text-[11px] text-muted-foreground">
                   {user.role === 'admin' ? t('Amministratore') : t('Utente standard')}
                 </span>
-                {user.disabled && (
-                  <span className="text-[11px] text-muted-foreground">({t('Disattivato')})</span>
-                )}
               </label>
             ))}
           </div>

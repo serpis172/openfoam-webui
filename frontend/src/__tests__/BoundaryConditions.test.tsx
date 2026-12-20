@@ -24,6 +24,15 @@ describe('BoundaryConditionsPage', () => {
     expect(container.textContent).toContain('Nessuna boundary condition definita')
   })
 
+  it('non offre cyclic finché non è configurabile la patch accoppiata', () => {
+    render(<BoundaryConditionsPage />)
+    expect(screen.queryByText(/cyclic/i)).toBeNull()
+
+    fireEvent.click(screen.getByText('Aggiungi BC'))
+    const dialog = document.querySelector('.fixed.inset-0') as HTMLElement
+    expect(dialog.textContent).not.toMatch(/cyclic/i)
+  })
+
   it('crea una BC dal selettore dei tipi', () => {
     const { container } = render(<BoundaryConditionsPage />)
 

@@ -95,6 +95,15 @@ def test_standard_user_cannot_manage_users(env):
     assert alice.get("/api/users/").status_code == 403
     assert alice.post("/api/users/", json={"username": "x2", "password": "password123"}).status_code == 403
 
+    # il proprietario non admin puo' leggere la directory per condividere i casi
+    make_user(admin, "bob", role="user")
+    directory = alice.get("/api/users/directory")
+    assert directory.status_code == 200
+    entries = {u["username"]: u for u in directory.json()["users"]}
+    assert entries["bob"] == {"username": "bob", "role": "user"}
+    assert "root" not in entries
+    assert all(set(u) == {"username", "role"} for u in entries.values())
+
 
 def test_disabled_user_cannot_login_and_session_is_rejected(env):
     admin = TestClient(app)

@@ -147,7 +147,10 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
     if target.name == "config.json":
         raise ApiError(400, "config.readonly", "Upload di config.json non consentito: usa PUT .../text/config.json")
 
-    if target.suffix.lower() in {".stl", ".obj"}:
+    # Le geometrie stanno in constant/triSurface: qui vale la whitelist di
+    # estensioni (prima .step o altri formati passavano perche' il controllo
+    # guardava solo .stl/.obj).
+    if "triSurface" in target.relative_to(case_dir).parts:
         if target.suffix.lower() not in settings.allowed_geometry_ext_list:
             raise ApiError(400, "geometry.extension", "Estensione geometria non consentita")
 

@@ -100,6 +100,11 @@ export const defaultPhysicsConfig: PhysicsConfig = {
   turbulenceModel: 'kOmegaSST',
   solver: 'simpleFoam',
   materialId: 'air',
+  multiphase: false,
+  rho2: 1.0,
+  nu2: 1.48e-5,
+  surfaceTension: 0.07,
+  initialAlpha: 0.5,
   temperature: 300,
   gravity: [0, 0, -9.81],
 }

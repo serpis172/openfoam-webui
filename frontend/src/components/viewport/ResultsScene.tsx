@@ -23,7 +23,7 @@ export function ResultsScene({ caseId }: { caseId: string }) {
   const time = v.timeIndex ?? undefined
 
   const fieldsQ = useQuery({
-    queryKey: ['res-fields', caseId, t],
+    queryKey: ['res-fields', caseId, time],
     queryFn: () => resultsApi.fields(caseId, time),
     retry: false,
   })

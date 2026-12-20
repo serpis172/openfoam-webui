@@ -131,6 +131,24 @@ describe('ResultsScene', () => {
     expect(isosurface).toHaveBeenCalledWith('c1', { field: 'p', value: 0.5, time: undefined })
   })
 
+  it('ricarica i campi quando cambia il passo temporale', async () => {
+    fields.mockImplementation(async (_caseId: string, time?: number) =>
+      time === 2
+        ? { ...fieldsPayload, fields: [{ name: 'p', type: 'scalar' as const, min: -2, max: 4 }] }
+        : fieldsPayload,
+    )
+    const { container } = renderScene()
+
+    await waitFor(() => expect(fields).toHaveBeenCalledWith('c1', undefined))
+    await waitFor(() => expect(container.textContent).toContain('0.00'))
+
+    useResultsStore.getState().set({ timeIndex: 2 })
+
+    await waitFor(() => expect(fields).toHaveBeenLastCalledWith('c1', 2))
+    await waitFor(() => expect(container.textContent).toContain('-2.0'))
+    expect(container.textContent).toContain('4.00')
+  })
+
   it('mostra gli errori dei singoli livelli', async () => {
     slice.mockRejectedValue(new Error('server occupato'))
     const { container } = renderScene()

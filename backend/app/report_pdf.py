@@ -123,6 +123,16 @@ def build_case_report_pdf(
         lines.append(
             f"Run: solver={run_report.get('solver', 'n/d')} processori={run_report.get('processors', 'n/d')} completata={run_report.get('completed_at', 'n/d')}"
         )
+    ref = (forces or {}).get("reference") or {}
+    if ref:
+        lines.append(
+            "Riferimenti forze: V={v} A={a} rho={r} corda={c}".format(
+                v=_format_number(ref.get("velocity"), 5),
+                a=_format_number(ref.get("area"), 5),
+                r=_format_number(ref.get("rho"), 5),
+                c=_format_number(ref.get("chord"), 5),
+            )
+        )
     if forces and forces.get("series"):
         last = forces["series"][-1]
         lines.append(

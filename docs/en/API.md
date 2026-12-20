@@ -95,6 +95,7 @@ client IP.
 | `POST /api/auth/logout` | Revokes the Redis session and clears the cookies. |
 | `GET /api/auth/session` | Always **200**: `{authenticated, username, role, expires_at, required}`. A disabled or deleted account, or a changed password, gives `authenticated: false`. |
 | `GET /api/users/` | Admins only. `{users: [{username, role, disabled, created_at}]}`. |
+| `GET /api/users/directory` | Authenticated users. Minimal directory for case sharing: `{users: [{username, role}]}` with active users only. |
 | `POST /api/users/` | Admins only. `{username, password, role}`; password at least 8 characters, role `admin` or `user`. **409** `user.exists`, **422** invalid data. |
 | `PATCH /api/users/{username}` | Admins only. `{password?, role?, disabled?}`. The last active admin cannot be disabled or demoted. Password and role changes or disabling increase `auth_version` and revoke all sessions of that user. |
 | `DELETE /api/users/{username}` | Admins only. **409** for the last active admin. |
@@ -170,11 +171,11 @@ a job runs; read-only analysis stays available.
 | `GET /api/jobs/case/{id}/log/{log_name}?tail=&q=` | Tail of one log. With `q` only lines matching the string (case-insensitive) inside the scanned tail, plus `matches` and `scanned`. |
 | `GET /api/jobs/case/{id}/log/{log_name}/download` | Download the whole log file. |
 | `GET /api/jobs/case/{id}/export/{kind}.csv` | Downloadable CSV: `kind` = `forces` or `residuals`. **404** for other values. |
-| `GET /api/jobs/case/{id}/forces` | Coefficients over time. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis` (`velocity` and `rho` default to the case values; `area` and `chord` default to **1.0** when omitted). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. With zero resultant force the centre of pressure is `null`. **422** for invalid axes or non-positive area/chord (`forces.invalid_reference`). |
+| `GET /api/jobs/case/{id}/forces` | Coefficients over time. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis`. Without explicit parameters: `velocity` and `rho` from the case, `area` = frontal area and `chord` = characteristic length of the case STL (fallback **1.0** if geometry is unavailable). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. With zero resultant force the centre of pressure is `null`. **422** for invalid axes (`forces.invalid_axis`) or non-positive area/chord (`forces.invalid_reference`). |
 | `GET /api/jobs/case/{id}/compare?run_a=&run_b=` | Compare two archived runs from `postProcessing/runs/<job_id>.json`: residuals and forces ready for charts. **404** if a run is unknown or has no archive. |
 | `GET /api/jobs/case/{id}/report` | JSON report of the latest run (or `report: null` if not produced yet). |
 | `GET /api/jobs/case/{id}/mesh-report` | Mesh JSON report (`cells`, `max_non_orthogonality`, `mesh_valid`, `quality_issues`). |
-| `GET /api/jobs/case/{id}/report/export` | PDF report of the case: mesh, boundary conditions, residuals and Cd/Cl/Cm (uses area and chord = 1.0 unless specified). |
+| `GET /api/jobs/case/{id}/report/export` | PDF report of the case: mesh, boundary conditions, residuals and Cd/Cl/Cm (same default references as `/forces`: case config and STL, fallback 1.0). |
 
 Endpoints present in the API but with **no consumer in the UI**: `GET /api/cases/{id}/geometry`, `POST /api/cases/{id}/geometry/repair`, `POST /api/cases/{id}/domain-suggestion`, `GET /api/cases/{id}/patches`, `POST /api/validation/{id}/validate`, `GET /api/jobs/case/{id}/export/{kind}.csv`, `GET /api/jobs/case/{id}/report`, `/api/terminal/*`. The UI computes geometry analysis, domain suggestion, patches and CSV export internally; the current list is in §17.3 of `ROADMAP.md`.
 

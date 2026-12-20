@@ -15,6 +15,67 @@ from .state import case_dir_or_404
 router = APIRouter(tags=["jobs"])
 
 
+def _load_config(case_dir) -> dict:
+    config_file = case_dir / "config.json"
+    if not config_file.is_file():
+        return {}
+    try:
+        data = json.loads(config_file.read_text())
+    except (OSError, json.JSONDecodeError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _geometry_reference(case_dir, config: dict) -> tuple[float, float]:
+    """Area frontale e corda (lunghezza caratteristica) dallo STL del caso."""
+    from app.geometry_analysis import FlowInputs, analyze_stl
+
+    mesh = config.get("mesh") or {}
+    name = str(mesh.get("stl_file") or "").strip()
+    tri_dir = case_dir / "constant/triSurface"
+    candidates = []
+    if name:
+        candidates.append(tri_dir / name)
+    if tri_dir.is_dir():
+        candidates.extend(sorted(tri_dir.glob("*.stl")))
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            result = analyze_stl(path, FlowInputs(1.0, 1.5e-5, 1.0))
+        except Exception:
+            continue
+        metrics = result.get("metrics") or {}
+        area = float(metrics.get("frontal_area") or 0.0)
+        chord = float(metrics.get("characteristic_length") or 0.0)
+        return (area if area > 0 else 1.0, chord if chord > 0 else 1.0)
+    return 1.0, 1.0
+
+
+def _force_references(case_dir, config: dict) -> dict:
+    """Riferimenti forze: velocità e densità dalla configurazione, area e corda dalla geometria."""
+    physics = config.get("physics") or {}
+    vector = physics.get("velocity") or [0.0, 0.0, 0.0]
+    try:
+        velocity = sum(float(c) * float(c) for c in vector[:3]) ** 0.5 or 1.0
+    except (TypeError, ValueError):
+        velocity = 1.0
+    fobs = config.get("function_objects") or []
+    forces_fo = next(
+        (fo for fo in fobs if isinstance(fo, dict) and fo.get("type") == "forces"), {}
+    )
+    origin = forces_fo.get("origin") or [0.0, 0.0, 0.0]
+    rho = float(forces_fo.get("rho") or physics.get("rho") or 1.225)
+    area, chord = _geometry_reference(case_dir, config)
+    return {
+        "velocity": velocity,
+        "rho": rho,
+        "area": area,
+        "chord": chord,
+        "origin": origin,
+    }
+
+
 @router.get("/case/{case_id}/export/{kind}.csv")
 def case_export(case_id: str, kind: str):
     """Serie temporali in CSV: `kind` = `forces` oppure `residuals`."""
@@ -47,14 +108,18 @@ def case_export(case_id: str, kind: str):
 def case_forces(
     case_id: str,
     velocity: float | None = None,
-    area: float = 1.0,
+    area: float | None = None,
     rho: float | None = None,
-    chord: float = 1.0,
+    chord: float | None = None,
     drag_axis: str = "x",
     lift_axis: str = "z",
     moment_axis: str = "y",
 ):
-    """Cd/Cl/Cm nel tempo, centro di pressione e controllo di bilanciamento."""
+    """Cd/Cl/Cm nel tempo, centro di pressione e controllo di bilanciamento.
+
+    Senza parametri espliciti: velocità e densità dalla configurazione del
+    caso, area frontale e corda (lunghezza caratteristica) dallo STL del caso,
+    con fallback 1.0 se la geometria non è disponibile."""
     case_dir = case_dir_or_404(case_id)
 
     for axis in (drag_axis, lift_axis, moment_axis):
@@ -65,33 +130,21 @@ def case_forces(
                 f"Asse non valido: {axis!r} (ammessi: x, y, z)",
             )
 
+    config = _load_config(case_dir)
+    defaults = _force_references(case_dir, config)
+    if velocity is None:
+        velocity = defaults["velocity"]
+    if area is None:
+        area = defaults["area"]
+    if rho is None:
+        rho = defaults["rho"]
+    if chord is None:
+        chord = defaults["chord"]
+
     if area <= 0 or chord <= 0:
         raise ApiError(422, "forces.invalid_reference", "area e chord devono essere maggiori di zero")
 
-    physics: dict = {}
-    function_objects: list = []
-    config_file = case_dir / "config.json"
-    if config_file.is_file():
-        try:
-            config = json.loads(config_file.read_text())
-            physics = config.get("physics") or {}
-            function_objects = config.get("function_objects") or []
-        except (OSError, json.JSONDecodeError):
-            pass
-
-    forces = next(
-        (fo for fo in function_objects if isinstance(fo, dict) and fo.get("type") == "forces"),
-        {},
-    )
-    origin = forces.get("origin") or [0.0, 0.0, 0.0]
-
-    if velocity is None:
-        vector = physics.get("velocity") or [0.0, 0.0, 0.0]
-        velocity = sum(component * component for component in vector[:3]) ** 0.5 or 1.0
-
-    if rho is None:
-        rho = float(forces.get("rho") or physics.get("rho") or 1.225)
-
+    origin = defaults["origin"]
     result = force_coefficients(
         case_dir,
         velocity=float(velocity),
@@ -176,13 +229,7 @@ def export_case_report(case_id: str):
 
     meta_file = case_dir / "case.json"
     meta = read_json_or_500(meta_file, "case.json") if meta_file.exists() else {"id": case_id}
-    config: dict = {}
-    config_file = case_dir / "config.json"
-    if config_file.is_file():
-        try:
-            config = json.loads(config_file.read_text())
-        except (OSError, json.JSONDecodeError):
-            config = {}
+    config = _load_config(case_dir)
 
     def read_optional(name: str):
         path = case_dir / "postProcessing" / name
@@ -194,18 +241,15 @@ def export_case_report(case_id: str):
             return None
         return data if isinstance(data, dict) else None
 
-    physics = config.get("physics") or {}
-    vector = physics.get("velocity") or [0.0, 0.0, 0.0]
-    velocity = sum(float(c) * float(c) for c in vector[:3]) ** 0.5 or 1.0
-    forces_list = config.get("function_objects") or []
-    forces_fo = next(
-        (fo for fo in forces_list if isinstance(fo, dict) and fo.get("type") == "forces"), {}
-    )
-    origin = forces_fo.get("origin") or [0.0, 0.0, 0.0]
-    rho = float(forces_fo.get("rho") or physics.get("rho") or 1.225)
+    refs = _force_references(case_dir, config)
+    origin = refs["origin"]
     try:
         forces = force_coefficients(
-            case_dir, velocity=velocity, area=1.0, rho=rho, chord=1.0,
+            case_dir,
+            velocity=refs["velocity"],
+            area=refs["area"],
+            rho=refs["rho"],
+            chord=refs["chord"],
             origin=(float(origin[0]), float(origin[1]), float(origin[2])),
         )
     except Exception:

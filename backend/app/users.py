@@ -134,6 +134,16 @@ def list_users() -> list[dict]:
         return [public_user(u) for u in _load()]
 
 
+def user_directory() -> list[dict]:
+    """Elenco minimo degli utenti attivi per la condivisione dei casi."""
+    with _lock:
+        return [
+            {"username": u.get("username"), "role": u.get("role", "user")}
+            for u in _load()
+            if not u.get("disabled")
+        ]
+
+
 def get_user(username: str) -> dict | None:
     name = normalize_username(username)
     with _lock:

@@ -12,6 +12,7 @@ import tempfile
 os.environ.setdefault("DATA_ROOT", tempfile.mkdtemp())
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 
+import pytest
 from app.config import settings
 from app.main import app
 from fastapi.testclient import TestClient
@@ -72,6 +73,60 @@ def test_missing_reports_are_null_without_error():
         "report": None,
     }
     assert client.get(f"/api/jobs/case/{case_id}/mesh-report").json()["mesh_report"] is None
+
+
+def test_geometry_upload_rejects_step_extension():
+    case_id = create_case("geom ext")
+    response = client.post(
+        f"/api/files/{case_id}/upload/constant/triSurface/model.step",
+        files={"file": ("model.step", b"solid step", "application/octet-stream")},
+    )
+    assert response.status_code in (400, 422)
+    assert response.json()["code"] == "geometry.extension"
+
+
+def test_forces_defaults_come_dal_caso_anche_nel_pdf():
+    import trimesh
+
+    case_id = create_case("forze reference")
+    case_dir = settings.cases_root / case_id
+    target = case_dir / "constant/triSurface/box.stl"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    trimesh.creation.box(extents=[2.0, 3.0, 4.0]).export(str(target))
+
+    config_path = case_dir / "config.json"
+    config = json.loads(config_path.read_text()) if config_path.is_file() else {}
+    config.setdefault("physics", {}).update({"velocity": [20.0, 0.0, 0.0], "rho": 1.2})
+    for fo in config.get("function_objects") or []:
+        if isinstance(fo, dict) and fo.get("type") == "forces":
+            fo["rho"] = 1.2
+    config.setdefault("mesh", {})["stl_file"] = "box.stl"
+    config_path.write_text(json.dumps(config))
+
+    response = client.get(f"/api/jobs/case/{case_id}/forces")
+    assert response.status_code == 200
+    refs = response.json()["reference"]
+    assert refs["velocity"] == pytest.approx(20.0)
+    assert refs["rho"] == pytest.approx(1.2)
+    assert refs["area"] == pytest.approx(12.0, rel=1e-3)
+    assert refs["chord"] == pytest.approx(2.0, rel=1e-3)
+
+    explicit = client.get(
+        f"/api/jobs/case/{case_id}/forces", params={"area": 2.5, "chord": 0.5}
+    )
+    assert explicit.json()["reference"]["area"] == pytest.approx(2.5)
+    assert explicit.json()["reference"]["chord"] == pytest.approx(0.5)
+    assert client.get(f"/api/jobs/case/{case_id}/forces", params={"area": 0}).status_code == 422
+    assert (
+        client.get(f"/api/jobs/case/{case_id}/forces", params={"drag_axis": "w"}).json()["code"]
+        == "forces.invalid_axis"
+    )
+
+    pdf = client.get(f"/api/jobs/case/{case_id}/report/export")
+    assert pdf.status_code == 200
+    assert b"Riferimenti forze" in pdf.content
+    assert b"A=12" in pdf.content
+    assert b"corda=2" in pdf.content
 
 
 def test_corrupt_case_json_is_a_clear_500():

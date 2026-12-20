@@ -17,7 +17,6 @@ interface GeometryUploadProps {
 const ACCEPTED_FORMATS = {
   'model/stl': ['.stl'],
   'model/obj': ['.obj'],
-  'model/step': ['.step', '.stp'],
   'model/vtk': ['.vtk', '.vtp'],
 }
 
@@ -118,7 +117,10 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
               : t('Trascina i file qui o clicca per selezionare')}
           </p>
           <p className="text-sm text-muted-foreground">
-            {t('Formati supportati: STL, OBJ, STEP, VTK')}
+            {t('Formati supportati: {formats}', { formats: 'STL, OBJ, VTK, VTP' })}
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            {t('Solo gli STL hanno anteprima, riparazione e analisi.')}
           </p>
         </div>
 

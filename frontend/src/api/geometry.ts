@@ -1,4 +1,4 @@
-import { post } from './client'
+import { get, post } from './client'
 
 export interface GeometryAnalysis {
   file: string
@@ -38,7 +38,23 @@ export interface GeometryAnalysis {
   warnings: string[]
 }
 
+export interface GeometryStatsResponse {
+  case_id?: string
+  stl_file?: string
+  frontal_area?: number
+  characteristic_length?: number
+  surface_area?: number
+  volume?: number
+  triangles?: number
+  closed?: boolean | null
+}
+
 export const geometryApi = {
   analyze: (caseId: string, body: { stl_file: string; velocity: number; nu: number; target_yplus?: number; repair?: boolean }) =>
     post<GeometryAnalysis>(`/geometry/${caseId}/analyze`, body),
+
+  /** Metriche dello STL del caso (GET /cases/{id}/geometry): usate come
+   * riferimenti di default di forze e coefficienti. */
+  stats: (caseId: string, stlFile?: string) =>
+    get<GeometryStatsResponse>(`/cases/${caseId}/geometry`, stlFile ? { stl_file: stlFile } : undefined),
 }

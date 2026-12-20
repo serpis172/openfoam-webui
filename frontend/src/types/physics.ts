@@ -10,6 +10,13 @@ export interface PhysicsConfig {
   turbulenceModel: TurbulenceModel
   solver: string
   materialId: string
+  /** true: solver interFoam con interfaccia libera (VOF). */
+  multiphase?: boolean
+  /** Proprietà della seconda fase (usate solo con interFoam). */
+  rho2?: number
+  nu2?: number
+  surfaceTension?: number
+  initialAlpha?: number
   gravity?: [number, number, number]
   /** Kelvin. Rilevante solo quando thermal === 'heatTransfer'. */
   temperature?: number

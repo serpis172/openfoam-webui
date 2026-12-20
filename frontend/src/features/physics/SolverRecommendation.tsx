@@ -21,6 +21,10 @@ const DEFAULT_REFERENCE = {
 }
 
 function getRecommendedSolver(physicsConfig: ReturnType<typeof useWizardStore.getState>['physicsConfig']) {
+  if (physicsConfig.multiphase) {
+    return 'interFoam'
+  }
+
   if (physicsConfig.compressibility === 'compressible') {
     return physicsConfig.analysisType === 'steady' ? 'rhoSimpleFoam' : 'rhoPimpleFoam'
   }
@@ -86,6 +90,7 @@ export function SolverRecommendation() {
             {solver === 'rhoPimpleFoam' && t('Solver transient per flussi comprimibili')}
             {solver === 'buoyantSimpleFoam' && t('Solver steady-state con trasferimento di calore e buoyancy')}
             {solver === 'buoyantPimpleFoam' && t('Solver transient con trasferimento di calore e buoyancy')}
+            {solver === 'interFoam' && t('Solver bifase per flussi con interfaccia libera (VOF)')}
           </p>
 
           <div className="space-y-2 text-sm">

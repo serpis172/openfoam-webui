@@ -78,6 +78,15 @@ export function mapPhysicsConfig(physics: PhysicsConfig, run?: RunSettings) {
     end_time: run?.endTime ?? 1000,
     write_interval: run?.writeInterval ?? 100,
     delta_t: run?.deltaT ?? 1,
+    // Parametri della seconda fase: il backend li usa solo con interFoam.
+    ...(physics.solver === 'interFoam'
+      ? {
+          rho2: physics.rho2 ?? 1.0,
+          nu2: physics.nu2 ?? 1.48e-5,
+          surface_tension: physics.surfaceTension ?? 0.07,
+          initial_alpha: physics.initialAlpha ?? 0.5,
+        }
+      : {}),
   }
 }
 

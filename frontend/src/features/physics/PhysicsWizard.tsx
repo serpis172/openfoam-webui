@@ -106,6 +106,80 @@ export function PhysicsWizard() {
           )}
         </div>
 
+        {/* Multiphase */}
+        <div>
+          <label className="block text-sm font-medium mb-2">
+            {t('Flusso bifase')}
+          </label>
+          <button
+            onClick={() => setPhysicsConfig(
+              physicsConfig.multiphase
+                ? { multiphase: false, solver: 'simpleFoam' }
+                : { multiphase: true, solver: 'interFoam' },
+            )}
+            className={`p-4 rounded-lg border-2 text-left transition-all w-full ${
+              physicsConfig.multiphase
+                ? 'border-primary bg-primary/5'
+                : 'border-border hover:border-primary/50'
+            }`}
+          >
+            <h3 className="font-medium text-sm mb-1">{t('Multifase (interFoam)')}</h3>
+            <p className="text-xs text-muted-foreground">
+              {t('Interfaccia libera tra due fluidi (VOF)')}
+            </p>
+          </button>
+
+          {physicsConfig.multiphase && (
+            <div className="mt-3 p-3 border rounded-lg bg-muted/30 grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label className="block text-xs">
+                <span className="text-muted-foreground">{t('Densità fase 2 ρ₂ [kg/m³]')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="mt-1 w-full px-3 py-2 rounded-lg border bg-background text-sm"
+                  value={physicsConfig.rho2 ?? 1.0}
+                  onChange={e => setPhysicsConfig({ rho2: Number(e.target.value) })}
+                />
+              </label>
+              <label className="block text-xs">
+                <span className="text-muted-foreground">{t('Viscosità cinematica fase 2 ν₂ [m²/s]')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="mt-1 w-full px-3 py-2 rounded-lg border bg-background text-sm"
+                  value={physicsConfig.nu2 ?? 1.48e-5}
+                  onChange={e => setPhysicsConfig({ nu2: Number(e.target.value) })}
+                />
+              </label>
+              <label className="block text-xs">
+                <span className="text-muted-foreground">{t('Tensione superficiale σ [N/m]')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  className="mt-1 w-full px-3 py-2 rounded-lg border bg-background text-sm"
+                  value={physicsConfig.surfaceTension ?? 0.07}
+                  onChange={e => setPhysicsConfig({ surfaceTension: Number(e.target.value) })}
+                />
+              </label>
+              <label className="block text-xs">
+                <span className="text-muted-foreground">{t('Frazione iniziale α (0–1)')}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step="0.05"
+                  className="mt-1 w-full px-3 py-2 rounded-lg border bg-background text-sm"
+                  value={physicsConfig.initialAlpha ?? 0.5}
+                  onChange={e => setPhysicsConfig({ initialAlpha: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+          )}
+        </div>
+
         {/* Thermal */}
         <div>
           <label className="block text-sm font-medium mb-2">

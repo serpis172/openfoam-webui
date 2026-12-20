@@ -11,7 +11,6 @@ const bcTypes: { id: BCType; name: string; description: string }[] = [
   { id: 'wall', name: 'Wall', description: 'Parete con no-slip' },
   { id: 'movingWall', name: 'Moving Wall', description: 'Parete in movimento' },
   { id: 'symmetry', name: 'Symmetry', description: 'Piano di simmetria' },
-  { id: 'cyclic', name: 'Cyclic', description: 'Condizione periodica' },
 ]
 
 export function BCSelector({ onSelect }: { onSelect: (type: BCType) => void }) {

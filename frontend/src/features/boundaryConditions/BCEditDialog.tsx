@@ -20,7 +20,6 @@ const BC_TYPE_OPTIONS: { id: BCType; name: string; needsVelocity?: boolean; need
   { id: 'noSlipWall', name: 'No-Slip Wall' },
   { id: 'slipWall', name: 'Slip Wall' },
   { id: 'symmetry', name: 'Symmetry' },
-  { id: 'cyclic', name: 'Cyclic' },
   { id: 'empty', name: 'Empty (2D)' },
   { id: 'wedge', name: 'Wedge (assialsimmetrico)' },
 ]

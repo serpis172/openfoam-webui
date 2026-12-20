@@ -7,7 +7,7 @@ const listUsers = vi.fn()
 const share = vi.fn()
 const toast = vi.fn()
 
-vi.mock('@/api/users', () => ({ usersApi: { list: (...a: unknown[]) => listUsers(...a) } }))
+vi.mock('@/api/users', () => ({ usersApi: { directory: (...a: unknown[]) => listUsers(...a) } }))
 vi.mock('@/api/projects', () => ({ projectsApi: { share: (...a: unknown[]) => share(...a) } }))
 vi.mock('@/api/client', () => ({ formatApiError: (e: unknown) => (e as Error).message }))
 vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ toast }) }))

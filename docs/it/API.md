@@ -96,6 +96,7 @@ per ottenere l'IP reale del client.
 | `POST /api/auth/logout` | Revoca la sessione in Redis e cancella i cookie. |
 | `GET /api/auth/session` | Sempre **200**: `{authenticated, username, role, expires_at, required}`. Se l'account e' stato disattivato, eliminato o la password e' cambiata, `authenticated` e' `false`. |
 | `GET /api/users/` | Solo amministratori. `{users: [{username, role, disabled, created_at}]}`. |
+| `GET /api/users/directory` | Autenticati. Elenco minimo per la condivisione dei casi: `{users: [{username, role}]}` con i soli utenti attivi. |
 | `POST /api/users/` | Solo amministratori. `{username, password, role}`; password di almeno 8 caratteri, ruolo `admin` o `user`. **409** `user.exists`, **422** dati non validi. |
 | `PATCH /api/users/{username}` | Solo amministratori. `{password?, role?, disabled?}`. L'ultimo amministratore attivo non puo' essere disattivato o declassato. Cambio password, ruolo o disattivazione incrementano `auth_version` e revocano tutte le sessioni di quell'utente. |
 | `DELETE /api/users/{username}` | Solo amministratori. **409** se e' l'ultimo amministratore attivo. |
@@ -171,13 +172,13 @@ se un job e' in corso; la sola analisi resta permessa.
 | `GET /api/jobs/case/{id}/log/{log_name}?tail=&q=` | Coda di un log. Con `q` restituisce solo le righe che contengono la stringa (case-insensitive) dentro la coda analizzata, con `matches` e `scanned`. |
 | `GET /api/jobs/case/{id}/log/{log_name}/download` | Scarica il log intero. |
 | `GET /api/jobs/case/{id}/export/{kind}.csv` | CSV scaricabile: `kind` = `forces` oppure `residuals`. **404** per altri valori. |
-| `GET /api/jobs/case/{id}/forces` | Coefficienti nel tempo. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis` (`velocity` e `rho` hanno default dal caso; `area` e `chord` hanno default **1.0** se non passati). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Con forza risultante nulla il centro di pressione e' `null`. **422** per assi non validi o area/corda non positive (`forces.invalid_reference`). |
+| `GET /api/jobs/case/{id}/forces` | Coefficienti nel tempo. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis`. Senza parametri espliciti: `velocity` e `rho` dal caso, `area` = area frontale e `chord` = lunghezza caratteristica dell'STL del caso (fallback **1.0** se la geometria non e' disponibile). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Con forza risultante nulla il centro di pressione e' `null`. **422** per assi non validi (`forces.invalid_axis`) o area/corda non positive (`forces.invalid_reference`). |
 | `GET /api/jobs/case/{id}/compare?run_a=&run_b=` | Confronto tra due run archiviate in `postProcessing/runs/<job_id>.json`: residui e forze pronti per i grafici. **404** se una run non esiste o non ha un archivio. |
 | `GET /api/jobs/case/{id}/report` | Report JSON dell'ultima run (o `report: null` se non ancora prodotta). |
 
 Endpoint presenti nell'API ma **senza un consumatore nella UI**: `GET /api/cases/{id}/geometry`, `POST /api/cases/{id}/geometry/repair`, `POST /api/cases/{id}/domain-suggestion`, `GET /api/cases/{id}/patches`, `POST /api/validation/{id}/validate`, `GET /api/jobs/case/{id}/export/{kind}.csv`, `GET /api/jobs/case/{id}/report`, `/api/terminal/*`. La UI calcola internamente analisi geometria, dominio, patch ed export CSV; l'elenco aggiornato e' nel §17.3 del `ROADMAP.md`.
 | `GET /api/jobs/case/{id}/mesh-report` | Report JSON della mesh (`cells`, `max_non_orthogonality`, `mesh_valid`, `quality_issues`). |
-| `GET /api/jobs/case/{id}/report/export` | Report PDF del caso: mesh, boundary condition, residui e Cd/Cl/Cm (usa area e corda = 1.0 salvo diversa indicazione). |
+| `GET /api/jobs/case/{id}/report/export` | Report PDF del caso: mesh, boundary condition, residui e Cd/Cl/Cm (stessi riferimenti di default di `/forces`: config del caso e STL, fallback 1.0). |
 
 **Mesh 2D e wedge:** `mesh.dimension = "2d"` e `"wedge"` sono accettati solo con
 `mesh.mesh_type = "blockMesh"` (patch `front`/`back` di tipo `empty` o

@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { ForcesChart } from '@/components/charts/ForcesChart'
 import { runsApi } from '@/api/runs'
+import { projectsApi } from '@/api/projects'
+import { geometryApi } from '@/api/geometry'
+import { pollWhileVisible } from '@/lib/polling'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useI18n } from '@/i18n'
 
@@ -19,8 +22,9 @@ interface Reference {
 }
 
 /** Cd/Cl/Cm, centro di pressione e bilanciamento della run corrente.
- * I riferimenti (V, A, rho, corda) vengono dal caso ma restano
- * modificabili: senza dire "rispetto a cosa", un Cd non significa nulla. */
+ * I riferimenti (V, A, rho, corda) vengono dal caso (configurazione e STL)
+ * ma restano modificabili: senza dire "rispetto a cosa", un Cd non
+ * significa nulla. */
 export function ForcesCard({ projectId }: { projectId: string }) {
   const { t } = useI18n()
   const runSettings = useWizardStore((s) => s.runSettings)
@@ -30,6 +34,38 @@ export function ForcesCard({ projectId }: { projectId: string }) {
     rho: '1.225',
     chord: '1',
   })
+  const initialized = useRef(false)
+
+  const caseQ = useQuery({
+    queryKey: ['case', projectId],
+    queryFn: () => projectsApi.get(projectId),
+    enabled: !!projectId,
+    staleTime: 30000,
+  })
+  const stlFile = ((caseQ.data?.config as { mesh?: { stl_file?: string } } | undefined)?.mesh?.stl_file) || ''
+  const geometryQ = useQuery({
+    queryKey: ['geometryStats', projectId, stlFile],
+    queryFn: () => geometryApi.stats(projectId, stlFile || undefined),
+    enabled: !!projectId,
+    retry: false,
+  })
+
+  // Inizializza una sola volta dai dati del caso; poi valgono le modifiche
+  // dell'utente (anche se la query del caso si aggiorna).
+  useEffect(() => {
+    if (initialized.current || !caseQ.isSuccess || !geometryQ.isFetched) return
+    const physics = (caseQ.data?.config as { physics?: { velocity?: number[]; rho?: number } } | undefined)?.physics ?? {}
+    const speed = Math.hypot(...(physics.velocity ?? []).slice(0, 3))
+    const area = geometryQ.data?.frontal_area ?? 0
+    const chord = geometryQ.data?.characteristic_length ?? 0
+    initialized.current = true
+    setReference({
+      velocity: String(speed > 0 ? speed : runSettings.velocity || 10),
+      area: String(area > 0 ? area : 1),
+      rho: String(physics.rho && physics.rho > 0 ? physics.rho : 1.225),
+      chord: String(chord > 0 ? chord : 1),
+    })
+  }, [caseQ.isSuccess, caseQ.data, geometryQ.isFetched, geometryQ.data, runSettings.velocity])
 
   const params = {
     velocity: Number(reference.velocity),
@@ -46,7 +82,7 @@ export function ForcesCard({ projectId }: { projectId: string }) {
     queryFn: () => runsApi.forces(projectId, params),
     enabled: !!projectId && valid,
     retry: false,
-    refetchInterval: 10000,
+    refetchInterval: pollWhileVisible(10000),
   })
 
   const data = forcesQ.data

@@ -103,6 +103,9 @@ describe('GeometryPage', () => {
     expect(screen.getByText('Geometria')).toBeTruthy()
     expect(container.textContent).toContain('In attesa di una geometria')
     expect(container.textContent).toContain('Carica un file STL per analizzarlo.')
+    expect(container.textContent).toContain('Formati supportati: STL, OBJ, VTK, VTP')
+    expect(container.textContent).not.toContain('STEP')
+    expect(container.querySelector('input[type="file"]')?.getAttribute('accept') ?? '').not.toContain('step')
   })
 
   it('mostra statistiche e validazione quando arrivano dal viewport', () => {
