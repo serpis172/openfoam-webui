@@ -37,7 +37,7 @@ Variabili importanti in `.env`:
 | `MIN_FREE_MB` | `1024` | Sotto questo spazio libero `/api/health` segnala `disk.low_space`. |
 | `MAX_CASE_STORAGE_MB` / `MAX_TOTAL_STORAGE_MB` | es. `4096` / `0` (illimitato) o valore del disco | Quote di archiviazione; oltre la quota l'upload risponde **507**. |
 | `RESULTS_CACHE_MAX_ENTRIES` / `RESULTS_CACHE_BUDGET_MB` | `4` / `1024` | Cache LRU delle mesh VTK nell'API: limita la memoria usata dai risultati. |
-| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Pulizia automatica dei casi vecchi nel beat del worker e intervallo tra i giri (0 = disattivata; l'API fa solo la pulizia manuale). |
+| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Pulizia automatica dei casi vecchi nel beat del worker e intervallo tra i giri (0 = disattivata; l'API accoda il task per la pulizia manuale). |
 | `ENABLE_TERMINAL` | `false` | Terminale con whitelist, spento salvo necessita'. Nessuna UI lo usa. |
 | `ALLOWED_GEOMETRY_EXTENSIONS` | `.stl,.obj,.vtk,.vtp` | Estensioni geometriche ammesse per upload e riparazione. |
 | `MAX_UPLOAD_MB` / `MAX_CASES` | `2048` / `100` | Limite del singolo file (**413**) e numero massimo di casi. |
@@ -211,7 +211,7 @@ riavvio dell'API e non tocca gli utenti salvati in `users.json`.
   `CASE_CLEANUP_INTERVAL_SECONDS` (default 3600; 0 = disattivata) rimuovono i
   casi non aggiornati nel beat del worker (`celery -B`, task
   `tasks.cleanup_old_cases`), saltando quelli con un job attivo. Un
-  amministratore puo' lanciarla subito con `POST /api/cases/cleanup?ttl_days=30`
+  amministratore puo' accodarla subito con `POST /api/cases/cleanup?ttl_days=30`
   o usare `scripts/cleanup.sh` (promemoria interattivo via `find`).
 - **Volume e disco**: `/api/health` scrive un file di prova in `DATA_ROOT`
   (`disk.writable`) e segnala `disk.low_space` sotto `MIN_FREE_MB`.
@@ -262,7 +262,7 @@ una release rimuove file Python, ricostruisci le immagini senza cache
 | Login e cookie | `curl -i -X POST http://127.0.0.1:8000/api/auth/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"..."}'` | `Set-Cookie: ofweb_session=...; HttpOnly; SameSite=Lax` e `ofweb_csrf`; con `SESSION_COOKIE_SECURE=true` serve HTTPS. |
 | Errori strutturati | corpo JSON delle risposte 4xx/5xx | `{detail, message, code, params}`; usa `code` per diagnostica e automazioni. |
 | Log JSON | `LOG_FORMAT=json` | Una riga JSON per evento con `request_id`; `X-Request-ID` rimandato nell'header della risposta. |
-| Pulizia e DB | `POST /api/cases/cleanup?ttl_days=30` (admin), `ls -l /data/webui.db` | Casi vecchi rimossi (quelli con job attivo saltati); `webui.db` presente se `DATABASE_ENABLED=true`. |
+| Pulizia e DB | `POST /api/cases/cleanup?ttl_days=30` (admin), `ls -l /data/webui.db` | Task di pulizia accodato; casi vecchi rimossi dal worker (quelli con job attivo saltati); `webui.db` presente se `DATABASE_ENABLED=true`. |
 
 Per il controllo completo via HTTP usa `python3 scripts/real_machine_check.py
 --stl examples/cubo.stl --mesh cfMesh --cleanup` (14 controlli, report in

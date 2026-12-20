@@ -37,7 +37,7 @@ Important `.env` variables:
 | `MIN_FREE_MB` | `1024` | Below this free space `/api/health` reports `disk.low_space`. |
 | `MAX_CASE_STORAGE_MB` / `MAX_TOTAL_STORAGE_MB` | e.g. `4096` / `0` (unlimited) or a disk-based value | Storage quotas; beyond them uploads answer **507**. |
 | `RESULTS_CACHE_MAX_ENTRIES` / `RESULTS_CACHE_BUDGET_MB` | `4` / `1024` | API LRU cache for VTK meshes: bounds result memory. |
-| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Automatic cleanup of old cases in the worker beat and interval between runs (0 = disabled; the API only does manual cleanup). |
+| `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Automatic cleanup of old cases in the worker beat and interval between runs (0 = disabled; the API queues the task for manual cleanup). |
 | `ENABLE_TERMINAL` | `false` | Whitelisted terminal, off unless needed. No UI uses it. |
 | `ALLOWED_GEOMETRY_EXTENSIONS` | `.stl,.obj,.vtk,.vtp` | Geometry extensions allowed for upload and repair. |
 | `MAX_UPLOAD_MB` / `MAX_CASES` | `2048` / `100` | Single-file limit (**413**) and maximum number of cases. |
@@ -210,7 +210,7 @@ restart and does not touch users stored in `users.json`.
 - **TTL cleanup**: `CASE_TTL_DAYS` (default 30) and
   `CASE_CLEANUP_INTERVAL_SECONDS` (default 3600; 0 = disabled) remove untouched
   cases in the worker beat (`celery -B`, task `tasks.cleanup_old_cases`) and
-  skip busy ones. An admin can trigger it immediately with
+  skip busy ones. An admin can queue it immediately with
   `POST /api/cases/cleanup?ttl_days=30` or use `scripts/cleanup.sh` (interactive
   `find` reminder).
 - **Volume and disk**: `/api/health` writes a test file in `DATA_ROOT`
@@ -262,7 +262,7 @@ release removes Python files, rebuild without cache
 | Login and cookie | `curl -i -X POST http://127.0.0.1:8000/api/auth/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"..."}'` | `Set-Cookie: ofweb_session=...; HttpOnly; SameSite=Lax` and `ofweb_csrf`; with `SESSION_COOKIE_SECURE=true` HTTPS is required. |
 | Structured errors | JSON body of 4xx/5xx responses | `{detail, message, code, params}`; use `code` for diagnostics and automation. |
 | JSON logs | `LOG_FORMAT=json` | One JSON line per event with `request_id`; `X-Request-ID` echoed in the response header. |
-| Cleanup and DB | `POST /api/cases/cleanup?ttl_days=30` (admin), `ls -l /data/webui.db` | Old cases removed (those with an active job skipped); `webui.db` present when `DATABASE_ENABLED=true`. |
+| Cleanup and DB | `POST /api/cases/cleanup?ttl_days=30` (admin), `ls -l /data/webui.db` | Cleanup task queued; old cases removed by the worker (those with an active job skipped); `webui.db` present when `DATABASE_ENABLED=true`. |
 
 For the full HTTP check run `python3 scripts/real_machine_check.py --stl
 examples/cubo.stl --mesh cfMesh --cleanup` (14 checks, report in `reports/`);

@@ -8,17 +8,7 @@ import { useUIStore } from '@/stores/uiStore'
 import { pollWhileVisible } from '@/lib/polling'
 import { useI18n } from '@/i18n'
 import { UsersCard } from './UsersCard'
-
-interface Health {
-  status: string
-  app: string
-  version: string
-  redis: boolean
-  auth_required: boolean
-  worker?: boolean
-  queue?: number | null
-  disk?: { free_mb: number; total_mb: number; used_percent: number } | null
-}
+import type { Health } from '@/lib/health'
 
 function Row({ icon, label, value }: { icon: React.ReactNode; label: string; value: React.ReactNode }) {
   return (
@@ -110,7 +100,7 @@ export function SettingsPage() {
           </p>
         ) : data ? (
           <div className="mt-2">
-            <Row icon={<Server className="w-4 h-4" />} label={t('Applicazione')} value={`${data.app} ${data.version}`} />
+            <Row icon={<Server className="w-4 h-4" />} label={t('Applicazione')} value={`${data.app ?? ''} ${data.version ?? ''}`} />
             <Row
               icon={<Database className="w-4 h-4" />}
               label="Redis"

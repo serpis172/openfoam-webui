@@ -17,23 +17,12 @@ const project: Project = {
 
 describe('projectStore', () => {
   beforeEach(() => {
-    useProjectStore.setState({ currentProject: null, projects: [], isLoading: false, error: null })
+    useProjectStore.setState({ currentProject: null })
   })
 
-  it('salva il progetto corrente e la lista', () => {
+  it('salva e azzera il progetto corrente', () => {
     useProjectStore.getState().setCurrentProject(project)
-    useProjectStore.getState().setProjects([project])
-
     expect(useProjectStore.getState().currentProject?.id).toBe('p1')
-    expect(useProjectStore.getState().projects).toHaveLength(1)
-  })
-
-  it('registra caricamento ed errore', () => {
-    useProjectStore.getState().setLoading(true)
-    expect(useProjectStore.getState().isLoading).toBe(true)
-
-    useProjectStore.getState().setError('rete assente')
-    expect(useProjectStore.getState().error).toBe('rete assente')
 
     useProjectStore.getState().setCurrentProject(null)
     expect(useProjectStore.getState().currentProject).toBeNull()

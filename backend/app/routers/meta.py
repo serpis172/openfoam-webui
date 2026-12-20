@@ -2,7 +2,13 @@ from fastapi import APIRouter
 
 from app import resources
 from app.config import settings
-from app.constants import ALLOWED_SOLVERS, TERMINAL_COMMANDS
+from app.constants import (
+    ALLOWED_SOLVERS,
+    PATCH_2D,
+    PATCH_BASE,
+    PATCH_STL_MESHERS,
+    TERMINAL_COMMANDS,
+)
 
 router = APIRouter(tags=["meta"])
 
@@ -14,6 +20,11 @@ def meta():
         "solvers": sorted(ALLOWED_SOLVERS),
         "terminal_commands": TERMINAL_COMMANDS,
         "geometry_extensions": sorted(settings.allowed_geometry_ext_list),
+        "patch_rules": {
+            "base": list(PATCH_BASE),
+            "two_d": list(PATCH_2D),
+            "stl_meshers": list(PATCH_STL_MESHERS),
+        },
     }
 
 

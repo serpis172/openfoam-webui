@@ -149,38 +149,50 @@ def _age_case(case_id, days=40):
     meta_file.write_text(json.dumps(meta))
 
 
-def test_cleanup_removes_old_case_and_keeps_fresh_and_busy(monkeypatch):
-    fake = fakeredis.FakeRedis()
-    monkeypatch.setattr(jobs, "redis_client", lambda: fake)
+def test_cleanup_endpoint_queues_worker_task(monkeypatch):
+    """Fase C2: la pulizia manuale accoda il task del worker, unica logica TTL."""
+    from app.routers import cases as cases_router
 
+    sent = {}
+
+    class FakeResult:
+        id = "task-cleanup-1"
+
+    def fake_send_task(name, kwargs=None, **_extra):
+        sent["name"] = name
+        sent["kwargs"] = kwargs or {}
+        return FakeResult()
+
+    monkeypatch.setattr(cases_router.celery_app, "send_task", fake_send_task)
     old_id = create_case("vecchio")
-    fresh_id = create_case("fresco")
-    busy_id = create_case("occupato")
     _age_case(old_id)
-    _age_case(busy_id)
-    fake.set(f"lock:case:{busy_id}", "x")
 
     response = client.post("/api/cases/cleanup?ttl_days=30")
+
     assert response.status_code == 200
-    removed = response.json()["removed"]
-    assert old_id in removed
-    assert busy_id not in removed
-    assert fresh_id not in removed
-
-    assert not (settings.cases_root / old_id).exists()
-    assert (settings.cases_root / fresh_id).exists()
-    assert (settings.cases_root / busy_id).exists()
-
-
-def test_cleanup_disabled_when_ttl_zero(monkeypatch):
-    from app.routers.cases import cleanup_old_cases
-
-    old_id = create_case("ttl zero")
-    _age_case(old_id, days=400)
-    before = settings.case_ttl_days
-    settings.case_ttl_days = 0
-    try:
-        assert cleanup_old_cases() == []
-    finally:
-        settings.case_ttl_days = before
+    assert response.json() == {"status": "queued", "task_id": "task-cleanup-1", "ttl_days": 30}
+    assert sent == {"name": "tasks.cleanup_old_cases", "kwargs": {"ttl_days": 30}}
+    # l'endpoint non elimina nulla in prima persona: lo fa il worker
     assert (settings.cases_root / old_id).exists()
+
+
+def test_cleanup_endpoint_default_ttl_has_no_kwargs(monkeypatch):
+    from app.routers import cases as cases_router
+
+    sent = {}
+
+    class FakeResult:
+        id = "task-cleanup-2"
+
+    def fake_send_task(name, kwargs=None, **_extra):
+        sent["name"] = name
+        sent["kwargs"] = kwargs or {}
+        return FakeResult()
+
+    monkeypatch.setattr(cases_router.celery_app, "send_task", fake_send_task)
+
+    response = client.post("/api/cases/cleanup")
+
+    assert response.status_code == 200
+    assert response.json()["ttl_days"] is None
+    assert sent == {"name": "tasks.cleanup_old_cases", "kwargs": {}}

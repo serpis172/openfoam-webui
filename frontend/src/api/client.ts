@@ -70,7 +70,7 @@ export class ApiError extends Error {
 export const apiClient = axios.create({
   baseURL: API_BASE,
   // Necessario perche' il cookie di sessione HttpOnly viaggi anche quando
-  // frontend e backend stanno su origini diverse (Vite dev su :3000 -> API
+  // frontend e backend stanno su origini diverse (Vite dev su :5173 -> API
   // su :8000). Same-origin funziona comunque.
   withCredentials: true,
   headers: {

@@ -2,6 +2,15 @@
 
 from constants import TERMINAL_ARGV
 
+# Modulo ops iniettato da tasks.py (bind_ops): evita l'import circolare.
+_ops = None
+
+
+def bind_ops(module) -> None:
+    global _ops
+    _ops = module
+
+
 # Stessa chiave di backend/app/constants.py::TERMINAL_ARGV (test di parità).
 ALLOWED_TERMINAL_COMMANDS = TERMINAL_ARGV
 
@@ -10,14 +19,12 @@ TERMINAL_COMMAND_TIMEOUT_SECONDS = 120
 
 
 def _run_terminal_command(self, case_id, command_name):
-    import tasks as _t
-
     job_id = self.request.id
-    case_dir = _t.CASE_ROOT / case_id
+    case_dir = _ops.CASE_ROOT / case_id
     args = ALLOWED_TERMINAL_COMMANDS[command_name]
     step_name = f"terminal-{command_name}"
 
-    _t.run_step(
+    _ops.run_step(
         self,
         job_id,
         case_dir,

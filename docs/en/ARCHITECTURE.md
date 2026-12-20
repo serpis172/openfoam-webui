@@ -102,7 +102,7 @@ Everything under `DATA_ROOT` (default `/data`, Docker volume `cases`):
 | `webui.db` | SQLite index (`cases`, `runs`, `job_index`) created when `DATABASE_ENABLED=true`; `DATABASE_PATH` can override the path. |
 
 TTL cleanup removes case directories older than `CASE_TTL_DAYS` (periodic
-cleanup runs in the worker; `POST /api/cases/cleanup` remains for the admin).
+cleanup runs in the worker; `POST /api/cases/cleanup` queues the same task for the admin).
 Quotas are per case (`MAX_CASE_STORAGE_MB`) and total (`MAX_TOTAL_STORAGE_MB`,
 0 = unlimited).
 
@@ -229,8 +229,8 @@ Periodic TTL cleanup runs in the **worker beat** (`celery worker -B`, task
 3600; 0 disables it): it removes cases not updated for more than `CASE_TTL_DAYS`
 days, skipping those with an active `lock:case:<id>`, and deletes nothing when
 Redis does not answer. On startup the API only reconciles history and performs
-the idempotent DB import; `POST /api/cases/cleanup` remains for manual admin
-cleanup. Storage quotas answer **507**; cached resources (meshes, users, Redis
+the idempotent DB import; `POST /api/cases/cleanup` queues the same worker task
+for manual admin cleanup. Storage quotas answer **507**; cached resources (meshes, users, Redis
 clients) have limits or invalidation. `/api/health` also checks that the
 `DATA_ROOT` volume is writable (`disk.writable`, with a test write) and reports
 `disk.low_space` below `MIN_FREE_MB`; `status` becomes `degraded` if the volume

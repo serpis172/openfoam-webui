@@ -15,11 +15,7 @@ import { Button } from '@/components/ui/Button'
 import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useI18n } from '@/i18n'
-
-/** Documentazione utente nel repository, nella lingua dell'interfaccia. */
-export function docsUrl(language: 'it' | 'en'): string {
-  return `https://github.com/serpis172/openfoam-webui/blob/main/docs/${language}/README.md`
-}
+import { docsUrl } from '@/lib/docs'
 
 export function Topbar() {
   const { theme, setTheme, setCommandPalette } = useUIStore()

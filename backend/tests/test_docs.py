@@ -511,3 +511,21 @@ def test_api_only_endpoints_are_declared_and_dead_frontend_methods_removed():
     runs = read("frontend/src/api/runs.ts")
     assert "validate" not in projects, "projectsApi.validate deve restare rimosso"
     assert re.search(r"^\s*report\s*:", runs, re.M) is None, "runsApi.report deve restare rimosso"
+
+
+def test_phase17_c_cleanup_patch_rules_and_comments():
+    """Fase C: /api/meta espone patch_rules, pulizia TTL unica nel worker,
+    commento Vite corretto e CASE_ROOT fuori da .env.example."""
+    for doc in ("docs/it/API.md", "docs/en/API.md"):
+        text = read(doc)
+        assert "patch_rules" in text, f"patch_rules mancante in {doc}"
+        assert "queued" in text or "accod" in text, f"pulizia accodata non documentata in {doc}"
+        assert "/api/cases/cleanup" in text
+    for doc in ("docs/it/ARCHITECTURE.md", "docs/en/ARCHITECTURE.md"):
+        text = read(doc)
+        assert "cleanup_old_cases" in text
+        assert "accoda" in text or "queues" in text, f"pulizia manuale non accodata in {doc}"
+    client_ts = read("frontend/src/api/client.ts")
+    assert ":5173" in client_ts
+    assert ":3000" not in client_ts
+    assert "CASE_ROOT" not in read(".env.example")

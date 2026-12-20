@@ -28,19 +28,12 @@ import { get } from '@/api/client'
 import { projectsApi } from '@/api/projects'
 import { Button } from '@/components/ui/Button'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { docsUrl } from '@/components/layout/Topbar'
+import { docsUrl } from '@/lib/docs'
 import { useUIStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
 import { pollWhileVisible } from '@/lib/polling'
+import type { Health } from '@/lib/health'
 import type { ActiveRun, Project, SystemResources } from '@/types/project'
-
-interface Health {
-  status: string
-  redis: boolean
-  worker?: boolean
-  queue?: number | null
-  disk?: { free_mb: number; total_mb: number; used_percent: number } | null
-}
 
 const FAVORITES_KEY = 'ofw.favoriteProjects'
 

@@ -25,7 +25,11 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import mesh_pipeline
+import postprocessing
 import redis
+import run_pipeline
+import terminal
 from case_lock import CaseBusyError, CaseLock
 from celery import Celery
 from constants import ALLOWED_SOLVERS as ALLOWED_SOLVERS
@@ -470,9 +474,9 @@ def cleanup_old_cases(now: datetime | None = None, ttl_days: int | None = None) 
 
 
 @celery.task(name="tasks.cleanup_old_cases")
-def cleanup_old_cases_task():
-    """Task periodico registrato in beat_schedule."""
-    removed = cleanup_old_cases()
+def cleanup_old_cases_task(ttl_days: int | None = None):
+    """Task periodico registrato in beat_schedule (o accodato dall'API admin)."""
+    removed = cleanup_old_cases() if ttl_days is None else cleanup_old_cases(ttl_days=ttl_days)
     logger.info("Pulizia TTL: rimossi %d casi", removed)
     return {"removed": removed}
 
@@ -534,3 +538,11 @@ def run_terminal_command(self, case_id, command_name):
             self, case_id, lambda: _run_terminal_command(self, case_id, command_name)
         ),
     )
+
+
+# Le pipeline non importano ``tasks`` (niente ciclo): ricevono questo modulo
+# come oggetto ops e leggono gli attributi a runtime, cosi' i monkeypatch dei
+# test su tasks.run_step / tasks.redis_client restano efficaci.
+_THIS_MODULE = sys.modules[__name__]
+for _pipeline_module in (mesh_pipeline, postprocessing, run_pipeline, terminal):
+    _pipeline_module.bind_ops(_THIS_MODULE)

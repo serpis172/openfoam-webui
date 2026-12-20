@@ -6,6 +6,12 @@ ha più una whitelist di solver sua. Il worker tiene la stessa lista in
 le due copie divergono.
 """
 
+# Regole delle patch generate dalla mesh: unica fonte lato backend, esposte
+# da /api/meta alla UI (che non tiene piu' una copia propria delle regole).
+PATCH_BASE = ("inlet", "outlet", "walls")
+PATCH_2D = ("front", "back")
+PATCH_STL_MESHERS = ("snappyHexMesh", "cfMesh")
+
 ALLOWED_SOLVERS = {
     "simpleFoam", "pimpleFoam", "interFoam", "pisoFoam", "icoFoam",
     "rhoSimpleFoam", "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam",

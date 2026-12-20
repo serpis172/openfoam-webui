@@ -83,7 +83,7 @@ client IP.
 | Method & path | Description |
 |---|---|
 | `GET /api/health` | No auth. `{status, app, version, redis, worker, queue, disk, auth_required}`: `redis` is a boolean, `worker` is `true` if at least one Celery worker answers the ping, `queue` is the Celery queue length (or `null`), `disk` is `{free_mb, total_mb, used_percent, writable, low_space}` (or `null`), `auth_required` says whether a login or key is needed. `writable` is a test write in `DATA_ROOT`, `low_space` is true below `MIN_FREE_MB` (default 1024); `status` becomes `degraded` when the volume is not writable. |
-| `GET /api/meta` | Single contract for the UI: `{solvers[], terminal_commands[], geometry_extensions[]}`. |
+| `GET /api/meta` | Single contract for the UI: `{solvers[], terminal_commands[], geometry_extensions[], patch_rules{base[], two_d[], stl_meshers[]}}`. |
 | `GET /api/meta/resources` | Machine resource monitor: `{timestamp, cpu, memory, gpus[], disk}`. `cpu` has `total_percent`, `core_count`, `physical_cpus`, `cores[{id, package, percent}]`, `packages[{id, percent, core_count, cores, temperature_c, power_w}]`, `temperature_c`, `power_w`; `memory` has `total_mb`, `used_mb`, `percent`, swap and temperature when exposed; `gpus[]` has `name`, `utilization_percent`, `memory_used_mb`, `memory_total_mb`, `temperature_c`, `power_w` (NVIDIA via `nvidia-smi`, AMD via sysfs); `disk` is `DATA_ROOT` space. Unavailable values are `null`. |
 
 ## Authentication and users
@@ -120,7 +120,7 @@ it (files, configuration, jobs).
 | `POST /api/cases/{id}/config` | Body `CaseConfig`. Validates everything with Pydantic, generates `system/`, `constant/` and `0/`, re-parses every dictionary with foamlib and realigns the solver in `case.json`. **409** while a job runs, **422** `config.invalid` if invalid. |
 | `PUT /api/cases/{id}/share` | `{users: [username]}`: replaces the list of users the case is shared with. Owner or admin only. **404** `user.not_found` for an unknown name. |
 | `POST /api/cases/{id}/clone?new_name=` | Copies the case without run history, VTK results and `processor*` folders; the clone belongs to its creator. |
-| `POST /api/cases/cleanup?ttl_days=` | Admins only. Deletes cases not updated for more than `ttl_days` days (default `CASE_TTL_DAYS`), skipping busy ones. → `{status, removed[], count}`. |
+| `POST /api/cases/cleanup?ttl_days=` | Admins only. Queues the worker task `tasks.cleanup_old_cases` (with `ttl_days` when given) and returns `{status: "queued", task_id, ttl_days}`. Cleanup of old cases runs in the worker. |
 | `GET /api/cases/{id}/geometry?stl_file=` | STL statistics (bounding box, characteristic length, watertightness, suspected units). An empty `stl_file` uses the first STL in the case. |
 | `POST /api/cases/{id}/geometry/repair?stl_file=` | Writes `<name>_repaired.stl` next to the original (never overwrites it), welding vertices, removing degenerate triangles and fixing normals; holes stay reported. |
 | `POST /api/cases/{id}/domain-suggestion` | `{stl_file?, upstream, downstream, lateral, vertical, cell_size?}` (margins in reference lengths, limits 0–20 or 0–50) → suggested domain and safe `locationInMesh`. |

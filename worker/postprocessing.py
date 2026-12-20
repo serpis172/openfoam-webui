@@ -6,6 +6,15 @@ from pathlib import Path
 
 from fsutil import write_text_atomic
 
+# Modulo ops iniettato da tasks.py (bind_ops): evita l'import circolare.
+_ops = None
+
+
+def bind_ops(module) -> None:
+    global _ops
+    _ops = module
+
+
 _RESIDUAL_RE = re.compile(
     r"Solving for (?P<field>[A-Za-z0-9_]+), "
     r"Initial residual = (?P<initial>[0-9.eE+-]+), "
@@ -154,16 +163,14 @@ class _LogTailer:
         return lines
 
     def flush(self, r, case_id: str, step_name: str) -> None:
-        import tasks as _t
-
         lines = self.read_new_lines()
         if not lines:
             return
         residuals = extract_residuals("\n".join(lines))
         if residuals:
-            _t.publish_event(r, case_id, {"type": "residuals", "step": step_name, "values": residuals})
+            _ops.publish_event(r, case_id, {"type": "residuals", "step": step_name, "values": residuals})
         for i in range(0, len(lines), self.MAX_LINES_PER_EVENT):
-            _t.publish_event(
+            _ops.publish_event(
                 r, case_id,
                 {"type": "log", "step": step_name, "lines": lines[i : i + self.MAX_LINES_PER_EVENT]},
             )

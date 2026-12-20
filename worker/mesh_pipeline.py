@@ -8,6 +8,15 @@ from pathlib import Path
 
 from fsutil import write_text_atomic
 
+# Modulo ops iniettato da tasks.py (bind_ops): evita l'import circolare.
+_ops = None
+
+
+def bind_ops(module) -> None:
+    global _ops
+    _ops = module
+
+
 STALE_POST_FILES = ("residuals.json", "report.json", "mesh_report.json", "mesh_preview.glb")
 _TIME_DIR = re.compile(r"^[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?$")
 
@@ -98,31 +107,29 @@ def _generate_mesh(self, job_id: str, case_dir: Path, config: dict) -> dict:
 
 
 def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> dict:
-    import tasks as _t
-
     mesh = config.get("mesh", {})
     run_settings = config.get("run", {})
 
     mesh_type = mesh.get("mesh_type", "blockMesh")
-    _t.check_mesh_inputs(case_dir, mesh, mesh_type)
+    _ops.check_mesh_inputs(case_dir, mesh, mesh_type)
 
     if run_settings.get("clean_start", True):
-        _t.clean_case(case_dir)
+        _ops.clean_case(case_dir)
 
     if mesh_type == "cfMesh":
-        _t.run_step(self, job_id, case_dir, "cartesianMesh", ["cartesianMesh"])
+        _ops.run_step(self, job_id, case_dir, "cartesianMesh", ["cartesianMesh"])
 
         if mesh.get("cfmesh_domain") == "external":
-            _t.run_step(self, job_id, case_dir, "changeDictionary", ["changeDictionary"])
+            _ops.run_step(self, job_id, case_dir, "changeDictionary", ["changeDictionary"])
     else:
-        _t.run_step(self, job_id, case_dir, "blockMesh", ["blockMesh"])
+        _ops.run_step(self, job_id, case_dir, "blockMesh", ["blockMesh"])
 
     if mesh_type == "snappyHexMesh":
-        _t.run_step(self, job_id, case_dir, "snappyHexMesh", ["snappyHexMesh", "-overwrite"])
+        _ops.run_step(self, job_id, case_dir, "snappyHexMesh", ["snappyHexMesh", "-overwrite"])
 
-    _t.run_step(self, job_id, case_dir, "checkMesh", ["checkMesh"])
+    _ops.run_step(self, job_id, case_dir, "checkMesh", ["checkMesh"])
 
-    mesh_report = _t.parse_check_mesh(case_dir)
+    mesh_report = _ops.parse_check_mesh(case_dir)
     mesh_report["mesh_type"] = mesh_type
     mesh_report["generated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -140,8 +147,8 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
     if not quality["is_valid"]:
         return mesh_report
 
-    _t.refresh_case_lock(job_id)
-    _t.run_step(self, job_id, case_dir, "foamToVTK", ["foamToVTK", "-latestTime"])
+    _ops.refresh_case_lock(job_id)
+    _ops.run_step(self, job_id, case_dir, "foamToVTK", ["foamToVTK", "-latestTime"])
 
     try:
         from mesh_export import DegenerateMeshError, export_mesh_preview
@@ -150,11 +157,11 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
         vtk_files = find_internal_meshes(case_dir)
         if vtk_files:
             try:
-                _t.refresh_case_lock(job_id)
+                _ops.refresh_case_lock(job_id)
                 preview_stats = export_mesh_preview(
                     vtk_files[-1], post_dir / "mesh_preview.glb"
                 )
-                _t.refresh_case_lock(job_id)
+                _ops.refresh_case_lock(job_id)
                 mesh_report["preview"] = preview_stats
             except DegenerateMeshError as exc:
                 mesh_report["mesh_valid"] = False
@@ -164,8 +171,8 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
         mesh_report["preview_error"] = str(exc)
         write_text_atomic(post_dir / "mesh_report.json", json.dumps(mesh_report, indent=2))
 
-    _t.publish_event(
-        _t.redis_client(), case_dir.name,
+    _ops.publish_event(
+        _ops.redis_client(), case_dir.name,
         {"type": "mesh", "mesh_valid": mesh_report.get("mesh_valid", False)},
     )
     return mesh_report

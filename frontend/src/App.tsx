@@ -4,6 +4,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import { ToastProvider } from '@/hooks/useToast'
 import { AuthGate } from '@/features/auth/AuthGate'
 import { useI18n } from '@/i18n'
+import { useMeta } from '@/hooks/useMeta'
 
 // Route caricate su richiesta: three.js ed ECharts escono dal bundle
 // iniziale e arrivano solo quando si apre un progetto o i risultati.
@@ -20,6 +21,8 @@ const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then(
 
 export default function App() {
   const { t } = useI18n()
+  // Prefetch del contratto /api/meta (solver, estensioni, patch_rules).
+  useMeta()
   return (
     <ToastProvider>
       <AuthGate>

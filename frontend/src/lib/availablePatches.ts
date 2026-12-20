@@ -1,5 +1,6 @@
 import type { MeshSettings } from '@/types/mesh'
 import type { BoundaryCondition, BCType } from '@/types/boundaryConditions'
+import { getPatchRules, type PatchRules } from '@/api/meta'
 
 function makeBc(type: BCType, overrides: Partial<BoundaryCondition> = {}): BoundaryCondition {
   return {
@@ -16,23 +17,27 @@ function makeBc(type: BCType, overrides: Partial<BoundaryCondition> = {}): Bound
   }
 }
 
-/** Patch che il meshatore genera per questa configurazione. Deve restare
- *  sincronizzato con backend/app/models.py::_available_patches. */
-export function availablePatches(mesh: MeshSettings, stlFileName?: string | null): string[] {
-  const patches = new Set<string>(['inlet', 'outlet', 'walls'])
+/** Patch che il meshatore genera per questa configurazione. Le regole
+ *  arrivano da GET /api/meta (`patch_rules`, unica fonte in
+ *  backend/app/constants.py); il default locale copre l'avvio senza rete. */
+export function availablePatches(
+  mesh: MeshSettings,
+  stlFileName?: string | null,
+  rules: PatchRules = getPatchRules(),
+): string[] {
+  const patches = new Set<string>(rules.base)
 
   // Caso 2D: blockMesh aggiunge le due facce lungo z, che vanno dichiarate
   // `empty` (altrimenti il solver tratta il caso come 3D con una sola cella
-  // di spessore). Sincronizzato con backend/app/models.py.
+  // di spessore).
   if (mesh.dimension === '2d' || mesh.dimension === 'wedge') {
-    patches.add('front')
-    patches.add('back')
+    rules.two_d.forEach((p) => patches.add(p))
   }
 
   const stl = (stlFileName ?? '').trim()
   const isExternalCfMesh = mesh.meshType === 'cfMesh' && mesh.cfmeshDomain === 'external'
 
-  if (!isExternalCfMesh && (mesh.meshType === 'snappyHexMesh' || mesh.meshType === 'cfMesh') && stl) {
+  if (!isExternalCfMesh && rules.stl_meshers.includes(mesh.meshType) && stl) {
     const stem = stl.replace(/\.[^.]+$/, '')
     if (stem) patches.add(stem)
   }

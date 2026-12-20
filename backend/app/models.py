@@ -3,7 +3,7 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.constants import ALLOWED_SOLVERS
+from app.constants import ALLOWED_SOLVERS, PATCH_2D, PATCH_BASE, PATCH_STL_MESHERS
 
 # ponytail: whitelist chiuso. Ogni stringa qui finisce cruda in un dict
 # OpenFOAM (system/controlDict, turbulenceProperties) o come argv[0] di
@@ -430,27 +430,21 @@ class CaseConfig(BaseModel):
         return self
 
     def _available_patches(self) -> list[str]:
-        """blockMesh genera sempre questi 3 patch (vedi
-        generate_block_mesh_dict in foam_templates/dicts.py, hardcoded).
-        snappyHexMesh aggiunge un patch dalla geometria STL, con nome
-        derivato dal filename senza estensione (Path.stem gestisce
-        correttamente anche filename con più punti, es.
-        "geometry.v2.final.stl" -> "geometry.v2.final")."""
-        patches = {"inlet", "outlet", "walls"}
+        """Patch generate dalla mesh; le regole vengono da app.constants e
+        sono esposte da /api/meta (`patch_rules`) alla UI.
 
-        # Caso 2D: generate_block_mesh_dict aggiunge i due patch di faccia,
-        # che devono essere di tipo `empty` (altrimenti il solver tratta il
-        # caso come 3D con una sola cella di spessore).
+        blockMesh genera sempre PATCH_BASE; 2D/wedge aggiungono PATCH_2D;
+        snappyHexMesh e cfMesh interno aggiungono il patch con lo stem dello
+        STL (cfMesh esterno no: il generatore rinomina l'oggetto `walls`)."""
+        patches = set(PATCH_BASE)
+
         if self.mesh.dimension in ("2d", "wedge"):
-            patches.update({"front", "back"})
+            patches.update(PATCH_2D)
 
         if self.mesh.mesh_type == "cfMesh" and self.mesh.cfmesh_domain == "external":
-            # Dominio esterno: le patch sono il box (inlet/outlet) e l'oggetto,
-            # che il generatore rinomina `walls` (app/cfmesh_domain.py). Non
-            # esiste nessuna patch col nome del file STL.
             return sorted(patches)
 
-        if self.mesh.mesh_type in ("snappyHexMesh", "cfMesh") and self.mesh.stl_file:
+        if self.mesh.mesh_type in PATCH_STL_MESHERS and self.mesh.stl_file:
             patches.add(Path(self.mesh.stl_file).stem)
 
         return sorted(patches)

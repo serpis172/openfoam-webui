@@ -3,6 +3,7 @@ import React from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 // Le pagine sono lazy: i mock valgono anche per `import()` dinamico.
 vi.mock('@/features/projects/Dashboard', () => ({ Dashboard: () => <div>pagina dashboard</div> }))
@@ -35,11 +36,14 @@ function Probe() {
 }
 
 function renderAt(path: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-      <Probe />
-    </MemoryRouter>,
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+        <Probe />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 

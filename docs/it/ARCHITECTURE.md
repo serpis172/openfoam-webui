@@ -101,8 +101,8 @@ Tutto sotto `DATA_ROOT` (default `/data`, volume Docker `cases`):
 | `postProcessing` / `reports` | File di lavoro di run e report. |
 
 Il cleanup TTL rimuove le directory caso più vecchie di `CASE_TTL_DAYS` (la
-pulizia periodica gira nel worker; `POST /api/cases/cleanup` resta per
-l'admin). Le quote sono per caso (`MAX_CASE_STORAGE_MB`) e totali
+pulizia periodica gira nel worker; `POST /api/cases/cleanup` accoda
+lo stesso task per l'admin). Le quote sono per caso (`MAX_CASE_STORAGE_MB`) e totali
 (`MAX_TOTAL_STORAGE_MB`, 0 = illimitato).
 
 ## Backend (API FastAPI)
@@ -230,8 +230,8 @@ La pulizia TTL periodica gira nel **beat del worker** (`celery worker -B`, task
 3600; 0 la disattiva): elimina i casi non aggiornati oltre `CASE_TTL_DAYS`
 saltando quelli con `lock:case:<id>` attivo e non cancella nulla se Redis non
 risponde. L'API all'avvio fa solo riconciliazione dello storico e import
-idempotente nel DB; `POST /api/cases/cleanup` resta per l'esecuzione manuale
-dell'admin. Le quote di archiviazione rispondono **507**; le risorse in cache
+idempotente nel DB; `POST /api/cases/cleanup` accoda lo stesso task del worker
+per l'esecuzione manuale dell'admin. Le quote di archiviazione rispondono **507**; le risorse in cache
 (mesh, utenti, client Redis) hanno limiti o invalidazione. `/api/health`
 verifica anche che il volume `DATA_ROOT` sia scrivibile (`disk.writable`, con
 scrittura di prova) e segnala `disk.low_space` sotto `MIN_FREE_MB`; `status`
