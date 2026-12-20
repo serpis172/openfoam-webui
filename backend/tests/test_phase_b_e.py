@@ -60,7 +60,9 @@ def test_error_has_stable_code():
 
 
 def test_meta_solvers_match_worker_constants():
-    spec = importlib.util.spec_from_file_location("worker_constants", ROOT / "worker" / "constants.py")
+    spec = importlib.util.spec_from_file_location(
+        "worker_constants", ROOT / "worker" / "constants.py"
+    )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
@@ -125,11 +127,21 @@ def test_health_includes_worker_queue_disk():
     assert body["disk"] is None or {"free_mb", "total_mb", "used_percent"} <= set(body["disk"])
 
 
-def test_cleanup_runs_on_request_not_with_api_timer():
-    """La pulizia TTL periodica vive nel beat del worker (Fase A6 16° ciclo)."""
+def test_cleanup_runs_on_request_not_with_api_timer(monkeypatch):
+    """La pulizia TTL periodica vive nel beat del worker (Fase A6 16° ciclo);
+    l'endpoint accoda il task (Fase C2 17° ciclo)."""
     import app.main as main_mod
+    from app.routers import cases as cases_mod
 
     assert not hasattr(main_mod, "start_cleanup_scheduler")
+    sent = {}
+    monkeypatch.setattr(
+        cases_mod.celery_app,
+        "send_task",
+        lambda name, **kw: sent.update(name=name, **kw) or type("T", (), {"id": "task-1"})(),
+    )
     res = client.post("/api/cases/cleanup?ttl_days=30")
     assert res.status_code == 200
-    assert isinstance(res.json()["count"], int)
+    assert res.json() == {"status": "queued", "task_id": "task-1", "ttl_days": 30}
+    assert sent["name"] == "tasks.cleanup_old_cases"
+    assert sent["kwargs"] == {"ttl_days": 30}

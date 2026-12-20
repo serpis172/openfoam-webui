@@ -35,7 +35,9 @@ def login(client, username, password=ADMIN_PASSWORD):
 
 
 def make_user(admin_client, username, role="user", password="password123"):
-    res = admin_client.post("/api/users/", json={"username": username, "password": password, "role": role})
+    res = admin_client.post(
+        "/api/users/", json={"username": username, "password": password, "role": role}
+    )
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -63,11 +65,24 @@ def test_user_validation_errors(env):
     admin = TestClient(app)
     login(admin, "root")
 
-    assert admin.post("/api/users/", json={"username": "a", "password": "password123"}).status_code == 422
-    assert admin.post("/api/users/", json={"username": "bob", "password": "short"}).status_code == 422
-    assert admin.post("/api/users/", json={"username": "bob", "password": "password123", "role": "boss"}).status_code == 422
+    assert (
+        admin.post("/api/users/", json={"username": "a", "password": "password123"}).status_code
+        == 422
+    )
+    assert (
+        admin.post("/api/users/", json={"username": "bob", "password": "short"}).status_code == 422
+    )
+    assert (
+        admin.post(
+            "/api/users/", json={"username": "bob", "password": "password123", "role": "boss"}
+        ).status_code
+        == 422
+    )
     make_user(admin, "bob")
-    assert admin.post("/api/users/", json={"username": "bob", "password": "password123"}).status_code == 409
+    assert (
+        admin.post("/api/users/", json={"username": "bob", "password": "password123"}).status_code
+        == 409
+    )
     assert admin.patch("/api/users/nobody", json={"role": "user"}).status_code == 404
     assert admin.patch("/api/users/bob", json={"password": "x"}).status_code == 422
 
@@ -93,7 +108,10 @@ def test_standard_user_cannot_manage_users(env):
     alice = TestClient(app)
     assert login(alice, "alice", "password123").status_code == 200
     assert alice.get("/api/users/").status_code == 403
-    assert alice.post("/api/users/", json={"username": "x2", "password": "password123"}).status_code == 403
+    assert (
+        alice.post("/api/users/", json={"username": "x2", "password": "password123"}).status_code
+        == 403
+    )
 
     # il proprietario non admin puo' leggere la directory per condividere i casi
     make_user(admin, "bob", role="user")
@@ -155,7 +173,11 @@ def test_case_ownership_and_sharing(env):
     assert bob.post(f"/api/cases/{case_id}/share", json={"users": []}).status_code == 405
 
     # utente sconosciuto nella condivisione -> 404
-    assert alice.put(f"/api/cases/{case_id}/share", json={"users": ["nessuno"]}).json()["detail"].startswith("Utente non trovato")
+    assert (
+        alice.put(f"/api/cases/{case_id}/share", json={"users": ["nessuno"]})
+        .json()["detail"]
+        .startswith("Utente non trovato")
+    )
 
     # l'admin vede e condivide; il proprietario rinomina ed elimina
     assert admin.put(f"/api/cases/{case_id}/share", json={"users": []}).status_code == 200
@@ -194,7 +216,9 @@ def test_legacy_case_without_owner_is_visible_but_not_deletable_by_user(env):
 
     case_dir = env / "cases" / "legacy123456"
     case_dir.mkdir(parents=True)
-    (case_dir / "case.json").write_text('{"id":"legacy123456","name":"Vecchio","solver":"simpleFoam"}')
+    (case_dir / "case.json").write_text(
+        '{"id":"legacy123456","name":"Vecchio","solver":"simpleFoam"}'
+    )
 
     items = alice.get("/api/cases/").json()["items"]
     assert any(c["id"] == "legacy123456" for c in items)
@@ -253,12 +277,17 @@ def test_shared_user_cannot_modify_case_json(env):
     case_id = alice.post("/api/cases/", json={"name": "Caso", "solver": "simpleFoam"}).json()["id"]
     alice.put(f"/api/cases/{case_id}/share", json={"users": ["bob"]})
 
-    assert bob.put(f"/api/files/{case_id}/text/case.json", json={"content": "{}"}).status_code == 403
+    assert (
+        bob.put(f"/api/files/{case_id}/text/case.json", json={"content": "{}"}).status_code == 403
+    )
     assert bob.delete(f"/api/files/{case_id}/delete/case.json").status_code == 403
-    assert bob.post(
-        f"/api/files/{case_id}/upload/case.json",
-        files={"file": ("case.json", b"{}", "application/json")},
-    ).status_code == 403
+    assert (
+        bob.post(
+            f"/api/files/{case_id}/upload/case.json",
+            files={"file": ("case.json", b"{}", "application/json")},
+        ).status_code
+        == 403
+    )
 
 
 def test_cannot_remove_last_admin_without_bootstrap(env, monkeypatch):
@@ -275,7 +304,14 @@ def test_cannot_remove_last_admin_without_bootstrap(env, monkeypatch):
     assert boss.delete("/api/users/boss").status_code == 422
 
 
-def test_cleanup_requires_admin(env):
+def test_cleanup_requires_admin(env, monkeypatch):
+    from app.routers import cases as cases_mod
+
+    monkeypatch.setattr(
+        cases_mod.celery_app,
+        "send_task",
+        lambda name, **kw: type("T", (), {"id": "task-1"})(),
+    )
     admin = TestClient(app)
     login(admin, "root")
     make_user(admin, "alice")
