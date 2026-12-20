@@ -13,8 +13,14 @@ export function GLTFModel({ url, wireframe = false, color = '#34d399' }: GLTFMod
   // Il GLB è sulla stessa origine dell'API: il browser manda da solo il
   // cookie di sessione HttpOnly, nessuna chiave API nel bundle.
   const gltf = useLoader(GLTFLoader, url)
-  const camera = useThree((s) => s.camera)
-  const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void } | null
+  // Letto come stato intero (non con selettore): nei test senza camera/controlli
+  // useThree restituisce un oggetto vuoto.
+  const three = useThree() as {
+    camera?: THREE.PerspectiveCamera
+    controls?: { target: THREE.Vector3; update: () => void } | null
+  }
+  const camera = three.camera
+  const controls = three.controls ?? null
 
   useEffect(() => {
     gltf.scene.traverse(child => {

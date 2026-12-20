@@ -235,8 +235,12 @@ function STLGeometryView({
   onValidation,
   onPick,
 }: STLViewProps & { geometry: THREE.BufferGeometry }) {
-  const camera = useThree((s) => s.camera)
-  const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void } | null
+  const three = useThree() as {
+    camera?: THREE.PerspectiveCamera
+    controls?: { target: THREE.Vector3; update: () => void } | null
+  }
+  const camera = three.camera
+  const controls = three.controls ?? null
 
   const stats = useMemo(() => computeGeometryStats(geometry), [geometry])
   const validation = useMemo(() => validateGeometry(geometry), [geometry])
