@@ -344,7 +344,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build immagine worker
-        run: docker build -t ofw-worker-cfmesh:ci worker
+        run: |
+          # La pull dell'immagine base o un mirror apt possono fallire in modo
+          # transitorio sul runner: riprova prima di dichiarare rosso il job.
+          for attempt in 1 2 3; do
+            if docker build -t ofw-worker-cfmesh:ci worker; then
+              exit 0
+            fi
+            echo "Build worker fallita (tentativo $attempt/3), riprovo tra 20 secondi" >&2
+            sleep 20
+          done
+          exit 1
       - name: Prepara caso cfMesh (STL demo + dict)
         run: |
           python3 - <<'PY'
