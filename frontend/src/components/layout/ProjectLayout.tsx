@@ -298,7 +298,7 @@ export function ProjectLayout() {
                   <ChevronLeft className="w-4 h-4" /> {t('Precedente')}
                 </Link>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2.5 py-1.5 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2.5 py-1.5 text-xs text-slate-400">
                   <ChevronLeft className="w-4 h-4" /> {t('Precedente')}
                 </span>
               )}
@@ -315,7 +315,7 @@ export function ProjectLayout() {
                   {t('Successiva')} <ChevronRight className="w-4 h-4" />
                 </Link>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2.5 py-1.5 text-xs text-slate-500">
+                <span className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2.5 py-1.5 text-xs text-slate-400">
                   {t('Successiva')} <ChevronRight className="w-4 h-4" />
                 </span>
               )}
