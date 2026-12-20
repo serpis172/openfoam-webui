@@ -8,7 +8,7 @@ OpenAPI documentation is available at `/docs`; in production
 
 Every route except `/api/health` and `/api/auth/*` requires authentication:
 
-* **Browser** — session cookie `ofw_session` (HttpOnly, `SameSite=Lax`,
+* **Browser** — session cookie `ofweb_session` (HttpOnly, `SameSite=Lax`,
   `Secure` with `SESSION_COOKIE_SECURE=true`). The UI uses only the cookie; the
   API key is never embedded in the JavaScript bundle.
 * **Scripts and CI** — header `X-API-Key: <API_KEY>` on every HTTP request. The
@@ -31,19 +31,34 @@ Every HTTP error uses the same JSON body:
 
 * `detail` and `message` carry the same text (Italian, kept for backward
   compatibility).
-* `code` is stable and language-independent: the frontend translates it into
-  Italian or English. Main codes: `auth.required`, `auth.not_configured`,
-  `auth.invalid_credentials`, `auth.rate_limited`, `auth.disabled`,
-  `auth.session_revoked`, `csrf.blocked`, `case.not_found`, `case.forbidden`,
-  `case.forbidden_owner`, `job.forbidden`, `admin.required`, `file.not_found`,
-  `file.too_large`, `storage.quota_exceeded`, `config.invalid`, `user.exists`,
-  `user.not_found`, `error`.
+* `code` is stable and language-independent. The frontend translates the codes
+  present in `frontend/src/lib/apiErrors.ts` (about 20); for the others it shows
+  the Italian `detail` (finding F7 of the 17th cycle in `ROADMAP.md`).
 * `params` carries values the UI can use (for example `retry_after` on rate
   limit, `patches` when a boundary condition names a missing patch).
 * Pydantic validation errors return **422** with
   `{"detail": [{loc, msg, type}, …]}`.
 
-Other stable codes: `case.busy` (409 case busy with a job), `job.rate_limited` (429 too many launches), `run.not_found`, `run.running`, `log.not_found`, `geometry.not_found`, `geometry.extension`, `file.readonly`, `terminal.disabled`, `terminal.forbidden`, `path.invalid`, `results.not_found`, `results.invalid`, `file.unreadable`.
+Stable codes emitted by the backend, grouped by area:
+
+* **Authentication and users**: `auth.required`, `auth.not_configured`,
+  `auth.invalid_credentials`, `auth.rate_limited`, `auth.disabled`,
+  `auth.session_revoked`, `admin.required`, `csrf.blocked`, `user.exists`,
+  `user.not_found`.
+* **Cases and configuration**: `case.not_found`, `case.forbidden`,
+  `case.forbidden_owner`, `case.busy`, `case.exists`, `case.invalid_id`,
+  `case.json.missing`, `case.max_reached`, `config.invalid`, `config.missing`,
+  `config.readonly`, `template.invalid`, `validation.error`.
+* **Files and geometry**: `file.not_found`, `file.too_large`, `file.invalid`,
+  `file.invalid_path`, `file.readonly`, `file.unreadable`,
+  `storage.quota_exceeded`, `path.invalid`, `geometry.extension`,
+  `geometry.invalid`, `geometry.not_found`.
+* **Jobs, runs and results**: `job.forbidden`, `job.rate_limited`,
+  `run.not_found`, `run.running`, `run.archive_unreadable`, `log.not_found`,
+  `forces.invalid_reference`, `results.not_found`, `results.invalid`,
+  `terminal.disabled`, `terminal.forbidden`.
+* **Generic**: `error` (500 with a generic message; the stack trace stays in the
+  server logs).
 
 Frequent HTTP codes: **400** bad request, **401** missing or expired
 authentication, **403** access denied or CSRF, **404** unknown case/file/run,
@@ -75,8 +90,8 @@ client IP.
 
 | Method & path | Description |
 |---|---|
-| `GET /api/auth/mode` | `{required, username, session_ttl_hours, store}`. `required` is true when `API_KEY` is set or at least one account exists; `store` reports where users live (`local`). |
-| `POST /api/auth/login` | `{username, password}`. Sets the `ofw_session` and `ofweb_csrf` cookies and returns `{authenticated, username, role, expires_at}`. **401** `auth.invalid_credentials`, **429** `auth.rate_limited` with `Retry-After`, **409** `auth.not_configured` if no password exists. |
+| `GET /api/auth/mode` | `{required, username, session_ttl_hours, store}`. `required` is true when `API_KEY` is set or at least one account exists; `store` reports the session store (`redis` or `memory`, the in-memory fallback when Redis is unavailable). Users always live in `DATA_ROOT/users.json`. |
+| `POST /api/auth/login` | `{username, password}`. Sets the `ofweb_session` and `ofweb_csrf` cookies and returns `{authenticated, username, role, expires_at}`. **401** `auth.invalid_credentials`, **429** `auth.rate_limited` with `Retry-After`, **409** `auth.not_configured` if no password exists. |
 | `POST /api/auth/logout` | Revokes the Redis session and clears the cookies. |
 | `GET /api/auth/session` | Always **200**: `{authenticated, username, role, expires_at, required}`. A disabled or deleted account, or a changed password, gives `authenticated: false`. |
 | `GET /api/users/` | Admins only. `{users: [{username, role, disabled, created_at}]}`. |
@@ -155,11 +170,13 @@ a job runs; read-only analysis stays available.
 | `GET /api/jobs/case/{id}/log/{log_name}?tail=&q=` | Tail of one log. With `q` only lines matching the string (case-insensitive) inside the scanned tail, plus `matches` and `scanned`. |
 | `GET /api/jobs/case/{id}/log/{log_name}/download` | Download the whole log file. |
 | `GET /api/jobs/case/{id}/export/{kind}.csv` | Downloadable CSV: `kind` = `forces` or `residuals`. **404** for other values. |
-| `GET /api/jobs/case/{id}/forces` | Coefficients over time. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis` (defaults from the case). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. With zero resultant force the centre of pressure is `null`. **422** for invalid axes or non-positive area/chord. |
+| `GET /api/jobs/case/{id}/forces` | Coefficients over time. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis` (`velocity` and `rho` default to the case values; `area` and `chord` default to **1.0** when omitted). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. With zero resultant force the centre of pressure is `null`. **422** for invalid axes or non-positive area/chord (`forces.invalid_reference`). |
 | `GET /api/jobs/case/{id}/compare?run_a=&run_b=` | Compare two archived runs from `postProcessing/runs/<job_id>.json`: residuals and forces ready for charts. **404** if a run is unknown or has no archive. |
 | `GET /api/jobs/case/{id}/report` | JSON report of the latest run (or `report: null` if not produced yet). |
 | `GET /api/jobs/case/{id}/mesh-report` | Mesh JSON report (`cells`, `max_non_orthogonality`, `mesh_valid`, `quality_issues`). |
-| `GET /api/jobs/case/{id}/report/export` | PDF report of the case: mesh, boundary conditions, residuals and Cd/Cl/Cm. |
+| `GET /api/jobs/case/{id}/report/export` | PDF report of the case: mesh, boundary conditions, residuals and Cd/Cl/Cm (uses area and chord = 1.0 unless specified). |
+
+Endpoints present in the API but with **no consumer in the UI**: `GET /api/cases/{id}/geometry`, `POST /api/cases/{id}/geometry/repair`, `POST /api/cases/{id}/domain-suggestion`, `GET /api/cases/{id}/patches`, `POST /api/validation/{id}/validate`, `GET /api/jobs/case/{id}/export/{kind}.csv`, `GET /api/jobs/case/{id}/report`, `/api/terminal/*`. The UI computes geometry analysis, domain suggestion, patches and CSV export internally; the current list is in §17.3 of `ROADMAP.md`.
 
 **2D and wedge meshes:** `mesh.dimension = "2d"` and `"wedge"` are accepted
 only with `mesh.mesh_type = "blockMesh"` (`front`/`back` patches of type

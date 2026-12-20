@@ -21,6 +21,16 @@ export const filesApi = {
       prefix || exclude ? { ...(prefix ? { prefix } : {}), ...(exclude ? { exclude } : {}) } : undefined,
     ),
 
+  /** Elenco piatto dei file di una cartella del caso (query condivisa
+   * `['geometryFiles', caseId]`: stesso tipo per ogni consumatore). */
+  listFolder: async (caseId: string, prefix: string): Promise<{ path: string; size: number }[]> => {
+    const res = await get<{ files: { path: string; size: number }[] }>(
+      `/files/${caseId}/list`,
+      prefix ? { prefix } : undefined,
+    )
+    return res.files ?? []
+  },
+
   readText: (caseId: string, relPath: string) =>
     get<{ path: string; content: string }>(`/files/${caseId}/text/${relPath}`),
 

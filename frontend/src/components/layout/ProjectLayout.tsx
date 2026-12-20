@@ -7,7 +7,7 @@ import {
 import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
 import { runsApi } from '@/api/runs'
-import { apiClient } from '@/api/client'
+import { filesApi } from '@/api/files'
 import { useProjectStore } from '@/stores/projectStore'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useProjectPersistence } from '@/hooks/useProjectPersistence'
@@ -86,12 +86,7 @@ export function ProjectLayout() {
   })
   const geometryFilesQ = useQuery({
     queryKey: ['geometryFiles', projectId],
-    queryFn: async () => {
-      const res = await apiClient.get<{ files: { path: string }[] }>(`/files/${projectId}/list`, {
-        params: { prefix: 'constant/triSurface' },
-      })
-      return res.data.files ?? []
-    },
+    queryFn: () => filesApi.listFolder(projectId!, 'constant/triSurface'),
     enabled: !!projectId,
   })
 
@@ -152,7 +147,7 @@ export function ProjectLayout() {
   const lastRun = runsQ.data?.[0]
   const physicsConfigured = Boolean((data.config as { physics?: { solver?: string } } | undefined)?.physics?.solver)
   const geometryExists = geometryFileName
-    ? (geometryFilesQ.data ? geometryFilesQ.data.some((f) => f.path.split('/').pop() === geometryFileName) : true)
+    ? (Array.isArray(geometryFilesQ.data) ? geometryFilesQ.data.some((f) => f.path.split('/').pop() === geometryFileName) : true)
     : false
   const state: Record<string, StepState | undefined> = {
     geometry: geometryExists ? 'done' : 'todo',

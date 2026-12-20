@@ -38,7 +38,12 @@ Important `.env` variables:
 | `MAX_CASE_STORAGE_MB` / `MAX_TOTAL_STORAGE_MB` | e.g. `4096` / `0` (unlimited) or a disk-based value | Storage quotas; beyond them uploads answer **507**. |
 | `RESULTS_CACHE_MAX_ENTRIES` / `RESULTS_CACHE_BUDGET_MB` | `4` / `1024` | API LRU cache for VTK meshes: bounds result memory. |
 | `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Automatic cleanup of old cases in the worker beat and interval between runs (0 = disabled; the API only does manual cleanup). |
-| `ENABLE_TERMINAL` | `false` | Whitelisted terminal, off unless needed. |
+| `ENABLE_TERMINAL` | `false` | Whitelisted terminal, off unless needed. No UI uses it. |
+| `ALLOWED_GEOMETRY_EXTENSIONS` | `.stl,.obj,.vtk,.vtp` | Geometry extensions allowed for upload and repair. |
+| `MAX_UPLOAD_MB` / `MAX_CASES` | `2048` / `100` | Single-file limit (**413**) and maximum number of cases. |
+| `JOB_TIMEOUT_SECONDS` / `JOB_RATE_LIMIT_PER_MINUTE` / `DEFAULT_PROCESSORS` | `86400` / `10` / `4` | Job timeout, maximum job starts per case per minute (**429**) and default MPI processors. |
+
+`CASE_ROOT` (default `/data/cases`) is used by the worker only and is derived in `docker-compose.yml` from `DATA_ROOT`: it is not an API setting.
 
 With `APP_ENV=production` the API **refuses to start** if `API_KEY` is empty, no
 user credential exists, or `CORS_ORIGINS` contains `*`. This is deliberate: an
@@ -246,3 +251,19 @@ release removes Python files, rebuild without cache
   `cfmesh-runtime` CI job runs `cartesianMesh` + `checkMesh` on a demo STL
   inside the final image (cfMesh is in the OpenFOAM ESI v2406 package).
 - Backups do not include `.env`: keep it separately, encrypted.
+
+## 10. Quick diagnostics
+
+| Check | Command / field | Expected result |
+|---|---|---|
+| Stack status | `docker compose ps` and `curl -fsS http://127.0.0.1:8000/api/health` | Containers `healthy`; `status: ok` (or `degraded` if the volume is not writable), `redis: true`, `worker: true`, `disk.writable: true`, `disk.low_space: false`. |
+| Queue and worker | `docker compose logs --tail=200 worker api redis` | No import errors; `cleanup_old_cases` task registered in the beat. |
+| Volume permissions | `docker compose exec api touch /data/.probe && docker compose exec api rm /data/.probe` | No error; if it fails `/api/health` reports `status: degraded`. |
+| Login and cookie | `curl -i -X POST http://127.0.0.1:8000/api/auth/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"..."}'` | `Set-Cookie: ofweb_session=...; HttpOnly; SameSite=Lax` and `ofweb_csrf`; with `SESSION_COOKIE_SECURE=true` HTTPS is required. |
+| Structured errors | JSON body of 4xx/5xx responses | `{detail, message, code, params}`; use `code` for diagnostics and automation. |
+| JSON logs | `LOG_FORMAT=json` | One JSON line per event with `request_id`; `X-Request-ID` echoed in the response header. |
+| Cleanup and DB | `POST /api/cases/cleanup?ttl_days=30` (admin), `ls -l /data/webui.db` | Old cases removed (those with an active job skipped); `webui.db` present when `DATABASE_ENABLED=true`. |
+
+For the full HTTP check run `python3 scripts/real_machine_check.py --stl
+examples/cubo.stl --mesh cfMesh --cleanup` (14 checks, report in `reports/`);
+it requires a running stack and credentials in `.env`.

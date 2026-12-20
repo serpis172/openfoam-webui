@@ -42,7 +42,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
   // viewport continuava a chiedere il file e riceveva 404.
   const geometryFilesQ = useQuery({
     queryKey: ['geometryFiles', projectId],
-    queryFn: () => filesApi.list(projectId, 'constant/triSurface'),
+    queryFn: () => filesApi.listFolder(projectId, 'constant/triSurface'),
     enabled: !!projectId,
     refetchInterval: pollWhileVisible(5000),
   })
@@ -55,8 +55,8 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
     ? true
     : geometryFilesQ.isPending
       ? false
-      : geometryFilesQ.data
-        ? geometryFilesQ.data.files.some((f) => f.path.split('/').pop() === geometryFileName)
+      : Array.isArray(geometryFilesQ.data)
+        ? geometryFilesQ.data.some((f) => f.path.split('/').pop() === geometryFileName)
         : true
   const stlSource = geometryFile ?? (geometryFileName && geometryAvailable ? filesApi.downloadUrl(projectId, `constant/triSurface/${encodeURIComponent(geometryFileName)}`) : null)
   const showMeshPreview = isMesh && meshReport.data?.hasPreview

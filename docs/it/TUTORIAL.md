@@ -18,9 +18,11 @@ vicino all'origine, con direzione del flusso lungo **+X**. Se il modello è in m
 
 ## 1. Crea il progetto
 
-Dopo il login (se `AUTH_PASSWORD` e' impostata) in dashboard premi **Nuovo Progetto**, scegli nome e solver
-(`simpleFoam` per lo stazionario incomprimibile). Più avanti la card mostrerà una miniatura automatica del campo
-di pressione. La ricerca in dashboard e' ritardata (~250 ms) e la vista griglia/lista viene ricordata.
+Dopo il login (se `AUTH_PASSWORD` e' impostata) in dashboard premi **Nuovo Progetto**, scegli il nome, il
+**template** (es. *Internal Flow* o *External Aero*) e il solver proposto dal template (`simpleFoam` per lo
+stazionario incomprimibile). Il template precompila solver, condizioni al contorno, mesh e parametri di run
+iniziali, che potrai rivedere nei passi successivi. Più avanti la card mostrerà una miniatura automatica del
+campo di pressione. La ricerca in dashboard e' ritardata (~250 ms) e la vista griglia/lista viene ricordata.
 
 ![Dashboard](images/01-dashboard.png)
 
@@ -65,7 +67,8 @@ non-ortogonalità, skewness e aspect ratio. Un riquadro rosso significa mesh inu
 ## 4. Fisica
 
 **Fisica**: stazionario · incomprimibile · isotermo · k-ω SST · materiale *aria*. Per un corpo riscaldato scegli
-*Heat Transfer* con *comprimibile* (seleziona `buoyantSimpleFoam`).
+*Heat Transfer*: il solver suggerito diventa `buoyantSimpleFoam` (i solver buoyant accettano solo Aria in questa
+versione). `interFoam` e' nel backend ma non ancora selezionabile dalla UI.
 
 ![Fisica](images/05-fisica.png)
 

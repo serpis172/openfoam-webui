@@ -2,16 +2,18 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }))
+
 vi.mock('@/api/client', () => ({
-  apiClient: { get: vi.fn(), put: vi.fn() },
+  apiClient: { get: mocks.get, put: mocks.put },
+  get: async (url: string, params?: Record<string, unknown>) => (await mocks.get(url, { params })).data,
 }))
 
-import { apiClient } from '@/api/client'
 import { useProjectPersistence } from '@/hooks/useProjectPersistence'
 import { useWizardStore } from '@/stores/wizardStore'
 
-const get = vi.mocked(apiClient.get)
-const put = vi.mocked(apiClient.put)
+const get = mocks.get
+const put = mocks.put
 
 const SAVED = { version: 1, geometryFileName: 'wing.stl' }
 const DEBOUNCE_WAIT = { timeout: 4000 }

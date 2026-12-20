@@ -8,7 +8,7 @@ interattiva (OpenAPI) e' su `/docs`; in produzione (`APP_ENV=production`)
 
 Tutte le rotte tranne `/api/health` e `/api/auth/*` richiedono l'autenticazione:
 
-* **Browser** — login con cookie di sessione `ofw_session` (HttpOnly,
+* **Browser** — login con cookie di sessione `ofweb_session` (HttpOnly,
   `SameSite=Lax`, `Secure` con `SESSION_COOKIE_SECURE=true`). La UI usa solo il
   cookie; la chiave API non viene mai inclusa nel bundle JavaScript.
 * **Script e CI** — header `X-API-Key: <API_KEY>` su ogni richiesta HTTP. La
@@ -29,21 +29,36 @@ Ogni errore HTTP ha lo stesso corpo JSON:
 }
 ```
 
-* `detail` e `message` contengono lo stesso testo (italiano, per compatibilita'
+* `detail` e `message` contengono lo stesso testo (italiano, per compatibilità
   con i client esistenti).
-* `code` e' stabile e indipendente dalla lingua: il frontend lo traduce in
-  italiano o inglese. I codici principali sono `auth.required`,
-  `auth.not_configured`, `auth.invalid_credentials`, `auth.rate_limited`,
-  `auth.disabled`, `auth.session_revoked`, `csrf.blocked`, `case.not_found`,
-  `case.forbidden`, `case.forbidden_owner`, `job.forbidden`, `admin.required`,
-  `file.not_found`, `file.too_large`, `storage.quota_exceeded`,
-  `config.invalid`, `user.exists`, `user.not_found`, `error`.
+* `code` e' stabile e indipendente dalla lingua. Il frontend traduce i codici
+  presenti in `frontend/src/lib/apiErrors.ts` (circa 20); per gli altri mostra
+  il `detail` italiano (finding F7 del 17° ciclo in `ROADMAP.md`).
 * `params` porta i valori utili alla UI (per esempio `retry_after` nel rate
   limit, `patches` quando una boundary condition cita una patch inesistente).
 * Gli errori di validazione Pydantic rispondono **422** con
   `{"detail": [{loc, msg, type}, …]}` e il campo `errors` non e' ripetuto.
 
-Altri codici stabili: `case.busy` (409 caso occupato da un job), `job.rate_limited` (429 troppi avvii), `run.not_found`, `run.running`, `log.not_found`, `geometry.not_found`, `geometry.extension`, `file.readonly`, `terminal.disabled`, `terminal.forbidden`, `path.invalid`, `results.not_found`, `results.invalid`, `file.unreadable`.
+Codici stabili emessi dal backend, raggruppati per area:
+
+* **Autenticazione e utenti**: `auth.required`, `auth.not_configured`,
+  `auth.invalid_credentials`, `auth.rate_limited`, `auth.disabled`,
+  `auth.session_revoked`, `admin.required`, `csrf.blocked`, `user.exists`,
+  `user.not_found`.
+* **Casi e configurazione**: `case.not_found`, `case.forbidden`,
+  `case.forbidden_owner`, `case.busy`, `case.exists`, `case.invalid_id`,
+  `case.json.missing`, `case.max_reached`, `config.invalid`, `config.missing`,
+  `config.readonly`, `template.invalid`, `validation.error`.
+* **File e geometria**: `file.not_found`, `file.too_large`, `file.invalid`,
+  `file.invalid_path`, `file.readonly`, `file.unreadable`,
+  `storage.quota_exceeded`, `path.invalid`, `geometry.extension`,
+  `geometry.invalid`, `geometry.not_found`.
+* **Job, run e risultati**: `job.forbidden`, `job.rate_limited`, `run.not_found`,
+  `run.running`, `run.archive_unreadable`, `log.not_found`,
+  `forces.invalid_reference`, `results.not_found`, `results.invalid`,
+  `terminal.disabled`, `terminal.forbidden`.
+* **Generici**: `error` (500 con messaggio generico; lo stack trace resta nei
+  log del server).
 
 Codici HTTP usati di frequente: **400** richiesta non valida, **401**
 autenticazione mancante o scaduta, **403** accesso negato o CSRF, **404** caso,
@@ -60,7 +75,7 @@ token doppio: cookie `ofweb_csrf` e header `X-CSRF-Token` con lo stesso valore.
 Il browser lo fa da solo dopo il login; per gli script basta `X-API-Key`.
 
 Il login e' limitato per combinazione **IP + username** con backoff
-progressivo. Dietro un reverse proxy configuara `TRUSTED_PROXIES` (IP o CIDR):
+progressivo. Dietro un reverse proxy configura `TRUSTED_PROXIES` (IP o CIDR):
 solo se la connessione arriva da un proxy fidato l'API usa `X-Forwarded-For`
 per ottenere l'IP reale del client.
 
@@ -76,8 +91,8 @@ per ottenere l'IP reale del client.
 
 | Metodo e percorso | Descrizione |
 |---|---|
-| `GET /api/auth/mode` | `{required, username, session_ttl_hours, store}`. `required` e' vero se `API_KEY` e' impostata o esiste almeno un account; `store` indica dove stanno gli utenti (`local`). |
-| `POST /api/auth/login` | `{username, password}`. Imposta i cookie `ofw_session` e `ofweb_csrf` e risponde `{authenticated, username, role, expires_at}`. **401** `auth.invalid_credentials`, **429** `auth.rate_limited` con `Retry-After`, **409** `auth.not_configured` se non esiste alcuna password. |
+| `GET /api/auth/mode` | `{required, username, session_ttl_hours, store}`. `required` e' vero se `API_KEY` e' impostata o esiste almeno un account; `store` indica il deposito delle sessioni (`redis` oppure `memory`, fallback in memoria quando Redis non e' disponibile). Gli utenti sono sempre in `DATA_ROOT/users.json`. |
+| `POST /api/auth/login` | `{username, password}`. Imposta i cookie `ofweb_session` e `ofweb_csrf` e risponde `{authenticated, username, role, expires_at}`. **401** `auth.invalid_credentials`, **429** `auth.rate_limited` con `Retry-After`, **409** `auth.not_configured` se non esiste alcuna password. |
 | `POST /api/auth/logout` | Revoca la sessione in Redis e cancella i cookie. |
 | `GET /api/auth/session` | Sempre **200**: `{authenticated, username, role, expires_at, required}`. Se l'account e' stato disattivato, eliminato o la password e' cambiata, `authenticated` e' `false`. |
 | `GET /api/users/` | Solo amministratori. `{users: [{username, role, disabled, created_at}]}`. |
@@ -156,11 +171,13 @@ se un job e' in corso; la sola analisi resta permessa.
 | `GET /api/jobs/case/{id}/log/{log_name}?tail=&q=` | Coda di un log. Con `q` restituisce solo le righe che contengono la stringa (case-insensitive) dentro la coda analizzata, con `matches` e `scanned`. |
 | `GET /api/jobs/case/{id}/log/{log_name}/download` | Scarica il log intero. |
 | `GET /api/jobs/case/{id}/export/{kind}.csv` | CSV scaricabile: `kind` = `forces` oppure `residuals`. **404** per altri valori. |
-| `GET /api/jobs/case/{id}/forces` | Coefficienti nel tempo. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis` (default dal caso). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Con forza risultante nulla il centro di pressione e' `null`. **422** per assi non validi o area/corda non positive. |
+| `GET /api/jobs/case/{id}/forces` | Coefficienti nel tempo. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis` (`velocity` e `rho` hanno default dal caso; `area` e `chord` hanno default **1.0** se non passati). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. Con forza risultante nulla il centro di pressione e' `null`. **422** per assi non validi o area/corda non positive (`forces.invalid_reference`). |
 | `GET /api/jobs/case/{id}/compare?run_a=&run_b=` | Confronto tra due run archiviate in `postProcessing/runs/<job_id>.json`: residui e forze pronti per i grafici. **404** se una run non esiste o non ha un archivio. |
 | `GET /api/jobs/case/{id}/report` | Report JSON dell'ultima run (o `report: null` se non ancora prodotta). |
+
+Endpoint presenti nell'API ma **senza un consumatore nella UI**: `GET /api/cases/{id}/geometry`, `POST /api/cases/{id}/geometry/repair`, `POST /api/cases/{id}/domain-suggestion`, `GET /api/cases/{id}/patches`, `POST /api/validation/{id}/validate`, `GET /api/jobs/case/{id}/export/{kind}.csv`, `GET /api/jobs/case/{id}/report`, `/api/terminal/*`. La UI calcola internamente analisi geometria, dominio, patch ed export CSV; l'elenco aggiornato e' nel §17.3 del `ROADMAP.md`.
 | `GET /api/jobs/case/{id}/mesh-report` | Report JSON della mesh (`cells`, `max_non_orthogonality`, `mesh_valid`, `quality_issues`). |
-| `GET /api/jobs/case/{id}/report/export` | Report PDF del caso: mesh, boundary condition, residui e Cd/Cl/Cm. |
+| `GET /api/jobs/case/{id}/report/export` | Report PDF del caso: mesh, boundary condition, residui e Cd/Cl/Cm (usa area e corda = 1.0 salvo diversa indicazione). |
 
 **Mesh 2D e wedge:** `mesh.dimension = "2d"` e `"wedge"` sono accettati solo con
 `mesh.mesh_type = "blockMesh"` (patch `front`/`back` di tipo `empty` o

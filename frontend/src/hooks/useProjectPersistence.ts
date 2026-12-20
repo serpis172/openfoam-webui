@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiClient, formatApiError } from '@/api/client'
+import { filesApi } from '@/api/files'
 import { useWizardStore, type PersistedState } from '@/stores/wizardStore'
 import { defaultBoundaryConditions } from '@/lib/availablePatches'
 
@@ -123,10 +124,8 @@ export function useProjectPersistence(projectId: string | undefined) {
       // completato, file cancellato): chiederlo al viewport dava 404.
       let stlNames: string[] | null = null
       try {
-        const res = await apiClient.get<{ files: { path: string }[] }>(`/files/${projectId}/list`, {
-          params: { prefix: 'constant/triSurface' },
-        })
-        stlNames = (res.data.files ?? [])
+        const files = await filesApi.listFolder(projectId, 'constant/triSurface')
+        stlNames = files
           .map((f) => f.path.split('/').pop()!)
           .filter((name) => name.toLowerCase().endsWith('.stl'))
       } catch { /* elenco non disponibile: si usa lo stato salvato */ }

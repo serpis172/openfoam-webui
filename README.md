@@ -21,8 +21,8 @@
 
 ## Highlights
 
-- **Three-panel workspace** — step tree · persistent 3D viewport · properties. Per-project state is saved on the server and survives reloads.
-- **Geometry intelligence** — STL analysis with watertight check and one-click repair, Reynolds number, turbulence-model suggestion, first-cell height for a target y⁺, a safe computational domain and a safe `locationInMesh` (the seed point whose wrong value used to cause empty meshes).
+- **Three-panel workspace** — step tree · persistent 3D viewport · properties. Per-project state is saved on the server and survives reloads; named patch selections and refinement regions can be picked in the 3D viewport.
+- **Geometry intelligence** — STL analysis with watertight check and one-click repair, Reynolds number, turbulence-model suggestion, first-cell height for a target y⁺, a safe computational domain and a safe `locationInMesh` (the seed point whose wrong value used to cause empty meshes). Geometry extensions are configurable (`ALLOWED_GEOMETRY_EXTENSIONS`, default `.stl,.obj,.vtk,.vtp`); preview, repair and full analysis are STL-only. Open gaps found by the 17th-cycle audit are listed in [`ROADMAP.md`](ROADMAP.md) §17.
 - **Robust meshing** — `blockMesh`, `snappyHexMesh` and `cfMesh` (`cartesianMesh`, internal or external domain); cfMesh ships with the OpenFOAM ESI v2406 package (`openfoam2406-default`), `worker/Dockerfile` checks `cartesianMesh -help` at build time, and the `cfmesh-runtime` CI job runs `cartesianMesh` + `checkMesh` on a demo STL inside the final worker image; cfMesh is verified at runtime, not only at build. Degenerate meshes (0 cells, inverted cells) are reported as `mesh_valid: false` with an actionable message, never a 500.
 - **Live monitoring** — WebSocket stream of logs and *initial* residuals with an application heartbeat (ping every 20 s, reconnect on timeout); automatic fallback to polling.
 - **Resource monitor** — dashboard card with CPU usage per core and per physical package (multi-CPU), RAM, GPU(s) (utilisation, VRAM, temperature, power) and disk space of `DATA_ROOT` (`GET /api/meta/resources`).
@@ -54,7 +54,7 @@ Open <http://localhost:8000>. Windows: use WSL2 + Docker Desktop (see the [manua
 | Production deployment (TLS, backup/restore, rotation, quota) | [docs/en/DEPLOY.md](docs/en/DEPLOY.md) | [docs/it/DEPLOY.md](docs/it/DEPLOY.md) |
 
 Engineering logs (single language): [`ROADMAP.md`](ROADMAP.md) (IT, current status and open work), [`CHANGELOG.md`](CHANGELOG.md),
-and the history archive in [`docs/archive/`](docs/archive/) (roadmap cycles 1–14, old remediation prompts and meshing notes).
+and the history archive in [`docs/archive/`](docs/archive/) (roadmap cycles 1–15, old remediation prompts and meshing notes).
 
 ## License and security
 

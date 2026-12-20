@@ -4,7 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 
 ## [Unreleased]
 
+### Fixed
+- **Crash del viewport dopo l'upload geometria (20/12/2026)**
+  - `ProjectViewport` e `ProjectLayout` condividevano la query `['geometryFiles', caseId]` con forme diverse (`{files}` contro array): dopo l'upload il viewport andava in errore con `can't access property "some", D.data.files is undefined`.
+  - Aggiunto `filesApi.listFolder(caseId, prefix)` in `frontend/src/api/files.ts` (ritorna sempre `{path, size}[]`), usato da `ProjectViewport`, `ProjectLayout` e `useProjectPersistence`; guard `Array.isArray` nel viewport; test di regressione in `ProjectViewport.test.tsx` e mock aggiornato in `useProjectPersistence.test.ts`.
+
 ### Added
+- **17° ciclo — Audit, pulizia e documentazione (20/12/2026)**
+  - Audit statico completo di backend, worker, frontend, script, CI e documentazione con 16 finding classificati (7 P1 funzionali, 8 P2 contratti/pulizia, 1 P3 minore) e piano a fasi in `ROADMAP.md` §17.
+  - Documentazione IT/EN riscritta e allineata al codice: manuale utente, tutorial, architettura, API e deploy; corretti cookie `ofweb_session`, `store` di `/api/auth/mode` (`redis|memory`), sezione duplicata in ARCHITECTURE, selezioni nominate e template, formati geometria, default forze/export, elenco codici errore, archivio cicli 1–15.
+  - `backend/tests/test_docs.py` esteso con i nuovi controlli (cookie/store, sezioni non duplicate, codici errore, sezione 17 della ROADMAP).
 - **16° ciclo — Monitoraggio risorse e Fasi A–C del debito tecnico (19/12/2026)**
   - **Monitoraggio risorse**: `GET /api/meta/resources` (`backend/app/resources.py`) con CPU per core,
     totale e package fisici (multi-CPU), temperatura/potenza (hwmon/RAPL), RAM, GPU NVIDIA (`nvidia-smi`)

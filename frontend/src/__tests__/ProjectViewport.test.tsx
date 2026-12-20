@@ -48,6 +48,7 @@ vi.mock('@/api/files', () => ({
   filesApi: {
     downloadUrl: vi.fn(() => '/api/files/c1/download/wing.stl'),
     list: vi.fn(),
+    listFolder: vi.fn(),
   },
 }))
 
@@ -59,7 +60,7 @@ import { useViewportStore } from '@/stores/viewportStore'
 
 const report = vi.mocked(meshApi.report)
 const downloadUrl = vi.mocked(filesApi.downloadUrl)
-const listFiles = vi.mocked(filesApi.list)
+const listFiles = vi.mocked(filesApi.listFolder)
 
 function renderViewport(section = 'geometry') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -91,7 +92,7 @@ describe('ProjectViewport', () => {
       geometryValidation: null,
     })
     report.mockResolvedValue({ status: 'not_generated', hasPreview: false, issues: [] })
-    listFiles.mockResolvedValue({ files: [{ path: 'constant/triSurface/wing.stl', size: 100 }] })
+    listFiles.mockResolvedValue([{ path: 'constant/triSurface/wing.stl', size: 100 }])
   })
   afterEach(cleanup)
 
@@ -157,7 +158,7 @@ describe('ProjectViewport', () => {
   })
 
   it('se lo STL non e\' più nel caso mostra lo stato vuoto senza chiedere il file', async () => {
-    listFiles.mockResolvedValue({ files: [] })
+    listFiles.mockResolvedValue([])
     useWizardStore.getState().setGeometryFileName('wing.stl')
     renderViewport()
 
@@ -218,5 +219,26 @@ describe('ProjectViewport', () => {
 
     await waitFor(() => expect(report).toHaveBeenCalledWith('c1'))
     expect(screen.getByText('Nessuna geometria')).toBeTruthy()
+  })
+
+  it('accetta la lista geometrie già in cache come array (stessa query di ProjectLayout)', async () => {
+    // Regressione: ProjectLayout e ProjectViewport condividono la chiave
+    // ['geometryFiles', id]. Con forme diverse in cache il viewport leggeva
+    // `.files` da un array (undefined.some) e l'ErrorBoundary lo spegneva.
+    useWizardStore.getState().setGeometryFileName('wing.stl')
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['geometryFiles', 'c1'], [{ path: 'constant/triSurface/wing.stl', size: 100 }])
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/projects/c1/geometry']}>
+          <Routes>
+            <Route path="/projects/:projectId/:section" element={<ProjectViewport projectId="c1" />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+
+    expect(await screen.findByText('modello stl')).toBeTruthy()
+    expect(downloadUrl).toHaveBeenCalledWith('c1', 'constant/triSurface/wing.stl')
   })
 })

@@ -18,9 +18,11 @@ your model is in millimetres, scale it by 0.001 in your CAD first (the analysis 
 
 ## 1. Create the project
 
-On the dashboard click **Nuovo Progetto**, give it a name and a solver
-(`simpleFoam` for steady incompressible). The card later shows an automatic
-thumbnail of the pressure field.
+On the dashboard click **Nuovo Progetto**, give it a name, choose a **template**
+(e.g. *Internal Flow* or *External Aero*) and accept the solver proposed by the
+template (`simpleFoam` for steady incompressible). The template presets solver,
+boundary conditions, mesh and initial run parameters, which you can review in the
+following steps. The card later shows an automatic thumbnail of the pressure field.
 
 ![Dashboard](images/01-dashboard.png)
 
@@ -70,7 +72,9 @@ aspect ratio. A red box means the mesh is unusable — read the reason before go
 ## 4. Physics
 
 **Fisica**: steady · incompressible · isothermal · k-ω SST · material *air*. For a heated
-body choose *Heat Transfer* with *compressible* (this selects `buoyantSimpleFoam`).
+body choose *Heat Transfer*: the suggested solver becomes `buoyantSimpleFoam` (buoyant
+solvers accept Air only in this version). `interFoam` exists in the backend but is not
+yet selectable from the UI.
 
 ![Physics](images/05-fisica.png)
 

@@ -190,6 +190,11 @@ STALE_PHRASES = (
     "non e' ancora stato verificato",
     "la prima verifica su una run reale e' ancora da fare",
     "the first real-run verification is still",
+    "ofw_session",
+    "non sono precompilate",
+    "not pre-filled",
+    "non ci sono selezioni nominate",
+    "no named selections",
 )
 
 
@@ -241,8 +246,9 @@ def test_roadmap_is_compact_and_links_archives():
     assert "Fase F" in text and "completata (18/12/2026)" in text
 
     archives = sorted((ROOT / "docs" / "archive").glob("ROADMAP-*.md"))
-    assert len(archives) >= 2
+    assert len(archives) >= 3
     assert any("1-10" in p.name for p in archives)
+    assert any("15" in p.name for p in archives)
     for archive in archives:
         assert archive.name in text, f"{archive.name} non e' linkato in ROADMAP.md"
         assert archive.stat().st_size > 1000
@@ -432,3 +438,50 @@ def test_phase16_resources_observability_and_ci_are_documented():
     assert len(roadmap.encode("utf-8")) < 60 * 1024
     assert "16.4 Esito del 16° ciclo" in roadmap
     assert "Fasi A, B e C completate" in roadmap
+
+
+# ------------------------------------------------------------------ 17° ciclo
+
+
+def test_phase17_docs_match_code_and_roadmap():
+    """17° ciclo: cookie/store reali, niente sezioni duplicate, codici errore, ROADMAP."""
+    for doc in ("docs/it/API.md", "docs/en/API.md"):
+        text = read(doc)
+        assert "ofweb_session" in text, f"cookie reale mancante in {doc}"
+        assert "ofw_session" not in text, f"cookie sbagliato in {doc}"
+        assert "`redis`" in text and "`memory`" in text, f"store sessioni mancante in {doc}"
+        for code in (
+            "case.busy",
+            "case.max_reached",
+            "config.missing",
+            "file.invalid_path",
+            "forces.invalid_reference",
+            "geometry.extension",
+            "job.rate_limited",
+            "run.archive_unreadable",
+            "template.invalid",
+            "terminal.disabled",
+        ):
+            assert code in text, f"codice {code!r} mancante in {doc}"
+
+    it_arch = read("docs/it/ARCHITECTURE.md")
+    en_arch = read("docs/en/ARCHITECTURE.md")
+    assert it_arch.count("### Persistenza dello stato") == 1
+    assert en_arch.count("### State persistence") == 1
+    assert "ofweb_session" in it_arch and "ofweb_session" in en_arch
+    assert "redis" in it_arch and "memory" in it_arch
+    for doc, needle in (
+        ("docs/it/README.md", "Selezioni nominate"),
+        ("docs/en/README.md", "Named patch selections"),
+        ("docs/it/README.md", "precompilano solver"),
+        ("docs/en/README.md", "preset solver"),
+        ("docs/it/README.md", "ALLOWED_GEOMETRY_EXTENSIONS"),
+        ("docs/en/README.md", "ALLOWED_GEOMETRY_EXTENSIONS"),
+    ):
+        assert needle in read(doc), f"{needle!r} manca in {doc}"
+
+    roadmap = read("ROADMAP.md")
+    assert "## 17° ciclo" in roadmap
+    assert "17.1 Esito immediato" in roadmap
+    assert "listFolder" in roadmap
+    assert "ROADMAP-cycles-15.md" in roadmap
