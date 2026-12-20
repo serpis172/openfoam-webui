@@ -42,7 +42,7 @@ export function ForcesCard({ projectId }: { projectId: string }) {
     enabled: !!projectId,
     staleTime: 30000,
   })
-  const stlFile = ((caseQ.data?.config as { mesh?: { stl_file?: string } } | undefined)?.mesh?.stl_file) || ''
+  const stlFile = ((caseQ.data?.config as { mesh?: { stl_file?: string } } | null | undefined)?.mesh?.stl_file) || ''
   const geometryQ = useQuery({
     queryKey: ['geometryStats', projectId, stlFile],
     queryFn: () => geometryApi.stats(projectId, stlFile || undefined),

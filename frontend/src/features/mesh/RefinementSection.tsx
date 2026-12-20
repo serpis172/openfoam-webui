@@ -66,10 +66,13 @@ export function RefinementSection({ settings, onChange }: Props) {
     onChange({ refinementBoxes: settings.refinementBoxes.filter((_, i) => i !== index) })
   }
 
-  if (settings.meshType !== 'snappyHexMesh') return null
+  // blockMesh ignora superficie, raffinamenti e layer: nessun controllo.
+  if (settings.meshType === 'blockMesh') return null
+  const isSnappy = settings.meshType === 'snappyHexMesh'
 
   return (
     <>
+      {isSnappy && (
       <div className="space-y-2">
         <label className="block text-sm font-medium">{t('Punto di seed nel fluido (location in mesh)')}</label>
         <input
@@ -94,6 +97,7 @@ export function RefinementSection({ settings, onChange }: Props) {
           )
         })()}
       </div>
+      )}
 
       <div>
         <label htmlFor="mesh-surface-refinement" className="block text-sm font-medium mb-2">
@@ -108,6 +112,21 @@ export function RefinementSection({ settings, onChange }: Props) {
           className="w-full"
         />
       </div>
+
+      {isSnappy && (
+        <div>
+          <label htmlFor="mesh-volume-refinement" className="block text-sm font-medium mb-2">
+            {t('Raffinamento volume: livello {level}', { level: settings.volumeRefinement })}
+          </label>
+          <input
+            id="mesh-volume-refinement"
+            type="range" min="0" max="6" step="1"
+            value={settings.volumeRefinement}
+            onChange={(e) => onChange({ volumeRefinement: parseInt(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+      )}
 
       <div className="border rounded-xl p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -152,7 +171,14 @@ export function RefinementSection({ settings, onChange }: Props) {
             <div className="flex-1 text-xs text-muted-foreground pt-4">
               ≈ {round(cellSizeAtLevel(avgBase, d.level) * 1000, 2)} mm
             </div>
-            <Button variant="ghost" size="icon" onClick={() => removeRefinementDistance(i)} className="mt-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => removeRefinementDistance(i)}
+              className="mt-4"
+              aria-label={t('Rimuovi fascia {n}', { n: i + 1 })}
+              title={t('Rimuovi fascia {n}', { n: i + 1 })}
+            >
               <Trash2 className="w-4 h-4 text-destructive" />
             </Button>
           </div>
@@ -191,7 +217,13 @@ export function RefinementSection({ settings, onChange }: Props) {
                   title={t('Livello')}
                 />
               </div>
-              <Button variant="ghost" size="icon" onClick={() => removeRefinementBox(i)}>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => removeRefinementBox(i)}
+                aria-label={t('Rimuovi box {n}', { n: i + 1 })}
+                title={t('Rimuovi box {n}', { n: i + 1 })}
+              >
                 <Trash2 className="w-4 h-4 text-destructive" />
               </Button>
             </div>

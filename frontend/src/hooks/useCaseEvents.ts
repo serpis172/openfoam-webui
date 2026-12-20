@@ -14,6 +14,16 @@ const FATAL_KEYS: Record<number, string> = {
   4404: 'Eventi live disattivati: caso non trovato.',
 }
 
+interface WsMessage {
+  type?: string
+  residuals?: Residuals
+  logs?: { tail?: string[] }[]
+  lines?: string[]
+  values?: Record<string, number[]>
+  state?: string
+  step?: string
+}
+
 export interface CaseEvents {
   /** true se la WebSocket e' connessa: la UI puo' ridurre il polling */
   connected: boolean
@@ -56,18 +66,25 @@ export function useCaseEvents(caseId: string | undefined): CaseEvents {
       }
 
       ws.onmessage = (ev) => {
-        let msg: any
-        try { msg = JSON.parse(ev.data) } catch { return }
+        let msg: WsMessage
+        try { msg = JSON.parse(ev.data) as WsMessage } catch { return }
+        // Heartbeat applicativo: il pong parte fuori dall'updater di setState
+        // (in StrictMode l'updater gira due volte e il pong veniva inviato
+        // due volte).
+        if (msg.type === 'ping') {
+          ws?.send(JSON.stringify({ type: 'pong' }))
+          return
+        }
         setState((s) => {
           switch (msg.type) {
             case 'snapshot':
               return {
                 ...s,
                 residuals: msg.residuals ?? {},
-                lines: (msg.logs ?? []).flatMap((l: any) => l.tail ?? []).slice(-MAX_LINES),
+                lines: (msg.logs ?? []).flatMap((l) => l.tail ?? []).slice(-MAX_LINES),
               }
             case 'log':
-              return { ...s, lines: [...s.lines, ...msg.lines].slice(-MAX_LINES) }
+              return { ...s, lines: [...s.lines, ...(msg.lines ?? [])].slice(-MAX_LINES) }
             case 'residuals': {
               const next = { ...s.residuals }
               for (const [field, values] of Object.entries<number[]>(msg.values ?? {})) {
@@ -76,14 +93,10 @@ export function useCaseEvents(caseId: string | undefined): CaseEvents {
               return { ...s, residuals: next }
             }
             case 'step':
-              return { ...s, step: msg.state === 'started' ? msg.step : s.step }
+              return { ...s, step: msg.state === 'started' ? (msg.step ?? null) : s.step }
             case 'done':
             case 'mesh':
               return { ...s, lastEvent: { type: msg.type, at: Date.now() } }
-            case 'ping':
-              // heartbeat applicativo: risponde subito al ping del server
-              ws?.send(JSON.stringify({ type: 'pong' }))
-              return s
             default:
               return s
           }
@@ -110,7 +123,7 @@ export function useCaseEvents(caseId: string | undefined): CaseEvents {
       if (timer) clearTimeout(timer)
       ws?.close()
     }
-  }, [caseId])
+  }, [caseId, t])
 
   return state
 }

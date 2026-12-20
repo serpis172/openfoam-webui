@@ -129,6 +129,26 @@ def test_forces_defaults_come_dal_caso_anche_nel_pdf():
     assert b"corda=2" in pdf.content
 
 
+def test_geometry_repair_rispetta_il_lock_del_caso(monkeypatch):
+    from contextlib import contextmanager
+
+    import app.routers.cases as cases_router
+    from app.errors import ApiError
+
+    @contextmanager
+    def busy(*_args, **_kwargs):
+        raise ApiError(409, "case.busy", "Simulazione già in corso su questo caso")
+        yield
+
+    monkeypatch.setattr(cases_router, "case_write_lock", busy)
+    case_id = create_case("repair lock")
+
+    response = client.post(f"/api/cases/{case_id}/geometry/repair")
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "case.busy"
+
+
 def test_corrupt_case_json_is_a_clear_500():
     case_id = create_case()
     (settings.cases_root / case_id / "case.json").write_text("{rotto")

@@ -57,8 +57,8 @@ export const projectsApi = {
 
   summary: (): Promise<CasesSummary> => get<CasesSummary>('/cases/summary'),
 
-  get: async (id: string): Promise<{ meta: Project; config: any }> => {
-    const res = await get<{ meta: RawCaseMeta; config: any }>(`/cases/${id}`)
+  get: async (id: string): Promise<{ meta: Project; config: unknown }> => {
+    const res = await get<{ meta: RawCaseMeta; config: unknown }>(`/cases/${id}`)
     return { meta: normalizeProject(res.meta), config: res.config }
   },
 
@@ -80,11 +80,8 @@ export const projectsApi = {
     return normalizeProject(res)
   },
 
-  updateConfig: (id: string, config: any) =>
+  updateConfig: (id: string, config: Record<string, unknown>) =>
     post<{ status: string }>(`/cases/${id}/config`, config),
-
-  validate: (id: string) =>
-    post<{ valid: boolean; errors: string[]; warnings: string[] }>(`/validation/${id}/validate`),
 
   share: async (id: string, users: string[]): Promise<Project> => {
     const res = await put<RawCaseMeta>(`/cases/${id}/share`, { users })

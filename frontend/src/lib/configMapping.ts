@@ -238,7 +238,16 @@ export function buildCaseConfig(input: {
   // Se l'utente ha configurato function objects dal pannello, usali cosi'
   // come sono; altrimenti mantieni il comportamento precedente
   // (forces automatico sulle pareti, wallHeatFlux per i solver termici).
-  let functionObjects: any[]
+  interface MappedFunctionObject {
+    type: string
+    name: string
+    patches: string[]
+    fields: string[]
+    rho?: number
+    origin?: number[]
+    probe_locations?: unknown[]
+  }
+  let functionObjects: MappedFunctionObject[]
   if (input.functionObjects && input.functionObjects.length > 0) {
     functionObjects = input.functionObjects.map(fo => ({
       type: fo.type,

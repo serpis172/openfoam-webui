@@ -20,6 +20,7 @@ import { pollWhileVisible } from '@/lib/polling'
 import { cn } from '@/lib/utils'
 import { useI18n } from '@/i18n'
 import { useAuthStore } from '@/stores/authStore'
+import type { Run } from '@/types/run'
 import { ShareDialog } from './ShareDialog'
 
 type StepState = 'done' | 'warn' | 'todo' | 'busy'
@@ -82,7 +83,7 @@ export function ProjectLayout() {
   const meshQ = useQuery({ queryKey: ['meshReport', projectId], queryFn: () => meshApi.report(projectId!), enabled: !!projectId })
   const runsQ = useQuery({
     queryKey: ['runs', projectId], queryFn: () => runsApi.list(projectId!), enabled: !!projectId,
-    refetchInterval: pollWhileVisible((q) => ((q.state.data as any[] | undefined)?.some((r) => !['completed', 'failed', 'cancelled'].includes(r.status)) ? 3000 : 10000)),
+    refetchInterval: pollWhileVisible((q) => ((q.state.data as Run[] | undefined)?.some((r) => !['completed', 'failed', 'cancelled'].includes(r.status)) ? 3000 : 10000)),
   })
   const geometryFilesQ = useQuery({
     queryKey: ['geometryFiles', projectId],

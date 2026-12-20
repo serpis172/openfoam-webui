@@ -4,9 +4,14 @@
  * `document.hidden` vero restituiamo `false` e nessuna richiesta parte.
  * Quando la scheda torna visibile, `refetchOnWindowFocus` (attivo di
  * default) riprende subito gli aggiornamenti. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+/** Forma minima di una query usata dal polling: compatibile con qualsiasi
+ *  Query<Data> di TanStack senza rendere la funzione invariante sul tipo. */
+export interface PollingQuery {
+  state: { data?: unknown }
+}
+
 export function pollWhileVisible(
-  interval: number | ((query: any) => number | false),
-): (query: any) => number | false {
+  interval: number | ((query: PollingQuery) => number | false),
+): (query: PollingQuery) => number | false {
   return (query) => (document.hidden ? false : typeof interval === 'function' ? interval(query) : interval)
 }

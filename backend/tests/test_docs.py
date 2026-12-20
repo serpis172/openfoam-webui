@@ -485,3 +485,29 @@ def test_phase17_docs_match_code_and_roadmap():
     assert "17.1 Esito immediato" in roadmap
     assert "listFolder" in roadmap
     assert "ROADMAP-cycles-15.md" in roadmap
+
+
+def test_api_only_endpoints_are_declared_and_dead_frontend_methods_removed():
+    """Fase B2: ogni endpoint senza UI e' dichiarato API-only; i metodi morti
+    projectsApi.validate e runsApi.report sono stati rimossi col loro test."""
+    import re
+
+    api_only = (
+        "POST /api/cases/{id}/geometry/repair",
+        "POST /api/cases/{id}/domain-suggestion",
+        "GET /api/cases/{id}/patches",
+        "POST /api/validation/{id}/validate",
+        "GET /api/jobs/case/{id}/export/{kind}.csv",
+        "GET /api/jobs/case/{id}/report",
+        "/api/terminal/*",
+    )
+    for doc in ("docs/it/API.md", "docs/en/API.md"):
+        text = read(doc)
+        assert "API-only" in text, f"decisione API-only mancante in {doc}"
+        for route in api_only:
+            assert route in text, f"{route!r} mancante in {doc}"
+
+    projects = read("frontend/src/api/projects.ts")
+    runs = read("frontend/src/api/runs.ts")
+    assert "validate" not in projects, "projectsApi.validate deve restare rimosso"
+    assert re.search(r"^\s*report\s*:", runs, re.M) is None, "runsApi.report deve restare rimosso"

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -87,12 +88,13 @@ interface DialogContentProps {
   role?: 'dialog' | 'alertdialog'
 }
 
-export function DialogContent({ className, children, ariaLabel = 'Finestra di dialogo', role = 'dialog' }: DialogContentProps) {
+export function DialogContent({ className, children, ariaLabel, role = 'dialog' }: DialogContentProps) {
+  const { t } = useI18n()
   return (
     <div
       role={role}
       aria-modal="true"
-      aria-label={ariaLabel}
+      aria-label={ariaLabel ?? t('Finestra di dialogo')}
       className={cn('bg-card rounded-lg border shadow-lg', className)}
     >
       {children}

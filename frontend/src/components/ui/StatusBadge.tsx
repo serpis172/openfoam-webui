@@ -1,5 +1,5 @@
 import React from 'react'
-import { Badge } from './Badge'
+import { Badge, type BadgeProps } from './Badge'
 import { Loader, CheckCircle, XCircle, Clock, AlertCircle } from 'lucide-react'
 import type { RunStatus } from '@/types/run'
 
@@ -7,7 +7,7 @@ interface StatusBadgeProps {
   status: RunStatus | string
 }
 
-const statusConfig: Record<string, { variant: any; icon: React.ReactNode; label: string }> = {
+const statusConfig: Record<string, { variant: BadgeProps['variant']; icon: React.ReactNode; label: string }> = {
   queued: { variant: 'queued', icon: <Clock className="w-3 h-3" />, label: 'In coda' },
   preparing: { variant: 'info', icon: <Loader className="w-3 h-3 animate-spin" />, label: 'Preparazione' },
   meshing: { variant: 'info', icon: <Loader className="w-3 h-3 animate-spin" />, label: 'Meshing' },

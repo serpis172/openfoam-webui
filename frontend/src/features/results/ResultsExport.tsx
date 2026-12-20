@@ -23,7 +23,7 @@ export function ResultsExport({ projectId }: { projectId: string }) {
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key)
-    try { await fn() } catch (e: any) { toast({ title: t('Esportazione fallita'), description: e?.message, variant: 'destructive' }) } finally { setBusy(null) }
+    try { await fn() } catch (e: unknown) { toast({ title: t('Esportazione fallita'), description: e instanceof Error ? e.message : String(e), variant: 'destructive' }) } finally { setBusy(null) }
   }
 
   const exportCsv = () => run('csv', async () => {

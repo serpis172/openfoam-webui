@@ -58,7 +58,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
       : Array.isArray(geometryFilesQ.data)
         ? geometryFilesQ.data.some((f) => f.path.split('/').pop() === geometryFileName)
         : true
-  const stlSource = geometryFile ?? (geometryFileName && geometryAvailable ? filesApi.downloadUrl(projectId, `constant/triSurface/${encodeURIComponent(geometryFileName)}`) : null)
+  const stlSource = geometryFile ?? (geometryFileName && geometryAvailable ? filesApi.downloadUrl(projectId, `constant/triSurface/${geometryFileName}`) : null)
   const showMeshPreview = isMesh && meshReport.data?.hasPreview
   const bounds = [
     meshSettings.domainMin[0], meshSettings.domainMax[0],

@@ -22,6 +22,7 @@ import { SkeletonLoader } from '@/components/ui/SkeletonLoader'
 import { useUIStore } from '@/stores/uiStore'
 import { useI18n } from '@/i18n'
 import { SOLVERS } from '@/lib/solvers'
+import { useMeta } from '@/hooks/useMeta'
 import { pollWhileVisible } from '@/lib/polling'
 
 const VIEW_KEY = 'ofw.viewMode'
@@ -29,6 +30,10 @@ const SEARCH_DEBOUNCE_MS = 250
 
 export function Dashboard() {
   const { t } = useI18n()
+  const metaQ = useMeta()
+  const solvers = Array.isArray(metaQ.data?.solvers) && metaQ.data.solvers.length > 0
+    ? metaQ.data.solvers
+    : SOLVERS
   // I filtri stanno nella query string: un reload o un link condiviso li
   // conserva, senza stato duplicato tra URL e componente.
   const [params, setParams] = useSearchParams()
@@ -206,7 +211,7 @@ export function Dashboard() {
             className="rounded-md border bg-background px-2 py-1.5 text-sm"
           >
             <option value="">{t('Tutti')}</option>
-            {SOLVERS.map((s) => <option key={s} value={s}>{s}</option>)}
+            {solvers.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
 
           <label className="text-sm text-muted-foreground" htmlFor="filter-status">{t('Stato')}</label>

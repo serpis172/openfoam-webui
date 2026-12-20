@@ -8,6 +8,7 @@ import { RunSettingsCard } from './RunSettingsCard'
 import { FunctionObjectsCard } from './FunctionObjectsCard'
 import { ForcesCard } from './ForcesCard'
 import { runsApi } from '@/api/runs'
+import type { Run } from '@/types/run'
 import { projectsApi } from '@/api/projects'
 import { formatApiError } from '@/api/client'
 import { useProjectStore } from '@/stores/projectStore'
@@ -32,7 +33,7 @@ export function RunsPage() {
     queryFn: () => runsApi.list(currentProject!.id),
     enabled: !!currentProject,
     refetchInterval: pollWhileVisible(q => {
-      const list = q.state.data as any[] | undefined
+      const list = q.state.data as Run[] | undefined
       const stillRunning = list?.some(r => !['completed', 'failed', 'cancelled'].includes(r.status))
       return stillRunning ? 3000 : 8000
     }),
@@ -65,7 +66,7 @@ export function RunsPage() {
         description: `Job ID: ${data.job_id}`,
       })
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       const message = err instanceof ConfigMappingError
         ? err.message
         : formatApiError(err)

@@ -4,6 +4,7 @@ import { Download, Search } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { runsApi } from '@/api/runs'
 import { useI18n } from '@/i18n'
+import { pollWhileVisible } from '@/lib/polling'
 
 const TAIL_OPTIONS = [100, 500, 2000]
 
@@ -30,7 +31,7 @@ export function LogViewer({ projectId, liveLines, connected }: LogViewerProps) {
     queryKey: ['logs', projectId, tail],
     queryFn: () => runsApi.logs(projectId, tail),
     enabled: !!projectId,
-    refetchInterval: connected ? false : 5000,
+    refetchInterval: connected ? false : pollWhileVisible(5000),
   })
 
   // useMemo: senza, l'array vuoto di fallback è un oggetto nuovo a ogni
@@ -54,7 +55,7 @@ export function LogViewer({ projectId, liveLines, connected }: LogViewerProps) {
     queryFn: () => runsApi.logContent(projectId, selected, { tail, q: appliedQuery || undefined }),
     enabled: !!projectId && !!selected && !showLive,
     retry: false,
-    refetchInterval: appliedQuery ? false : 4000,
+    refetchInterval: appliedQuery ? false : pollWhileVisible(4000),
   })
 
   const lines = useMemo(() => {

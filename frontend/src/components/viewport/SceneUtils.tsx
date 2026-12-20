@@ -22,7 +22,7 @@ export function ScreenshotBinder() {
 /** Inquadra un box [xmin,xmax,ymin,ymax,zmin,zmax] alla prima apertura e a ogni "Reset vista". */
 export function FitCamera({ bounds }: { bounds: number[] | null }) {
   const camera = useThree((s) => s.camera)
-  const controls = useThree((s) => s.controls) as any
+  const controls = useThree((s) => s.controls) as { target: THREE.Vector3; update: () => void } | null
   const tick = useViewportStore((s) => s.resetTick)
   const key = useRef('')
 

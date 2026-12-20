@@ -4,7 +4,18 @@ import type { Run, Residuals } from '@/types/run'
 export interface JobStatus {
   job_id: string
   state: 'PENDING' | 'STARTED' | 'SUCCESS' | 'FAILURE' | 'REVOKED' | string
-  info: Record<string, any>
+  info: Record<string, unknown>
+}
+
+interface RawRun {
+  id: string
+  case_id: string
+  status: Run['status']
+  current_step?: string | null
+  processors?: number | null
+  started_at?: string | null
+  finished_at?: string | null
+  error?: string | null
 }
 
 export interface LogFile {
@@ -100,7 +111,7 @@ export const runsApi = {
     del<{ status: string; case_id: string; run_id: string }>(`/jobs/case/${caseId}/runs/${runId}`),
 
   list: async (caseId: string): Promise<Run[]> => {
-    const res = await get<{ case_id: string; runs: any[] }>(`/jobs/case/${caseId}/runs`)
+    const res = await get<{ case_id: string; runs: RawRun[] }>(`/jobs/case/${caseId}/runs`)
     return res.runs.map(r => ({
       id: r.id,
       projectId: r.case_id,
@@ -108,7 +119,7 @@ export const runsApi = {
       progress: 0, // il backend non calcola una % di avanzamento, solo lo step corrente
       currentStep: r.current_step || '-',
       cores: r.processors ?? 1,
-      startedAt: r.started_at,
+      startedAt: r.started_at ?? undefined,
       finishedAt: r.finished_at ?? undefined,
       error: r.error ?? undefined,
     }))
@@ -133,9 +144,6 @@ export const runsApi = {
   /** Cd, Cl, Cm nel tempo + centro di pressione e bilanciamento. */
   forces: (caseId: string, params: ForceQuery = {}) =>
     get<{ case_id: string } & ForceCoefficients>(`/jobs/case/${caseId}/forces`, params),
-
-  report: (caseId: string) =>
-    get<{ case_id: string; report: any }>(`/jobs/case/${caseId}/report`),
 
   /** Confronto tra due run archiviate (residui + forze). */
   compare: (caseId: string, runA: string, runB: string) =>

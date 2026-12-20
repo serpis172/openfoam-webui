@@ -1,4 +1,5 @@
 import { upload, downloadBlob, get, put } from './client'
+import { encodePathSegments } from '@/lib/utils'
 
 export const filesApi = {
   uploadGeometry: (caseId: string, file: File) => {
@@ -11,7 +12,10 @@ export const filesApi = {
   },
 
   downloadUrl: (caseId: string, relPath: string) =>
-    `/api/files/${caseId}/download/${relPath}`,
+    `/api/files/${caseId}/download/${encodePathSegments(relPath)}`,
+
+  downloadUrlRelative: (caseId: string, relPath: string) =>
+    `/files/${caseId}/download/${encodePathSegments(relPath)}`,
 
   // `exclude`: cartelle/percorsi separati da virgola, scartati dal backend.
   // Senza, un caso con migliaia di file VTK li trasferiva tutti al browser.

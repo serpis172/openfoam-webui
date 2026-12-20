@@ -24,6 +24,7 @@ export function MaterialSelector() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <input
             type="text"
+            aria-label={t('Cerca materiale...')}
             placeholder={t('Cerca materiale...')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -43,8 +44,8 @@ export function MaterialSelector() {
               }`}
             >
               <div className="flex items-center justify-between mb-2">
-                <h3 className="font-medium">{material.name}</h3>
-                <span className="text-xs text-muted-foreground">{material.type}</span>
+                <h3 className="font-medium">{t(material.name)}</h3>
+                <span className="text-xs text-muted-foreground">{t(material.type)}</span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                 <div>

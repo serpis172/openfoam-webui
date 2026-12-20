@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { filesApi } from '@/api/files'
 import { downloadBlob, formatApiError } from '@/api/client'
+import { encodePathSegments } from '@/lib/utils'
 import { useToast } from '@/hooks/useToast'
 import { useI18n } from '@/i18n'
 
@@ -103,7 +104,7 @@ export function FilesPage() {
         </div>
       ) : (
         <div className="space-y-2">
-          <ul className="max-h-60 overflow-y-auto rounded-md border divide-y text-sm" aria-label="Elenco file">
+          <ul className="max-h-60 overflow-y-auto rounded-md border divide-y text-sm" aria-label={t('Elenco file')}>
             {files.length === 0 && <li className="p-3 text-muted-foreground">{t('Nessun file. Salva la configurazione o genera la mesh.')}</li>}
             {visible.map((f) => (
               <li key={f.path}>
@@ -142,7 +143,13 @@ export function FilesPage() {
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-xs truncate">{selected}{dirty ? ' •' : ''}</span>
             <div className="flex gap-2 shrink-0">
-              <Button variant="outline" size="sm" onClick={() => downloadBlob(`/files/${projectId}/download/${selected}`, selected.split('/').pop()!)}>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={t('Scarica file')}
+                title={t('Scarica file')}
+                onClick={() => downloadBlob(`/files/${projectId}/download/${encodePathSegments(selected)}`, selected.split('/').pop()!)}
+              >
                 <Download className="w-3.5 h-3.5" />
               </Button>
               <Button size="sm" disabled={!dirty || save.isPending} onClick={() => save.mutate()} className="gap-1.5">

@@ -26,7 +26,7 @@ export function MeshPage() {
     queryKey: ['meshJob', meshJobId],
     queryFn: () => runsApi.status(meshJobId!),
     enabled: !!meshJobId,
-    refetchInterval: q => (['SUCCESS', 'FAILURE'].includes((q.state.data as any)?.state) ? false : 2000),
+    refetchInterval: q => (['SUCCESS', 'FAILURE'].includes(q.state.data?.state ?? '') ? false : 2000),
   })
 
   const meshReportQuery = useQuery({
@@ -35,7 +35,7 @@ export function MeshPage() {
     enabled: !!currentProject,
   })
 
-  const meshJobState = (meshJobQuery.data as any)?.state as string | undefined
+  const meshJobState = meshJobQuery.data?.state
 
   useEffect(() => {
     if (meshJobState === 'SUCCESS' && meshJobId) {
@@ -73,7 +73,7 @@ export function MeshPage() {
       setMeshJobId(res.job_id)
       return res
     },
-    onError: (err: any) => {
+    onError: (err: unknown) => {
       const message = err instanceof ConfigMappingError
         ? err.message
         : formatApiError(err)

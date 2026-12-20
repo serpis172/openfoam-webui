@@ -704,17 +704,20 @@ def geometry_repair(case_id: str, stl_file: str = Query("", description="Nome ST
     toccato) con vertici saldati, triangoli degeneri/duplicati rimossi e
     normali coerenti. I buchi non vengono tappati: restano nel report."""
     case_dir = case_dir_or_404(case_id)
-    path = _resolve_geometry(case_dir, stl_file)
 
-    try:
-        triangles = read_stl(path)
-        before = analyse(triangles, stl_file=path.name)
-        repaired, summary = repair_geometry(triangles)
-    except ValueError as exc:
-        raise ApiError(400, "geometry.invalid", str(exc)) from exc
+    # Stesso lock delle altre scritture del caso: una riparazione lanciata
+    # via API diretta mentre gira un job non deve toccare triSurface.
+    with case_write_lock(case_id):
+        path = _resolve_geometry(case_dir, stl_file)
+        try:
+            triangles = read_stl(path)
+            before = analyse(triangles, stl_file=path.name)
+            repaired, summary = repair_geometry(triangles)
+        except ValueError as exc:
+            raise ApiError(400, "geometry.invalid", str(exc)) from exc
 
-    target = path.with_name(f"{path.stem}_repaired.stl")
-    write_ascii_stl(target, repaired, name=target.stem)
+        target = path.with_name(f"{path.stem}_repaired.stl")
+        write_ascii_stl(target, repaired, name=target.stem)
 
     return {
         "case_id": case_id,

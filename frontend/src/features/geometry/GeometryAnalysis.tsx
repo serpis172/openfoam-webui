@@ -8,6 +8,7 @@ import { useWizardStore } from '@/stores/wizardStore'
 import { getMaterial } from '@/lib/materials'
 import { useToast } from '@/hooks/useToast'
 import { useI18n } from '@/i18n'
+import type { PhysicsConfig } from '@/types/physics'
 
 const fmt = (n: number, d = 3) => (Math.abs(n) >= 1e4 || (Math.abs(n) < 1e-2 && n !== 0) ? n.toExponential(2) : n.toFixed(d))
 
@@ -42,7 +43,7 @@ export function GeometryAnalysis({ projectId }: { projectId: string }) {
       firstLayerThickness: result.flow.suggested_first_layer_thickness,
     })
     setRunSettings({ velocity })
-    setPhysicsConfig({ turbulenceModel: result.flow.laminar ? 'laminar' : (result.flow.turbulence_model as any) })
+    setPhysicsConfig({ turbulenceModel: result.flow.laminar ? 'laminar' : (result.flow.turbulence_model as PhysicsConfig['turbulenceModel']) })
     toast({ title: t('Suggerimenti applicati'), description: t('Dominio, punto di seed, celle, prima cella e turbolenza aggiornati.') })
   }
 

@@ -105,9 +105,6 @@ describe('projectsApi', () => {
 
     await projectsApi.updateConfig('c1', { physics: {} })
     expect(client.post).toHaveBeenCalledWith('/cases/c1/config', { physics: {} })
-
-    await projectsApi.validate('c1')
-    expect(client.post).toHaveBeenCalledWith('/validation/c1/validate')
   })
 })
 
@@ -255,9 +252,6 @@ describe('runsApi', () => {
 
     await runsApi.forces('c1', { area: 2 })
     expect(client.get).toHaveBeenCalledWith('/jobs/case/c1/forces', { area: 2 })
-
-    await runsApi.report('c1')
-    expect(client.get).toHaveBeenCalledWith('/jobs/case/c1/report')
   })
 
   it('scarica il log intero come file', async () => {
@@ -321,6 +315,9 @@ describe('filesApi', () => {
 
     expect(filesApi.downloadUrl('c1', 'system/controlDict')).toBe(
       '/api/files/c1/download/system/controlDict',
+    )
+    expect(filesApi.downloadUrl('c1', 'system/my file#1')).toBe(
+      '/api/files/c1/download/system/my%20file%231',
     )
 
     await filesApi.list('c1')

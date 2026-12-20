@@ -187,13 +187,13 @@ export function SolverRecommendation() {
                 </p>
               )}
 
-              <p className="text-[10px] text-muted-foreground pt-1">{aero.advice}</p>
+              <p className="text-[10px] text-muted-foreground pt-1">{t(aero.advice)}</p>
 
               <div className="pt-1">
                 <p className="text-[10px] font-medium text-muted-foreground">{t('Ipotesi:')}</p>
                 <ul className="list-disc pl-4 text-[10px] text-muted-foreground space-y-0.5">
                   {AERO_ASSUMPTIONS.map(line => (
-                    <li key={line}>{line}</li>
+                    <li key={line}>{t(line)}</li>
                   ))}
                 </ul>
               </div>

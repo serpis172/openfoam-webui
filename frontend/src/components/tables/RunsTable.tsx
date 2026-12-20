@@ -31,8 +31,8 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
       await runsApi.cancel(runId)
       toast({ title: t('Annullamento richiesto'), description: t('La simulazione si fermerà a breve.') })
       onCancelled?.()
-    } catch (err: any) {
-      toast({ title: t('Impossibile annullare'), description: err?.message || t('Errore sconosciuto'), variant: 'destructive' })
+    } catch (err: unknown) {
+      toast({ title: t('Impossibile annullare'), description: (err instanceof Error ? err.message : '') || t('Errore sconosciuto'), variant: 'destructive' })
     } finally {
       setCancellingId(null)
     }
@@ -45,8 +45,8 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
       await runsApi.remove(run.projectId, run.id)
       toast({ title: t('Run eliminata'), description: t('La voce è stata rimossa dallo storico.') })
       onDeleted?.()
-    } catch (err: any) {
-      toast({ title: t('Impossibile eliminare'), description: err?.message || t('Errore sconosciuto'), variant: 'destructive' })
+    } catch (err: unknown) {
+      toast({ title: t('Impossibile eliminare'), description: (err instanceof Error ? err.message : '') || t('Errore sconosciuto'), variant: 'destructive' })
     } finally {
       setDeletingId(null)
     }
@@ -92,6 +92,7 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
                         onClick={() => handleCancel(run.id)}
                         disabled={!cancellable || cancellingId === run.id}
                         title={cancellable ? t('Annulla simulazione') : t('Non annullabile: già conclusa')}
+                        aria-label={cancellable ? t('Annulla simulazione') : t('Non annullabile: già conclusa')}
                       >
                         {cancellingId === run.id ? <Loader className="w-4 h-4 animate-spin" /> : <Square className="w-4 h-4" />}
                       </Button>
@@ -104,6 +105,7 @@ export function RunsTable({ runs, onCancelled, onDeleted }: RunsTableProps) {
                         onClick={() => setPendingDelete(run)}
                         disabled={cancellable || deletingId === run.id}
                         title={cancellable ? t('Run in corso: annullala prima') : t('Elimina dallo storico')}
+                        aria-label={cancellable ? t('Run in corso: annullala prima') : t('Elimina dallo storico')}
                       >
                         {deletingId === run.id
                           ? <Loader className="w-4 h-4 animate-spin" />

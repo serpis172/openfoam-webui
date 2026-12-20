@@ -254,7 +254,7 @@ export function SystemStatusCard() {
   const { data, isLoading } = useQuery({
     queryKey: ['health'],
     queryFn: () => get<Health>('/health'),
-    refetchInterval: () => (typeof document !== 'undefined' && document.hidden ? false : 30000),
+    refetchInterval: pollWhileVisible(30000),
     retry: 1,
   })
 

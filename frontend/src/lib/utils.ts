@@ -40,7 +40,13 @@ export function truncate(str: string, length: number) {
   return str.length > length ? str.slice(0, length) + '...' : str
 }
 
-export function debounce<T extends (...args: any[]) => any>(
+/** Codifica ogni segmento del percorso lasciando intatte le `/`: i nomi
+ *  con spazi o `#` arrivano al backend come URL validi. */
+export function encodePathSegments(path: string): string {
+  return path.split('/').map(encodeURIComponent).join('/')
+}
+
+export function debounce<T extends (...args: never[]) => unknown>(
   func: T,
   wait: number
 ): (...args: Parameters<T>) => void {

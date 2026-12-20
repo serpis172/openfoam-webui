@@ -148,14 +148,16 @@ describe('MeshSettingsForm', () => {
     expect(useWizardStore.getState().meshSettings.domainMin).toEqual([-2, -2, -2])
 
     const ranges = container.querySelectorAll<HTMLInputElement>('input[type="range"]')
-    // celle base, raffinamento superficie, boundary layers, growth ratio, processori
+    // celle base, raffinamento superficie, raffinamento volume, boundary layers, growth ratio, processori
     fireEvent.change(ranges[1], { target: { value: '6' } })
     expect(useWizardStore.getState().meshSettings.surfaceRefinement).toBe(6)
-    fireEvent.change(ranges[2], { target: { value: '7' } })
+    fireEvent.change(ranges[2], { target: { value: '4' } })
+    expect(useWizardStore.getState().meshSettings.volumeRefinement).toBe(4)
+    fireEvent.change(ranges[3], { target: { value: '7' } })
     expect(useWizardStore.getState().meshSettings.boundaryLayers).toBe(7)
-    fireEvent.change(ranges[3], { target: { value: '1.5' } })
+    fireEvent.change(ranges[4], { target: { value: '1.5' } })
     expect(useWizardStore.getState().meshSettings.growthRatio).toBe(1.5)
-    fireEvent.change(ranges[4], { target: { value: '12' } })
+    fireEvent.change(ranges[5], { target: { value: '12' } })
     expect(useWizardStore.getState().meshSettings.processors).toBe(12)
   })
 

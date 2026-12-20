@@ -155,6 +155,20 @@ describe('FilesPage', () => {
     expect(downloadAll).toHaveBeenCalledWith('c1')
   })
 
+  it('codifica spazi e caratteri speciali nel percorso di download', async () => {
+    list.mockResolvedValue({ files: [{ path: 'system/my file #1', size: 10 }] })
+    renderPage()
+
+    fireEvent.click(await screen.findByText('system/my file #1'))
+    await screen.findByLabelText('Contenuto di system/my file #1')
+    fireEvent.click(screen.getByLabelText('Scarica file'))
+
+    expect(download).toHaveBeenCalledWith(
+      '/files/c1/download/system/my%20file%20%231',
+      'my file #1',
+    )
+  })
+
   it('spiega quando non ci sono file', async () => {
     list.mockResolvedValue({ files: [] })
     renderPage()

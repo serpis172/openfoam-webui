@@ -6,35 +6,51 @@ const API_BASE = '/api'
 // HttpOnly (login) emesso da /api/auth/login. L'header X-API-Key resta
 // solo per script e client esterni.
 
+interface ApiErrorShape {
+  response?: { data?: unknown; status?: number }
+  code?: unknown
+  detail?: unknown
+  message?: unknown
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : undefined
+}
+
 export function formatApiError(err: unknown): string {
-  const anyErr = err as any
-  const data = anyErr?.response?.data
-  const code = anyErr?.code ?? (typeof data === 'object' && data !== null ? data.code : undefined)
+  const anyErr = (asRecord(err) ?? {}) as ApiErrorShape
+  const data = anyErr.response?.data
+  const dataObj = asRecord(data)
+  const code = anyErr.code ?? dataObj?.code
   if (typeof code === 'string' && code !== 'error') {
     const translated = translateErrorCode(code)
     if (translated) return translated
   }
-  const detail = anyErr?.detail ?? data?.detail ?? data
+  const detail = anyErr.detail ?? dataObj?.detail ?? data
   if (typeof detail === 'string' && detail.trim()) return detail
   if (Array.isArray(detail)) {
-    const parts = detail
-      .map((d: any) => {
-        const loc = Array.isArray(d?.loc) ? d.loc.filter((x: any) => x !== 'body').join('.') : ''
-        const msg = d?.msg ?? d?.message ?? ''
-        return loc ? `${loc}: ${msg}` : String(msg)
+    const parts = (detail as unknown[])
+      .map((d: unknown) => {
+        const item = asRecord(d) ?? {}
+        const loc = Array.isArray(item.loc)
+          ? (item.loc as unknown[]).filter((x) => x !== 'body').join('.')
+          : ''
+        const msg = item.msg ?? item.message ?? ''
+        return loc ? `${loc}: ${String(msg)}` : String(msg)
       })
       .filter(Boolean)
     if (parts.length) return parts.join('; ')
   }
   if (detail && typeof detail === 'object') {
-    if (typeof detail.message === 'string') return detail.message
+    const detailObj = asRecord(detail)
+    if (typeof detailObj?.message === 'string') return detailObj.message
     try { return JSON.stringify(detail) } catch { /* fallthrough */ }
   }
   // Messaggio axios in inglese ("Request failed with status code 502"):
   // l'interfaccia e' in italiano, quindi si traduce il caso.
-  const status = anyErr?.response?.status
+  const status = anyErr.response?.status
   if (typeof status === 'number') return `Errore del server (${status})`
-  const msg = anyErr?.message
+  const msg = anyErr.message
   if (typeof msg === 'string' && msg.trim() && msg !== 'Network Error') return msg
   return 'Errore API'
 }
@@ -84,24 +100,24 @@ apiClient.interceptors.response.use(
 
 export async function get<T>(
   url: string,
-  params?: Record<string, any>,
+  params?: object,
   config?: { signal?: AbortSignal; timeout?: number },
 ): Promise<T> {
   const response = await apiClient.get<T>(url, { params, ...config })
   return response.data
 }
 
-export async function post<T>(url: string, data?: any): Promise<T> {
+export async function post<T>(url: string, data?: unknown): Promise<T> {
   const response = await apiClient.post<T>(url, data)
   return response.data
 }
 
-export async function put<T>(url: string, data?: any): Promise<T> {
+export async function put<T>(url: string, data?: unknown): Promise<T> {
   const response = await apiClient.put<T>(url, data)
   return response.data
 }
 
-export async function patch<T>(url: string, data?: any): Promise<T> {
+export async function patch<T>(url: string, data?: unknown): Promise<T> {
   const response = await apiClient.patch<T>(url, data)
   return response.data
 }

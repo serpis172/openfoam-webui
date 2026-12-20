@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { ToastProvider } from '@/hooks/useToast'
 import { AuthGate } from '@/features/auth/AuthGate'
+import { useI18n } from '@/i18n'
 
 // Route caricate su richiesta: three.js ed ECharts escono dal bundle
 // iniziale e arrivano solo quando si apre un progetto o i risultati.
@@ -18,11 +19,12 @@ const ResultsPage = lazy(() => import('@/features/results/ResultsPage').then((m)
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })))
 
 export default function App() {
+  const { t } = useI18n()
   return (
     <ToastProvider>
       <AuthGate>
       <AppShell>
-        <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">Caricamento…</div>}>
+        <Suspense fallback={<div className="p-8 text-sm text-muted-foreground">{t('Caricamento…')}</div>}>
         <Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/projects" element={<Dashboard />} />

@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useMemo } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { UploadCloud, File, X, Loader } from 'lucide-react'
@@ -9,19 +9,43 @@ import { formatBytes } from '@/lib/utils'
 import { useToast } from '@/hooks/useToast'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useI18n } from '@/i18n'
+import { useMeta } from '@/hooks/useMeta'
 
 interface GeometryUploadProps {
   projectId: string
 }
 
-const ACCEPTED_FORMATS = {
-  'model/stl': ['.stl'],
-  'model/obj': ['.obj'],
-  'model/vtk': ['.vtk', '.vtp'],
+// Fallback locale se GET /api/meta non risponde: stessa lista del default
+// backend (ALLOWED_GEOMETRY_EXTENSIONS).
+const DEFAULT_EXTENSIONS = ['.stl', '.obj', '.vtk', '.vtp']
+
+function buildAccept(extensions: string[]): Record<string, string[]> {
+  const accept: Record<string, string[]> = {}
+  for (const raw of extensions) {
+    const ext = raw.toLowerCase()
+    const mime = ext === '.stl'
+      ? 'model/stl'
+      : ext === '.obj'
+        ? 'model/obj'
+        : ext === '.vtk' || ext === '.vtp'
+          ? 'model/vtk'
+          : 'application/octet-stream'
+    accept[mime] = [...(accept[mime] ?? []), ext]
+  }
+  return accept
 }
 
 export function GeometryUpload({ projectId }: GeometryUploadProps) {
   const { t } = useI18n()
+  const metaQ = useMeta()
+  const extensions = metaQ.data?.geometry_extensions?.length
+    ? metaQ.data.geometry_extensions
+    : DEFAULT_EXTENSIONS
+  const acceptedFormats = useMemo(() => buildAccept(extensions), [extensions])
+  const formatsLabel = useMemo(
+    () => extensions.map((ext) => ext.replace(/^\./, '').toUpperCase()).join(', '),
+    [extensions],
+  )
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const setGeometryFile = useWizardStore(s => s.setGeometryFile)
@@ -41,7 +65,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
-    accept: ACCEPTED_FORMATS,
+    accept: acceptedFormats,
     noClick: true,
     noKeyboard: true,
   })
@@ -117,7 +141,7 @@ export function GeometryUpload({ projectId }: GeometryUploadProps) {
               : t('Trascina i file qui o clicca per selezionare')}
           </p>
           <p className="text-sm text-muted-foreground">
-            {t('Formati supportati: {formats}', { formats: 'STL, OBJ, VTK, VTP' })}
+            {t('Formati supportati: {formats}', { formats: formatsLabel })}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
             {t('Solo gli STL hanno anteprima, riparazione e analisi.')}

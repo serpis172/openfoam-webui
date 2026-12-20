@@ -177,7 +177,7 @@ a job runs; read-only analysis stays available.
 | `GET /api/jobs/case/{id}/mesh-report` | Mesh JSON report (`cells`, `max_non_orthogonality`, `mesh_valid`, `quality_issues`). |
 | `GET /api/jobs/case/{id}/report/export` | PDF report of the case: mesh, boundary conditions, residuals and Cd/Cl/Cm (same default references as `/forces`: case config and STL, fallback 1.0). |
 
-Endpoints present in the API but with **no consumer in the UI**: `GET /api/cases/{id}/geometry`, `POST /api/cases/{id}/geometry/repair`, `POST /api/cases/{id}/domain-suggestion`, `GET /api/cases/{id}/patches`, `POST /api/validation/{id}/validate`, `GET /api/jobs/case/{id}/export/{kind}.csv`, `GET /api/jobs/case/{id}/report`, `/api/terminal/*`. The UI computes geometry analysis, domain suggestion, patches and CSV export internally; the current list is in §17.3 of `ROADMAP.md`.
+Endpoints present in the API but **API-only** (Phase B decision: kept available, documented and covered by tests, with no UI consumer): `POST /api/cases/{id}/geometry/repair`, `POST /api/cases/{id}/domain-suggestion`, `GET /api/cases/{id}/patches`, `POST /api/validation/{id}/validate`, `GET /api/jobs/case/{id}/export/{kind}.csv`, `GET /api/jobs/case/{id}/report`, `/api/terminal/*`. `GET /api/cases/{id}/geometry` is used by the Forces card and by the `report/export` references. Direct API repair takes the case write lock (**409** `case.busy` while a job runs). The UI computes domain suggestion, patches and CSV export internally; `projectsApi.validate` and `runsApi.report` were removed from the frontend. The current list is in §17.3 of `ROADMAP.md`.
 
 **2D and wedge meshes:** `mesh.dimension = "2d"` and `"wedge"` are accepted
 only with `mesh.mesh_type = "blockMesh"` (`front`/`back` patches of type

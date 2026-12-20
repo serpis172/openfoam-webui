@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode, createElement } from 'react'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCaseEvents } from '@/hooks/useCaseEvents'
@@ -195,11 +196,14 @@ describe('useCaseEvents', () => {
     vi.unstubAllEnvs()
   })
 
-  it('risponde pong al ping del server (heartbeat)', () => {
-    renderHook(() => useCaseEvents('case-1'))
-    socket(0).open()
-    socket(0).message({ type: 'ping' })
-    expect(socket(0).sent.map((s) => JSON.parse(s))).toContainEqual({ type: 'pong' })
+  it('risponde pong al ping del server (heartbeat), una volta sola anche in StrictMode', () => {
+    renderHook(() => useCaseEvents('case-1'), {
+      wrapper: ({ children }) => createElement(StrictMode, null, children),
+    })
+    const last = FakeWebSocket.instances[FakeWebSocket.instances.length - 1]
+    last.open()
+    last.message({ type: 'ping' })
+    expect(last.sent.map((s) => JSON.parse(s))).toEqual([{ type: 'pong' }])
   })
 
   it('chiude la socket e annulla il retry allo smontaggio', () => {

@@ -10,7 +10,7 @@ export interface ResultFields {
   fields: ResultField[]
 }
 
-async function fetchOfb(path: string, params: Record<string, any>): Promise<OfbData> {
+async function fetchOfb(path: string, params: Record<string, unknown>): Promise<OfbData> {
   const res = await apiClient.get<ArrayBuffer>(path, { params, responseType: 'arraybuffer' })
   return decodeOfb(res.data)
 }
@@ -20,8 +20,8 @@ async function fetchOfb(path: string, params: Record<string, any>): Promise<OfbD
 async function guarded<T>(fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
-  } catch (e: any) {
-    throw new Error(e?.message || 'Errore nel calcolo del risultato')
+  } catch (e: unknown) {
+    throw new Error((e instanceof Error ? e.message : '') || 'Errore nel calcolo del risultato')
   }
 }
 
