@@ -179,49 +179,62 @@ interface STLModelProps {
   onPick?: (point: [number, number, number]) => void
 }
 
-export function STLModel({ source, wireframe = false, color = '#60a5fa', onStats, onValidation, onPick }: STLModelProps) {
-  const [objectUrl, setObjectUrl] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (typeof source === 'string') {
-      setObjectUrl(source)
-      return
-    }
-    const url = URL.createObjectURL(source)
-    setObjectUrl(url)
-    return () => URL.revokeObjectURL(url)
-  }, [source])
-
-      return objectUrl ? (
-    <STLGeometryLoader
-      url={objectUrl}
-      wireframe={wireframe}
-      color={color}
-      onStats={onStats}
-      onValidation={onValidation}
-      onPick={onPick}
-    />
-  ) : null
+type STLViewProps = {
+  wireframe?: boolean
+  color?: string
+  onStats?: (stats: GeometryStats) => void
+  onValidation?: (validation: GeometryValidation) => void
+  onPick?: (point: [number, number, number]) => void
 }
 
-function STLGeometryLoader({
-  url,
+export function STLModel({ source, wireframe = false, color = '#60a5fa', onStats, onValidation, onPick }: STLModelProps) {
+  const viewProps = { wireframe, color, onStats, onValidation, onPick }
+  // Un File locale viene letto con arrayBuffer e passato direttamente a
+  // STLLoader.parse: niente blob URL da revocare mentre il loader 3D lo
+  // legge ancora (dopo l'upload il file locale viene rimosso dallo store e
+  // il loader falliva con "Could not load blob:... NetworkError").
+  if (typeof source === 'string') {
+    return <STLGeometryLoader url={source} {...viewProps} />
+  }
+  return <STLFileLoader file={source} {...viewProps} />
+}
+
+function STLFileLoader({ file, ...viewProps }: STLViewProps & { file: File }) {
+  const [geometry, setGeometry] = useState<THREE.BufferGeometry | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    setGeometry(null)
+    file.arrayBuffer()
+      .then((buffer) => {
+        if (cancelled) return
+        setGeometry(new STLLoader().parse(buffer))
+      })
+      .catch(() => {
+        if (!cancelled) setGeometry(null)
+      })
+    return () => { cancelled = true }
+  }, [file])
+
+  if (!geometry) return null
+  return <STLGeometryView geometry={geometry} {...viewProps} />
+}
+
+function STLGeometryLoader({ url, ...viewProps }: STLViewProps & { url: string }) {
+  // Il cookie di sessione HttpOnly viaggia da solo sulla stessa origine:
+  // nessun header X-API-Key da aggiungere al loader.
+  const geometry = useLoader(STLLoader, url)
+  return <STLGeometryView geometry={geometry} {...viewProps} />
+}
+
+function STLGeometryView({
+  geometry,
   wireframe,
   color,
   onStats,
   onValidation,
   onPick,
-}: {
-  url: string
-  wireframe: boolean
-  color: string
-  onStats?: (stats: GeometryStats) => void
-  onValidation?: (validation: GeometryValidation) => void
-  onPick?: (point: [number, number, number]) => void
-}) {
-  // Il cookie di sessione HttpOnly viaggia da solo sulla stessa origine:
-  // nessun header X-API-Key da aggiungere al loader.
-  const geometry = useLoader(STLLoader, url)
+}: STLViewProps & { geometry: THREE.BufferGeometry }) {
   const { camera, controls } = useThree() as any
 
   const stats = useMemo(() => computeGeometryStats(geometry), [geometry])

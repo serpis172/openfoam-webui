@@ -122,15 +122,28 @@ describe('STLModel', () => {
     expect(container.querySelector('mesh')).toBeTruthy()
   })
 
-  it('crea e revoca un object url per un file locale', async () => {
-    const file = new File(['solid'], 'wing.stl', { type: 'model/stl' })
-    const { unmount, container } = render(<STLModel source={file} />)
+  it('legge un file locale senza creare blob URL', async () => {
+    const stl = [
+      'solid t',
+      'facet normal 0 0 1',
+      'outer loop',
+      'vertex 0 0 0',
+      'vertex 1 0 0',
+      'vertex 0 1 0',
+      'endloop',
+      'endfacet',
+      'endsolid t',
+    ].join('\n')
+    const file = new File([stl], 'wing.stl', { type: 'model/stl' })
+    if (typeof file.arrayBuffer !== 'function') {
+      Object.defineProperty(file, 'arrayBuffer', {
+        value: async () => new TextEncoder().encode(stl).buffer,
+      })
+    }
+    const { container } = render(<STLModel source={file} />)
 
-    expect(URL.createObjectURL).toHaveBeenCalledWith(file)
     await waitFor(() => expect(container.querySelector('mesh')).toBeTruthy())
-
-    unmount()
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:stl')
+    expect(URL.createObjectURL).not.toHaveBeenCalled()
   })
 })
 
