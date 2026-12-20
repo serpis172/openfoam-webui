@@ -47,11 +47,27 @@ export interface GeometryStatsResponse {
   volume?: number
   triangles?: number
   closed?: boolean | null
+  size?: number[]
+  bounds_min?: number[]
+  bounds_max?: number[]
+}
+
+export interface GeometryScaleResponse {
+  case_id: string
+  stl_file: string
+  scale_factor: number
+  backup: string
+  analysis: GeometryStatsResponse
+  characteristic_length?: number
+  size?: number[]
 }
 
 export const geometryApi = {
   analyze: (caseId: string, body: { stl_file: string; velocity: number; nu: number; target_yplus?: number; repair?: boolean }) =>
     post<GeometryAnalysis>(`/geometry/${caseId}/analyze`, body),
+
+  scale: (caseId: string, body: { stl_file: string; factor: number }) =>
+    post<GeometryScaleResponse>(`/geometry/${caseId}/scale`, body),
 
   /** Metriche dello STL del caso (GET /cases/{id}/geometry): usate come
    * riferimenti di default di forze e coefficienti. */

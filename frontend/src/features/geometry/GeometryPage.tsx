@@ -2,6 +2,7 @@ import { GeometryUpload } from './GeometryUpload'
 import { GeometryStats } from './GeometryStats'
 import { GeometryValidation } from './GeometryValidation'
 import { GeometryAnalysis } from './GeometryAnalysis'
+import { GeometryScaleCard } from './GeometryScaleCard'
 import { NamedSelectionsCard } from './NamedSelectionsCard'
 import { useParams } from 'react-router-dom'
 import { useViewportStore } from '@/stores/viewportStore'
@@ -24,6 +25,7 @@ export function GeometryPage() {
       </div>
       <GeometryUpload projectId={id} />
       <GeometryAnalysis projectId={id} />
+      <GeometryScaleCard projectId={id} />
       <NamedSelectionsCard />
       <GeometryStats stats={geometryStats} />
       <GeometryValidation validation={geometryValidation} />

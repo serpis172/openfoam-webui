@@ -204,6 +204,18 @@ describe('RunsPage', () => {
     expect(screen.getByText('worker occupato')).toBeTruthy()
   })
 
+  it('mostra la barra di avanzamento della run attiva', async () => {
+    list.mockResolvedValue([
+      { id: 'run-2', projectId: 'c1', status: 'running', progress: 63, currentStep: 'simpleFoam', cores: 4 },
+    ])
+    renderPage()
+
+    const bar = await screen.findByRole('progressbar')
+    expect(bar.getAttribute('aria-valuenow')).toBe('63')
+    expect(screen.getByText('Simulazione in corso')).toBeTruthy()
+    expect(screen.getByText('Il solver simpleFoam calcola il flusso.')).toBeTruthy()
+  })
+
   it('aggiorna a mano lo storico', async () => {
     renderPage()
     await waitFor(() => expect(list).toHaveBeenCalledTimes(1))

@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-vi.mock('@/api/geometry', () => ({ geometryApi: { analyze: vi.fn() } }))
+vi.mock('@/api/geometry', () => ({ geometryApi: { analyze: vi.fn(), scale: vi.fn() } }))
 vi.mock('@/api/files', () => ({ filesApi: { uploadGeometry: vi.fn() } }))
 
 import { geometryApi } from '@/api/geometry'
@@ -15,11 +15,13 @@ import { GeometryUpload } from '@/features/geometry/GeometryUpload'
 import { GeometryAnalysis } from '@/features/geometry/GeometryAnalysis'
 import { GeometryStats } from '@/features/geometry/GeometryStats'
 import { GeometryValidation } from '@/features/geometry/GeometryValidation'
+import { GeometryScaleCard } from '@/features/geometry/GeometryScaleCard'
 import { ToastProvider } from '@/hooks/useToast'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useViewportStore } from '@/stores/viewportStore'
 
 const analyze = vi.mocked(geometryApi.analyze)
+const scaleGeometry = vi.mocked(geometryApi.scale)
 const uploadGeometry = vi.mocked(filesApi.uploadGeometry)
 
 const analysis = {
@@ -117,6 +119,60 @@ describe('GeometryPage', () => {
     expect(container.textContent).toContain('buco sulla superficie')
     expect(container.textContent).toContain('normali incoerenti')
     expect(container.textContent).toContain('usa Ripara')
+  })
+})
+
+describe('GeometryScaleCard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useWizardStore.getState().reset()
+    useViewportStore.setState({ geometryStats: stats, geometryRevision: 0 })
+  })
+  afterEach(cleanup)
+
+  it('chiede un file STL quando la geometria non è caricata', () => {
+    render(withProviders(<GeometryScaleCard projectId="c1" />))
+    expect(screen.getByText('Scala geometria')).toBeTruthy()
+    expect(screen.getByText('Carica un file STL per cambiarne la scala.')).toBeTruthy()
+  })
+
+  it('applica un preset, mostra la nuova dimensione e aggiorna il viewport', async () => {
+    useWizardStore.getState().setGeometryFileName('wing.stl')
+    scaleGeometry.mockResolvedValue({
+      case_id: 'c1',
+      stl_file: 'wing.stl',
+      scale_factor: 0.001,
+      backup: '.original/wing.stl',
+      analysis: { size: [0.001, 0.001, 0.001] },
+      size: [0.001, 0.001, 0.001],
+    })
+    render(withProviders(<GeometryScaleCard projectId="c1" />))
+
+    expect(screen.getByText('Dimensione attuale: 2.000 × 2.000 × 2.000 m')).toBeTruthy()
+    fireEvent.click(screen.getByLabelText('Fattore 0.001'))
+    fireEvent.click(screen.getByText('Applica scala'))
+
+    await waitFor(() => expect(scaleGeometry).toHaveBeenCalledWith('c1', { stl_file: 'wing.stl', factor: 0.001 }))
+    expect(await screen.findByText('Scala applicata')).toBeTruthy()
+    expect(screen.getByText('Nuova dimensione: 0.001 × 0.001 × 0.001 m')).toBeTruthy()
+    expect(useViewportStore.getState().geometryRevision).toBe(1)
+  })
+
+  it('blocca un fattore non valido e segnala l\'errore del server', async () => {
+    useWizardStore.getState().setGeometryFileName('wing.stl')
+    scaleGeometry.mockRejectedValue(new Error('STL illeggibile'))
+    render(withProviders(<GeometryScaleCard projectId="c1" />))
+
+    const input = screen.getByLabelText('Fattore di scala') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '0' } })
+    expect((screen.getByText('Applica scala').closest('button') as HTMLButtonElement).disabled).toBe(true)
+
+    fireEvent.change(input, { target: { value: '0.5' } })
+    fireEvent.click(screen.getByText('Applica scala'))
+
+    expect(await screen.findByText('Scala non applicata')).toBeTruthy()
+    expect(screen.getByText('STL illeggibile')).toBeTruthy()
+    expect(useViewportStore.getState().geometryRevision).toBe(0)
   })
 })
 

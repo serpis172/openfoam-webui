@@ -133,6 +133,12 @@ Con `repair=true` l'STL viene riscritto sul posto (conservando l'originale in
 `constant/triSurface/.original/`), quindi la richiesta e' bloccata con **409**
 se un job e' in corso; la sola analisi resta permessa.
 
+`POST /api/geometry/{id}/scale` — body `{stl_file, factor}` con `factor > 0`
+(es. `0.001` per convertire millimetri in metri). Riscala l'STL sul posto,
+conserva l'originale in `constant/triSurface/.original/` e risponde con le
+metriche aggiornate (`analysis` e gli stessi campi di `analyse_stl`). **409**
+se un job e' in corso, **422** `geometry.invalid` per un fattore non valido.
+
 ```json
 {
   "repair": {"applied": false, "watertight_before": true, "watertight_after": true, "actions": []},

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { MeshSettingsForm } from './MeshSettingsForm'
 import { MeshQuality } from './MeshQuality'
 import { Button } from '@/components/ui/Button'
+import { JobProgressCard } from '@/components/ui/JobProgressCard'
 import { Play, Loader } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWizardStore } from '@/stores/wizardStore'
@@ -21,6 +22,7 @@ export function MeshPage() {
   const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings, functionObjects } = useWizardStore()
   const { currentProject } = useProjectStore()
   const [meshJobId, setMeshJobId] = useState<string | null>(null)
+  const [meshStartedAt, setMeshStartedAt] = useState<string | null>(null)
 
   const meshJobQuery = useQuery({
     queryKey: ['meshJob', meshJobId],
@@ -53,6 +55,7 @@ export function MeshPage() {
   }, [meshJobState, meshJobId])
 
   const generateMeshMutation = useMutation({
+    onMutate: () => setMeshStartedAt(new Date().toISOString()),
     mutationFn: async () => {
       if (!currentProject) throw new Error(t('Nessun progetto selezionato'))
 
@@ -82,6 +85,8 @@ export function MeshPage() {
   })
 
   const isGenerating = meshJobState === 'PENDING' || meshJobState === 'STARTED' || generateMeshMutation.isPending
+  const progressStatus = generateMeshMutation.isPending ? 'PENDING' : (meshJobState ?? 'PENDING')
+  const meshStep = typeof meshJobQuery.data?.info?.step === 'string' ? meshJobQuery.data.info.step : null
 
   const report = meshReportQuery.data
 
@@ -97,6 +102,17 @@ export function MeshPage() {
           {isGenerating ? t('Generazione…') : t('Genera Mesh')}
         </Button>
       </div>
+
+      {isGenerating && (
+        <JobProgressCard
+          title={t('Generazione mesh')}
+          kind="mesh"
+          status={progressStatus}
+          step={meshStep}
+          startedAt={meshStartedAt}
+          progress={meshJobQuery.data?.progress ?? undefined}
+        />
+      )}
 
       {report?.valid === false && (
         <div role="alert" className="rounded-md bg-bad/15 text-bad-strong p-3 text-sm space-y-1">

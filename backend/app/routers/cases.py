@@ -16,6 +16,7 @@ from app.errors import ApiError
 from app.foam_templates.dicts import FoamGenerationError, generate_case_files
 from app.foam_templates.templates import apply_template
 from app.fsutil import case_json_lock, read_json_or_500, write_text_atomic
+from app.job_progress import estimate_progress
 from app.models import CaseConfig, CaseCreate, CaseUpdate
 from app.routers.jobs import (
     TERMINAL_RUN_STATUSES,
@@ -421,6 +422,7 @@ def cases_summary(request: Request):
             state, entry.get("kind", "run"), step, cancelled=job_id in cancelled
         )
         if status in ("queued", "preparing", "meshing", "running", "postprocessing"):
+            case_dir = settings.cases_root / str(meta.get("id", ""))
             running.append(
                 {
                     "case_id": meta.get("id"),
@@ -429,6 +431,9 @@ def cases_summary(request: Request):
                     "kind": entry.get("kind", "run"),
                     "status": status,
                     "step": step,
+                    "progress": estimate_progress(
+                        case_dir, entry.get("kind", "run"), status, step, entry.get("dispatched_at")
+                    ),
                     "started_at": entry.get("dispatched_at"),
                 }
             )

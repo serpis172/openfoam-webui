@@ -28,7 +28,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
   const isMesh = section === 'mesh'
 
   const { geometryFile, geometryFileName, meshSettings, setMeshSettings } = useWizardStore()
-  const { wireframe, showDomain, pickMode, toggleWireframe, toggleDomain, togglePickMode, resetView, capture, setGeometryInfo, addSelection } = useViewportStore()
+  const { wireframe, showDomain, pickMode, toggleWireframe, toggleDomain, togglePickMode, resetView, capture, setGeometryInfo, addSelection, geometryRevision } = useViewportStore()
 
   const meshReport = useQuery({
     queryKey: ['meshReport', projectId],
@@ -58,7 +58,12 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
       : Array.isArray(geometryFilesQ.data)
         ? geometryFilesQ.data.some((f) => f.path.split('/').pop() === geometryFileName)
         : true
-  const stlSource = geometryFile ?? (geometryFileName && geometryAvailable ? filesApi.downloadUrl(projectId, `constant/triSurface/${geometryFileName}`) : null)
+  const geometryUrl = geometryFileName && geometryAvailable
+    ? filesApi.downloadUrl(projectId, `constant/triSurface/${geometryFileName}`)
+    : null
+  const stlSource = geometryFile ?? (geometryUrl
+    ? (geometryRevision > 0 ? `${geometryUrl}?v=${geometryRevision}` : geometryUrl)
+    : null)
   const showMeshPreview = isMesh && meshReport.data?.hasPreview
   const bounds = [
     meshSettings.domainMin[0], meshSettings.domainMax[0],

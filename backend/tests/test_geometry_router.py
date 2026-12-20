@@ -146,3 +146,41 @@ def test_stl_path_is_inside_tri_surface():
     """L'STL analizzato e' sempre constant/triSurface/<basename>."""
     case_id = create_case_with_stl()
     assert (settings.cases_root / case_id / "constant/triSurface/box.stl").is_file()
+
+
+def test_scale_updates_stl_and_keeps_original():
+    case_id = create_case_with_stl()
+    path = settings.cases_root / case_id / "constant/triSurface/box.stl"
+    original = path.read_bytes()
+
+    response = client.post(
+        f"/api/geometry/{case_id}/scale",
+        json={"stl_file": "box.stl", "factor": 0.5},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["scale_factor"] == 0.5
+    assert data["backup"] == ".original/box.stl"
+    assert data["characteristic_length"] == pytest.approx(0.5, abs=1e-6)
+    assert data["size"] == pytest.approx([0.5, 0.5, 0.5], abs=1e-6)
+    assert path.read_bytes() != original
+    backup = path.parent / ".original" / "box.stl"
+    assert backup.read_bytes() == original
+
+
+def test_scale_rejects_invalid_factor_and_missing_file():
+    case_id = create_case_with_stl()
+
+    for bad in (0, -1):
+        response = client.post(
+            f"/api/geometry/{case_id}/scale",
+            json={"stl_file": "box.stl", "factor": bad},
+        )
+        assert response.status_code == 422
+
+    missing = client.post(
+        f"/api/geometry/{case_id}/scale",
+        json={"stl_file": "nope.stl", "factor": 0.001},
+    )
+    assert missing.status_code == 404

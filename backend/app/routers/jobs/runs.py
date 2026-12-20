@@ -11,7 +11,8 @@ from app.celery_app import celery_app
 from app.config import settings
 from app.errors import ApiError
 from app.fsutil import case_json_lock, read_json_or_500, write_text_atomic
-from app.security import check_case_access
+from app.job_progress import estimate_progress
+from app.security import check_case_access, safe_join
 
 from . import state
 from .locks import case_write_lock, queued_case_reservation, release_queued_job_marker
@@ -27,6 +28,7 @@ from .state import (
     case_dir_or_404,
     enforce_job_rate_limit,
     load_validated_config,
+    lookup_job_case,
     queued_job_is_active,
 )
 
@@ -67,11 +69,37 @@ def run_mesh_only(payload: RunRequest, request: Request):
 def job_status(job_id: str):
     result = celery_app.AsyncResult(job_id)
     info = result.info if isinstance(result.info, dict) else {"message": str(result.info)}
+    cancelled = job_id in cancelled_jobs([job_id])
+
+    progress = None
+    started_at = None
+    case_id = lookup_job_case(job_id)
+    if case_id:
+        case_dir = safe_join(settings.cases_root, case_id)
+        meta_file = case_dir / "case.json"
+        if meta_file.exists():
+            meta = read_json_or_500(meta_file, "case.json")
+            entry = next(
+                (
+                    r
+                    for r in (meta.get("runs") or [])
+                    if isinstance(r, dict) and r.get("job_id") == job_id
+                ),
+                {},
+            )
+            kind = entry.get("kind", "run")
+            started_at = entry.get("dispatched_at")
+            step = info.get("step") if isinstance(info, dict) else None
+            mapped = _map_run_status(result.state, kind, step, cancelled=cancelled)
+            progress = estimate_progress(case_dir, kind, mapped, step, started_at)
+
     return {
         "job_id": job_id,
         "state": result.state,
-        "cancelled": job_id in cancelled_jobs([job_id]),
+        "cancelled": cancelled,
         "info": info,
+        "progress": progress,
+        "started_at": started_at,
     }
 
 
@@ -108,6 +136,11 @@ def list_runs(case_id: str):
             finished_at = date_done
             error = str(info) if st == "FAILURE" else None
 
+        if status in TERMINAL_RUN_STATUSES:
+            progress = 100 if status == "completed" else 0
+        else:
+            progress = estimate_progress(case_dir, kind, status, step, entry.get("dispatched_at"))
+
         runs.append(
             {
                 "id": job_id,
@@ -115,6 +148,7 @@ def list_runs(case_id: str):
                 "kind": kind,
                 "status": status,
                 "current_step": step,
+                "progress": progress,
                 "processors": entry.get("processors"),
                 "started_at": entry.get("dispatched_at"),
                 "finished_at": finished_at,

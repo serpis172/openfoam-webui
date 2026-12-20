@@ -36,9 +36,13 @@ vi.mock('echarts/charts', () => ({ LineChart: {} }))
 vi.mock('echarts/components', () => ({ GridComponent: {}, LegendComponent: {}, TooltipComponent: {} }))
 vi.mock('echarts/renderers', () => ({ CanvasRenderer: {} }))
 
-vi.mock('@/api/projects', () => ({ projectsApi: { get: vi.fn(), update: vi.fn() } }))
+vi.mock('@/api/projects', () => ({ projectsApi: { get: vi.fn(), update: vi.fn(), summary: vi.fn() } }))
 vi.mock('@/api/mesh', () => ({ meshApi: { report: vi.fn() } }))
-vi.mock('@/api/runs', () => ({ runsApi: { list: vi.fn() } }))
+vi.mock('@/api/runs', () => ({ runsApi: { list: vi.fn(), cancel: vi.fn() } }))
+vi.mock('@/api/client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/client')>()
+  return { ...actual, get: vi.fn() }
+})
 vi.mock('@/hooks/useProjectPersistence', () => ({ useProjectPersistence: () => 'saved' }))
 const viewportMock = vi.hoisted(() => ({ boom: false }))
 vi.mock('@/components/viewport/ProjectViewport', () => ({
@@ -51,6 +55,7 @@ vi.mock('@/components/viewport/ProjectViewport', () => ({
 import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
 import { runsApi } from '@/api/runs'
+import { get } from '@/api/client'
 import { AppShell } from '@/components/layout/AppShell'
 import { Sidebar } from '@/components/layout/Sidebar'
 import { Topbar } from '@/components/layout/Topbar'
@@ -85,11 +90,14 @@ function Probe() {
 }
 
 function renderAt(path: string, ui: React.ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      {ui}
-      <Probe />
-    </MemoryRouter>,
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        {ui}
+        <Probe />
+      </MemoryRouter>
+    </QueryClientProvider>,
   )
 }
 
@@ -129,6 +137,15 @@ describe('Topbar', () => {
     auth.status = 'anonymous'
     auth.username = null
     auth.logout.mockReset()
+    vi.mocked(projectsApi.summary).mockResolvedValue({ total: 0, running: [] })
+    vi.mocked(runsApi.cancel).mockResolvedValue({ status: 'cancel_requested' })
+    vi.mocked(get).mockResolvedValue({
+      timestamp: '2026-12-20T10:00:00Z',
+      cpu: { total_percent: 10, physical_cpus: 1, core_count: 2, cores: [], packages: [], temperature_c: 40, power_w: null },
+      memory: { total_mb: 8192, used_mb: 4096, percent: 50 },
+      gpus: [],
+      disk: null,
+    } as never)
   })
   afterEach(cleanup)
 
@@ -149,6 +166,47 @@ describe('Topbar', () => {
     expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
 
+  it('mostra risorse e job in esecuzione con il pulsante stop', async () => {
+    vi.mocked(projectsApi.summary).mockResolvedValue({
+      total: 1,
+      running: [
+        { case_id: 'c1', case_name: 'Caso uno', run_id: 'run-1', kind: 'run', status: 'running', step: 'simpleFoam' },
+      ],
+    })
+    vi.mocked(get).mockResolvedValue({
+      timestamp: '2026-12-20T10:00:00Z',
+      cpu: { total_percent: 10, physical_cpus: 1, core_count: 2, cores: [], packages: [], temperature_c: 40, power_w: null },
+      memory: { total_mb: 8192, used_mb: 4096, percent: 50 },
+      gpus: [{ index: 0, name: 'GPU 0', utilization_percent: 30, memory_used_mb: null, memory_total_mb: null, temperature_c: 55, power_w: null }],
+      disk: null,
+    } as never)
+    renderAt('/', <Topbar />)
+
+    expect(await screen.findByLabelText('CPU: 10.0% · 40.0°C')).toBeTruthy()
+    expect(screen.getByLabelText('RAM: 50.0% · 4.0 GB / 8.0 GB')).toBeTruthy()
+    expect(screen.getByLabelText('GPU: 30.0% · 55.0°C')).toBeTruthy()
+    const region = await screen.findByRole('region', { name: 'Job in esecuzione' })
+    expect(region.textContent).toContain('Caso uno')
+
+    fireEvent.click(screen.getByLabelText('Ferma job: Caso uno'))
+    await waitFor(() => expect(runsApi.cancel).toHaveBeenCalledWith('run-1'))
+  })
+
+  it('mostra solo le risorse disponibili senza temperatura né GPU', async () => {
+    vi.mocked(get).mockResolvedValue({
+      timestamp: '2026-12-20T10:00:00Z',
+      cpu: { total_percent: null, physical_cpus: 1, core_count: 2, cores: [], packages: [], temperature_c: null, power_w: null },
+      memory: { total_mb: null, used_mb: null, percent: null },
+      gpus: [],
+      disk: null,
+    } as never)
+    renderAt('/', <Topbar />)
+
+    expect(await screen.findByLabelText('CPU: —')).toBeTruthy()
+    expect(screen.getByLabelText('RAM: —')).toBeTruthy()
+    expect(screen.queryByLabelText(/GPU:/)).toBeNull()
+  })
+
   it('fa il logout solo con una sessione attiva', () => {
     const { rerender } = renderAt('/', <Topbar />)
     expect(screen.queryByTitle(/Esci/)).toBeNull()
@@ -156,9 +214,11 @@ describe('Topbar', () => {
     auth.status = 'authenticated'
     auth.username = 'admin'
     rerender(
-      <MemoryRouter initialEntries={['/']}>
-        <Topbar />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/']}>
+          <Topbar />
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
     fireEvent.click(screen.getByTitle('Esci (admin)'))
     expect(auth.logout).toHaveBeenCalled()
@@ -303,16 +363,18 @@ describe('ResidualsChart', () => {
 })
 
 describe('ProjectLayout', () => {
-  function renderLayout() {
+  function renderLayout(path = '/projects/c1/geometry') {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     return render(
       <QueryClientProvider client={client}>
         <ToastProvider>
-          <MemoryRouter initialEntries={['/projects/c1/geometry']}>
+          <MemoryRouter initialEntries={[path]}>
             <Routes>
               <Route path="/projects" element={<div>lista progetti</div>} />
               <Route path="/projects/:projectId" element={<ProjectLayout />}>
                 <Route path="geometry" element={<div>pannello geometria</div>} />
+                <Route path="mesh" element={<div>pannello mesh</div>} />
+                <Route path="physics" element={<div>pannello fisica</div>} />
               </Route>
             </Routes>
           </MemoryRouter>
@@ -378,6 +440,25 @@ describe('ProjectLayout', () => {
     expect(screen.getByText('pannello geometria')).toBeTruthy()
     expect(screen.getByLabelText('Passi del progetto')).toBeTruthy()
     consoleSpy.mockRestore()
+  })
+
+  it('naviga tra le fasi con Precedente e Successiva', async () => {
+    renderLayout('/projects/c1/mesh')
+
+    expect(await screen.findByText('Caso uno')).toBeTruthy()
+    expect(screen.getByText('Fase 2 di 7')).toBeTruthy()
+    const prev = screen.getByLabelText('Fase precedente: Geometria')
+    expect(prev.getAttribute('href')).toBe('/projects/c1/geometry')
+    const next = screen.getByLabelText('Fase successiva: Fisica')
+    expect(next.getAttribute('href')).toBe('/projects/c1/physics')
+
+    fireEvent.click(prev)
+    expect(await screen.findByText('pannello geometria')).toBeTruthy()
+    expect(screen.getByText('Fase 1 di 7')).toBeTruthy()
+    // sulla prima fase Precedente non e' un link
+    expect(screen.queryByLabelText('Fase precedente: Geometria')).toBeNull()
+    // e Successiva punta alla fase dopo
+    expect(screen.getByLabelText('Fase successiva: Mesh').getAttribute('href')).toBe('/projects/c1/mesh')
   })
 
   it('rinomina il progetto dal titolo', async () => {

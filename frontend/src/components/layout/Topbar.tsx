@@ -16,6 +16,7 @@ import { useUIStore } from '@/stores/uiStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useI18n } from '@/i18n'
 import { docsUrl } from '@/lib/docs'
+import { HeaderResources, HeaderRunningJobs } from './HeaderStatus'
 
 export function Topbar() {
   const { theme, setTheme, setCommandPalette } = useUIStore()
@@ -43,6 +44,9 @@ export function Topbar() {
 
       {/* Spacer */}
       <div className="flex-1" />
+
+      <HeaderResources />
+      <HeaderRunningJobs />
 
       {/* Search */}
       <Button

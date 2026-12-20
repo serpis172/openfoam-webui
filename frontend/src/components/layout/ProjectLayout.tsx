@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, Navigate, NavLink, Outlet, useParams } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, ArrowLeft, BarChart3, Box, CheckCircle2, Circle, CloudOff, FolderOpen, Grid, Layers, Loader, Play, RefreshCw, Share2, Wind,
+  AlertTriangle, ArrowLeft, BarChart3, Box, CheckCircle2, ChevronLeft, ChevronRight, Circle, CloudOff, FolderOpen, Grid, Layers, Loader, Play, RefreshCw, Share2, Wind,
 } from 'lucide-react'
 import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
@@ -42,6 +42,7 @@ const MAX_W = 760
  * viewport 3D persistente (centro), proprieta' del passo corrente (destra). */
 export function ProjectLayout() {
   const { projectId } = useParams<{ projectId: string }>()
+  const { pathname } = useLocation()
   const setCurrentProject = useProjectStore((s) => s.setCurrentProject)
   const { toast } = useToast()
   const { t } = useI18n()
@@ -159,6 +160,9 @@ export function ProjectLayout() {
     results: lastRun?.status === 'completed' ? 'done' : 'todo',
     files: undefined, // passo informativo: nessun pallino di stato
   }
+  const stepIndex = STEPS.findIndex((step) => pathname.endsWith(`/${step.path}`))
+  const prevStep = stepIndex > 0 ? STEPS[stepIndex - 1] : null
+  const nextStep = stepIndex >= 0 && stepIndex < STEPS.length - 1 ? STEPS[stepIndex + 1] : null
 
   return (
     <div className="h-full flex flex-col">
@@ -276,10 +280,47 @@ export function ProjectLayout() {
             else if (e.key === 'End') { e.preventDefault(); saveWidth(MAX_W) }
           }}
         />
-        <aside className="dark panel-dark shrink-0 overflow-y-auto lg:h-auto flex-1 lg:flex-none" style={{ width: viewportWidth >= 1024 ? width : undefined }}>
-          <ErrorBoundary>
-            <Outlet />
-          </ErrorBoundary>
+        <aside className="dark panel-dark shrink-0 lg:h-auto flex-1 lg:flex-none flex flex-col overflow-hidden" style={{ width: viewportWidth >= 1024 ? width : undefined }}>
+          <div className="flex-1 overflow-y-auto">
+            <ErrorBoundary>
+              <Outlet />
+            </ErrorBoundary>
+          </div>
+          {stepIndex >= 0 && (
+            <div className="sticky bottom-0 flex items-center gap-2 border-t border-white/10 bg-panel/95 p-3 backdrop-blur">
+              {prevStep ? (
+                <Link
+                  to={`/projects/${projectId}/${prevStep.path}`}
+                  className="inline-flex items-center gap-1 rounded-md border border-white/15 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/10"
+                  title={t('Fase precedente: {label}', { label: t(prevStep.label) })}
+                  aria-label={t('Fase precedente: {label}', { label: t(prevStep.label) })}
+                >
+                  <ChevronLeft className="w-4 h-4" /> {t('Precedente')}
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2.5 py-1.5 text-xs text-slate-500">
+                  <ChevronLeft className="w-4 h-4" /> {t('Precedente')}
+                </span>
+              )}
+              <span className="flex-1 text-center text-[11px] text-slate-400">
+                {t('Fase {current} di {total}', { current: stepIndex + 1, total: STEPS.length })}
+              </span>
+              {nextStep ? (
+                <Link
+                  to={`/projects/${projectId}/${nextStep.path}`}
+                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                  title={t('Fase successiva: {label}', { label: t(nextStep.label) })}
+                  aria-label={t('Fase successiva: {label}', { label: t(nextStep.label) })}
+                >
+                  {t('Successiva')} <ChevronRight className="w-4 h-4" />
+                </Link>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-md border border-white/10 px-2.5 py-1.5 text-xs text-slate-500">
+                  {t('Successiva')} <ChevronRight className="w-4 h-4" />
+                </span>
+              )}
+            </div>
+          )}
         </aside>
       </div>
     </div>

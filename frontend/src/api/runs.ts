@@ -5,6 +5,8 @@ export interface JobStatus {
   job_id: string
   state: 'PENDING' | 'STARTED' | 'SUCCESS' | 'FAILURE' | 'REVOKED' | string
   info: Record<string, unknown>
+  progress?: number | null
+  started_at?: string | null
 }
 
 interface RawRun {
@@ -12,6 +14,7 @@ interface RawRun {
   case_id: string
   status: Run['status']
   current_step?: string | null
+  progress?: number | null
   processors?: number | null
   started_at?: string | null
   finished_at?: string | null
@@ -116,7 +119,7 @@ export const runsApi = {
       id: r.id,
       projectId: r.case_id,
       status: r.status,
-      progress: 0, // il backend non calcola una % di avanzamento, solo lo step corrente
+      progress: typeof r.progress === 'number' ? r.progress : 0,
       currentStep: r.current_step || '-',
       cores: r.processors ?? 1,
       startedAt: r.started_at ?? undefined,

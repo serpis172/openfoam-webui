@@ -380,6 +380,26 @@ describe('MeshPage', () => {
     await waitFor(() => expect(status).toHaveBeenCalledWith('j1'))
   })
 
+  it('mostra la barra di avanzamento del meshing', async () => {
+    status.mockResolvedValue({
+      job_id: 'j1',
+      state: 'STARTED',
+      info: { step: 'snappyHexMesh' },
+      progress: 42,
+      started_at: new Date().toISOString(),
+    })
+    renderPage()
+
+    fireEvent.click(screen.getByText('Genera Mesh'))
+
+    await screen.findByRole('progressbar')
+    await waitFor(() => expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('42'))
+    expect(screen.getByText('Generazione mesh')).toBeTruthy()
+    expect(screen.getByText("Ritagliamo la mesh attorno all'oggetto.")).toBeTruthy()
+    expect(screen.getByText(/Tempo trascorso:/)).toBeTruthy()
+    expect(screen.getByText('Fase: snappyHexMesh')).toBeTruthy()
+  })
+
   it('avvisa quando il meshing fallisce', async () => {
     status.mockResolvedValue({ job_id: 'j1', state: 'FAILURE', info: {} })
     renderPage()

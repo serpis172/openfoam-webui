@@ -2,6 +2,7 @@ import React from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Play, RefreshCw, Loader } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { JobProgressCard } from '@/components/ui/JobProgressCard'
 import { RunsTable } from '@/components/tables/RunsTable'
 import { RunMonitoring } from './RunMonitoring'
 import { RunSettingsCard } from './RunSettingsCard'
@@ -38,6 +39,10 @@ export function RunsPage() {
       return stillRunning ? 3000 : 8000
     }),
   })
+
+  const activeRun = (runs ?? []).find((run) =>
+    ['queued', 'preparing', 'meshing', 'running', 'postprocessing'].includes(run.status),
+  )
 
   const startRunMutation = useMutation({
     mutationFn: async () => {
@@ -89,6 +94,17 @@ export function RunsPage() {
           </Button>
         </div>
       </div>
+
+      {activeRun && (
+        <JobProgressCard
+          title={t('Simulazione in corso')}
+          kind="run"
+          status={activeRun.status}
+          step={activeRun.currentStep && activeRun.currentStep !== '-' ? activeRun.currentStep : null}
+          startedAt={activeRun.startedAt}
+          progress={activeRun.progress}
+        />
+      )}
 
       <RunSettingsCard />
       <FunctionObjectsCard />

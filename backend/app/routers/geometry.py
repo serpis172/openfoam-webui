@@ -1,13 +1,16 @@
+import shutil
 from pathlib import Path
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
+from app.cfmesh_domain import read_stl
 from app.config import settings
 from app.errors import ApiError
 from app.geometry_analysis import FlowInputs, analyze_stl
 from app.routers.jobs import case_write_lock
 from app.security import safe_join, validate_case_id
+from app.stl_geometry import analyse_stl, write_ascii_stl
 
 router = APIRouter(tags=["geometry"])
 
@@ -18,6 +21,11 @@ class AnalyzeRequest(BaseModel):
     nu: float = Field(default=1.5e-5, gt=0, description="viscosita' cinematica m2/s")
     target_yplus: float = Field(default=1.0, gt=0, le=300)
     repair: bool = False
+
+
+class ScaleRequest(BaseModel):
+    stl_file: str = Field(min_length=1, max_length=255)
+    factor: float = Field(gt=0, le=1e9, description="fattore di scala (es. 0.001 per mm -> m)")
 
 
 @router.post("/{case_id}/analyze")
@@ -52,3 +60,50 @@ def analyze_geometry(case_id: str, payload: AnalyzeRequest):
         return _analyze()
     except ValueError as exc:
         raise ApiError(422, "geometry.invalid", str(exc))
+
+
+@router.post("/{case_id}/scale")
+def scale_geometry(case_id: str, payload: ScaleRequest):
+    """Riscala l'STL sul posto (es. mm -> m) conservando l'originale in
+    constant/triSurface/.original/. Restituisce le metriche aggiornate.
+    """
+    validate_case_id(case_id)
+    case_dir = safe_join(settings.cases_root, case_id)
+    if not case_dir.is_dir():
+        raise ApiError(404, "case.not_found", "Caso non trovato")
+
+    if payload.factor < 1e-9:
+        raise ApiError(422, "geometry.invalid", "Fattore di scala troppo piccolo")
+
+    path = safe_join(case_dir, f"constant/triSurface/{Path(payload.stl_file).name}")
+    if not path.is_file() or path.suffix.lower() != ".stl":
+        raise ApiError(404, "geometry.not_found", "File STL non trovato nel caso")
+
+    try:
+        with case_write_lock(case_id):
+            triangles = read_stl(path)
+            if not triangles:
+                raise ValueError("Lo STL non contiene triangoli leggibili")
+
+            backup = path.parent / ".original" / path.name
+            backup.parent.mkdir(exist_ok=True)
+            if not backup.exists():
+                shutil.copy2(path, backup)
+
+            scaled = [
+                tuple(tuple(coord * payload.factor for coord in point) for point in triangle)
+                for triangle in triangles
+            ]
+            write_ascii_stl(path, scaled, name=path.stem)  # type: ignore[arg-type]
+            after = analyse_stl(path)
+    except ValueError as exc:
+        raise ApiError(422, "geometry.invalid", str(exc))
+
+    return {
+        "case_id": case_id,
+        "stl_file": path.name,
+        "scale_factor": payload.factor,
+        "backup": f".original/{path.name}",
+        "analysis": after,
+        **after,
+    }

@@ -26,6 +26,9 @@ interface ViewportState {
   capture: (() => string | null) | null
   geometryStats: GeometryStats | null
   geometryValidation: GeometryValidation | null
+  /** Aumenta quando l'STL sul server viene riscritto (es. scala) per
+   *  forzare il ricaricamento nel viewport nonostante lo stesso URL. */
+  geometryRevision: number
 
   toggleWireframe: () => void
   toggleDomain: () => void
@@ -33,6 +36,7 @@ interface ViewportState {
   resetView: () => void
   setCapture: (fn: (() => string | null) | null) => void
   setGeometryInfo: (stats: GeometryStats | null, validation: GeometryValidation | null) => void
+  bumpGeometryRevision: () => void
 }
 
 export const useViewportStore = create<ViewportState>((set) => ({
@@ -64,6 +68,7 @@ export const useViewportStore = create<ViewportState>((set) => ({
   capture: null,
   geometryStats: null,
   geometryValidation: null,
+  geometryRevision: 0,
 
   toggleWireframe: () => set((s) => ({ wireframe: !s.wireframe })),
   toggleDomain: () => set((s) => ({ showDomain: !s.showDomain })),
@@ -71,4 +76,5 @@ export const useViewportStore = create<ViewportState>((set) => ({
   resetView: () => set((s) => ({ resetTick: s.resetTick + 1 })),
   setCapture: (fn) => set({ capture: fn }),
   setGeometryInfo: (geometryStats, geometryValidation) => set({ geometryStats, geometryValidation }),
+  bumpGeometryRevision: () => set((s) => ({ geometryRevision: s.geometryRevision + 1 })),
 }))
