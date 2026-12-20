@@ -141,7 +141,12 @@ def validate_case(case_id: str):
         except Exception:
             pass
 
-    compressible_solvers = {"rhoSimpleFoam", "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam"}
+    compressible_solvers = {
+        "rhoSimpleFoam",
+        "rhoPimpleFoam",
+        "buoyantSimpleFoam",
+        "buoyantPimpleFoam",
+    }
     buoyant_solvers = {"buoyantSimpleFoam", "buoyantPimpleFoam"}
 
     required = [
@@ -167,10 +172,7 @@ def validate_case(case_id: str):
             errors.append(f"File mancante: {rel}")
             continue
 
-        errors.extend(
-            f"{rel}: {err}"
-            for err in validate_foam_file(file_path)
-        )
+        errors.extend(f"{rel}: {err}" for err in validate_foam_file(file_path))
 
     mesh_files = case_dir / "constant/polyMesh"
     if not mesh_files.exists():

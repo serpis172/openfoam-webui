@@ -195,12 +195,15 @@ def load_validated_config(case_dir: Path, processors: int | None) -> dict:
             raw.setdefault("mesh", {})["processors"] = processors
         CaseConfig.model_validate(raw)
     except (json.JSONDecodeError, ValidationError) as exc:
-        detail = exc.errors() if isinstance(exc, ValidationError) else f"config.json non valido: {exc}"
+        detail = (
+            exc.errors() if isinstance(exc, ValidationError) else f"config.json non valido: {exc}"
+        )
         raise ApiError(
             422,
             "config.invalid",
-            detail if isinstance(detail, str) else "; ".join(
-                f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in detail),
+            detail
+            if isinstance(detail, str)
+            else "; ".join(f"{'.'.join(str(x) for x in e['loc'])}: {e['msg']}" for e in detail),
         )
     if processors:
         config_file.write_text(json.dumps(raw, indent=2))
@@ -259,12 +262,14 @@ def record_run(case_dir: Path, job_id: str, kind: str, processors: int | None):
         meta["last_job_id"] = job_id
 
         runs = meta.setdefault("runs", [])
-        runs.append({
-            "job_id": job_id,
-            "kind": kind,
-            "processors": processors,
-            "dispatched_at": _now_iso(),
-        })
+        runs.append(
+            {
+                "job_id": job_id,
+                "kind": kind,
+                "processors": processors,
+                "dispatched_at": _now_iso(),
+            }
+        )
         meta["runs"] = runs[-50:]
 
         write_text_atomic(meta_file, json.dumps(meta, indent=2))
@@ -279,9 +284,7 @@ def record_run(case_dir: Path, job_id: str, kind: str, processors: int | None):
         pass
 
 
-def _map_run_status(
-    celery_state: str, kind: str, step: str | None, cancelled: bool = False
-) -> str:
+def _map_run_status(celery_state: str, kind: str, step: str | None, cancelled: bool = False) -> str:
     if cancelled:
         return "cancelled"
     if celery_state == "PENDING":

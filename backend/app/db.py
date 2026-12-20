@@ -174,9 +174,7 @@ def lookup_job_case(job_id: str) -> str | None:
         return None
     try:
         with _lock, _connect() as conn:
-            row = conn.execute(
-                "SELECT case_id FROM job_index WHERE job_id=?", (job_id,)
-            ).fetchone()
+            row = conn.execute("SELECT case_id FROM job_index WHERE job_id=?", (job_id,)).fetchone()
         return row[0] if row else None
     except (sqlite3.Error, OSError):
         return None

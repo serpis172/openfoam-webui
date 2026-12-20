@@ -55,7 +55,9 @@ def test_parse_residuals_merges_every_log_in_order(tmp_path):
     (tmp_path / "log.other").write_text(
         "Solving for Ux, Initial residual = 0.25, Final residual = 0.01, No Iterations 2\n"
     )
-    (tmp_path / "note.txt").write_text("Solving for Ux, Initial residual = 0.9, Final residual = 0, No Iterations 1\n")
+    (tmp_path / "note.txt").write_text(
+        "Solving for Ux, Initial residual = 0.9, Final residual = 0, No Iterations 1\n"
+    )
 
     assert parse_residuals(tmp_path) == {"Ux": [0.25, 0.5], "p": [0.4]}
 
@@ -112,7 +114,9 @@ def test_archive_run_results_without_forces(tmp_path):
 
 def test_log_tailer_flush_publishes_residuals_and_chunks(tmp_path, monkeypatch):
     events = []
-    monkeypatch.setattr(tasks, "publish_event", lambda r, case_id, payload: events.append((case_id, payload)))
+    monkeypatch.setattr(
+        tasks, "publish_event", lambda r, case_id, payload: events.append((case_id, payload))
+    )
 
     log = tmp_path / "log.x"
     lines = ["Solving for p, Initial residual = 0.5, Final residual = 0.1, No Iterations 1"]
@@ -296,7 +300,9 @@ def test_run_step_command_not_found_is_explained(step_env, monkeypatch):
     monkeypatch.setattr(tasks.subprocess, "Popen", missing)
 
     with pytest.raises(RuntimeError, match="comando non disponibile nell'immagine del worker"):
-        tasks.run_step(FakeTask(), "job-step", step_env["case_dir"], "cartesianMesh", ["cartesianMesh"])
+        tasks.run_step(
+            FakeTask(), "job-step", step_env["case_dir"], "cartesianMesh", ["cartesianMesh"]
+        )
     tasks.JOB_DEADLINES.pop("job-step", None)
 
 
@@ -406,9 +412,7 @@ def test_json_log_formatter_includes_extra_fields_and_exception():
         raise ValueError("boom")
     except ValueError:
         exc_info = sys.exc_info()
-    record = logging.LogRecord(
-        "worker", logging.INFO, __file__, 1, "ciao %s", ("mondo",), exc_info
-    )
+    record = logging.LogRecord("worker", logging.INFO, __file__, 1, "ciao %s", ("mondo",), exc_info)
     record.case_id = "abcdef12"
     record.job_id = "job-1"
     record.step = "blockMesh"
@@ -449,7 +453,9 @@ def test_cleanup_old_cases_removes_only_expired_unlocked_cases(tmp_path, monkeyp
     old = _old_case(tmp_path, "oldcase1", "2026-10-01T00:00:00Z")
     recent = _old_case(tmp_path, "recentcase1", "2026-12-18T00:00:00Z")
     naive = _old_case(tmp_path, "naivecase1", "2026-10-01T00:00:00")
-    created = _old_case(tmp_path, "createdcase1", None, {"id": "createdcase1", "created_at": "2026-10-01T00:00:00Z"})
+    created = _old_case(
+        tmp_path, "createdcase1", None, {"id": "createdcase1", "created_at": "2026-10-01T00:00:00Z"}
+    )
     locked = _old_case(tmp_path, "lockedcase1", "2026-10-01T00:00:00Z")
     no_date = _old_case(tmp_path, "nodatecase1", None, {"id": "nodatecase1"})
     broken = tmp_path / "brokencase1"
@@ -495,9 +501,13 @@ def test_cleanup_old_cases_logs_removal_errors(tmp_path, monkeypatch):
     _old_case(tmp_path, "oldcase1", "2020-01-01T00:00:00Z")
     monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
     monkeypatch.setattr(tasks, "redis_client", lambda: fakeredis.FakeRedis())
-    monkeypatch.setattr(tasks.shutil, "rmtree", lambda path: (_ for _ in ()).throw(OSError("permesso")))
+    monkeypatch.setattr(
+        tasks.shutil, "rmtree", lambda path: (_ for _ in ()).throw(OSError("permesso"))
+    )
 
-    assert tasks.cleanup_old_cases(now=datetime(2026, 12, 19, tzinfo=timezone.utc), ttl_days=30) == 0
+    assert (
+        tasks.cleanup_old_cases(now=datetime(2026, 12, 19, tzinfo=timezone.utc), ttl_days=30) == 0
+    )
     assert (tmp_path / "oldcase1").exists()
 
 

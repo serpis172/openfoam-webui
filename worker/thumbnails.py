@@ -10,6 +10,7 @@ Richiede un display (anche virtuale): il worker parte sotto ``xvfb-run``
 sale al chiamante, che lo registra in ``thumbnails_error`` senza far
 fallire la run.
 """
+
 from __future__ import annotations
 
 import re
@@ -37,9 +38,12 @@ def find_internal_meshes(case_dir: Path) -> list[Path]:
     Stessa regola di backend/app/results_service.py::internal_mesh_files."""
     vtk_dir = case_dir / "VTK"
     files = [
-        p for p in vtk_dir.glob("**/*")
-        if p.is_file() and p.suffix in {".vtu", ".vtk"}
-        and "boundary" not in p.parts and "allPatches" not in p.name
+        p
+        for p in vtk_dir.glob("**/*")
+        if p.is_file()
+        and p.suffix in {".vtu", ".vtk"}
+        and "boundary" not in p.parts
+        and "allPatches" not in p.name
     ]
     internal = [p for p in files if "internal" in p.name.lower()]
     chosen = internal or [p for p in files if p.parent == vtk_dir] or files
@@ -85,7 +89,10 @@ def render_thumbnails(case_dir: Path, fields=THUMB_FIELDS) -> list[str]:
         try:
             plotter.set_background("#071013")
             plotter.add_mesh(
-                sliced, scalars=scalars, cmap="turbo", show_scalar_bar=False,
+                sliced,
+                scalars=scalars,
+                cmap="turbo",
+                show_scalar_bar=False,
             )
             plotter.camera_position = "xz" if normal == "y" else "xy"
             plotter.reset_camera()

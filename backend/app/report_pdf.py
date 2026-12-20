@@ -64,16 +64,24 @@ def build_case_report_pdf(
     mesh_cfg = (config or {}).get("mesh", {}) or {}
     lines.append("== Fisica ==")
     lines.append(f"Solver: {physics.get('solver', meta.get('solver', 'n/d'))}")
-    lines.append(f"Fluido: {physics.get('fluid', 'n/d')}  rho={physics.get('rho', 'n/d')}  nu={physics.get('nu', 'n/d')}")
-    lines.append(f"Turbolenza: {physics.get('turbulence', 'n/d')}  modello laminare={physics.get('laminar', False)}")
+    lines.append(
+        f"Fluido: {physics.get('fluid', 'n/d')}  rho={physics.get('rho', 'n/d')}  nu={physics.get('nu', 'n/d')}"
+    )
+    lines.append(
+        f"Turbolenza: {physics.get('turbulence', 'n/d')}  modello laminare={physics.get('laminar', False)}"
+    )
     velocity = physics.get("velocity") or []
     if isinstance(velocity, list):
         lines.append("Velocita: " + " ".join(str(v) for v in velocity))
-    lines.append(f"Tempo finale: {physics.get('end_time', 'n/d')}  dt={physics.get('delta_t', 'n/d')}")
+    lines.append(
+        f"Tempo finale: {physics.get('end_time', 'n/d')}  dt={physics.get('delta_t', 'n/d')}"
+    )
     lines.append("")
 
     lines.append("== Mesh ==")
-    lines.append(f"Tipo: {mesh_cfg.get('mesh_type', 'n/d')}  dimensione={mesh_cfg.get('dimension', '3d')}")
+    lines.append(
+        f"Tipo: {mesh_cfg.get('mesh_type', 'n/d')}  dimensione={mesh_cfg.get('dimension', '3d')}"
+    )
     if mesh_cfg.get("cells"):
         lines.append("Celle richieste: " + " x ".join(str(c) for c in mesh_cfg.get("cells", [])))
     if mesh_report:
@@ -153,7 +161,9 @@ def build_case_report_pdf(
     for line in lines:
         wrapped.extend(_wrap(line))
 
-    pages = [wrapped[i : i + LINES_PER_PAGE] for i in range(0, len(wrapped), LINES_PER_PAGE)] or [[""]]
+    pages = [wrapped[i : i + LINES_PER_PAGE] for i in range(0, len(wrapped), LINES_PER_PAGE)] or [
+        [""]
+    ]
     return _render_pdf(pages)
 
 

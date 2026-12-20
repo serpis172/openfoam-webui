@@ -61,9 +61,7 @@ def _force_references(case_dir, config: dict) -> dict:
     except (TypeError, ValueError):
         velocity = 1.0
     fobs = config.get("function_objects") or []
-    forces_fo = next(
-        (fo for fo in fobs if isinstance(fo, dict) and fo.get("type") == "forces"), {}
-    )
+    forces_fo = next((fo for fo in fobs if isinstance(fo, dict) and fo.get("type") == "forces"), {})
     origin = forces_fo.get("origin") or [0.0, 0.0, 0.0]
     rho = float(forces_fo.get("rho") or physics.get("rho") or 1.225)
     area, chord = _geometry_reference(case_dir, config)
@@ -142,7 +140,9 @@ def case_forces(
         chord = defaults["chord"]
 
     if area <= 0 or chord <= 0:
-        raise ApiError(422, "forces.invalid_reference", "area e chord devono essere maggiori di zero")
+        raise ApiError(
+            422, "forces.invalid_reference", "area e chord devono essere maggiori di zero"
+        )
 
     origin = defaults["origin"]
     result = force_coefficients(
@@ -201,7 +201,9 @@ def compare_runs(case_id: str, run_a: str = Query(...), run_b: str = Query(...))
         try:
             data = json.loads(path.read_text())
         except (OSError, json.JSONDecodeError) as exc:
-            raise ApiError(500, "run.archive_unreadable", f"Archivio run {label} non leggibile: {exc}")
+            raise ApiError(
+                500, "run.archive_unreadable", f"Archivio run {label} non leggibile: {exc}"
+            )
         residuals = data.get("residuals") if isinstance(data.get("residuals"), dict) else {}
         forces = parse_forces_text(data.get("forces_text", "") or "")
         return {

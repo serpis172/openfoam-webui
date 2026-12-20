@@ -29,7 +29,15 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_jobs_router_split_keeps_routes_and_modules_small():
     assert (ROOT / "backend/app/routers/jobs/__init__.py").is_file()
-    for name in ("state.py", "locks.py", "reconcile.py", "runs.py", "logs.py", "export.py", "ws.py"):
+    for name in (
+        "state.py",
+        "locks.py",
+        "reconcile.py",
+        "runs.py",
+        "logs.py",
+        "export.py",
+        "ws.py",
+    ):
         path = ROOT / "backend/app/routers/jobs" / name
         assert path.is_file()
         assert len(path.read_text().splitlines()) <= 400, name

@@ -5,6 +5,7 @@ scrittura atomica (e dopo un job ucciso a meta') il file poteva restare
 troncato: l'endpoint faceva ``json.loads(read_text())`` senza try/except,
 quindi la pagina Risultati riceveva un 500 opaco.
 """
+
 import json
 import os
 import tempfile
@@ -21,9 +22,7 @@ client = TestClient(app)
 
 
 def create_case(name="caso report"):
-    return client.post(
-        "/api/cases/", json={"name": name, "solver": "simpleFoam"}
-    ).json()["id"]
+    return client.post("/api/cases/", json={"name": name, "solver": "simpleFoam"}).json()["id"]
 
 
 def post_file(case_id, name, content):
@@ -111,9 +110,7 @@ def test_forces_defaults_come_dal_caso_anche_nel_pdf():
     assert refs["area"] == pytest.approx(12.0, rel=1e-3)
     assert refs["chord"] == pytest.approx(2.0, rel=1e-3)
 
-    explicit = client.get(
-        f"/api/jobs/case/{case_id}/forces", params={"area": 2.5, "chord": 0.5}
-    )
+    explicit = client.get(f"/api/jobs/case/{case_id}/forces", params={"area": 2.5, "chord": 0.5})
     assert explicit.json()["reference"]["area"] == pytest.approx(2.5)
     assert explicit.json()["reference"]["chord"] == pytest.approx(0.5)
     assert client.get(f"/api/jobs/case/{case_id}/forces", params={"area": 0}).status_code == 422

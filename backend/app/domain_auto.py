@@ -89,9 +89,7 @@ def suggest_domain(
     # Estensione nulla su un asse e' legittima (una piastra normale al flusso
     # ha spessore 0 in x): solo un oggetto puntiforme non ha un dominio.
     if max(span) <= 1e-9:
-        raise ValueError(
-            "Bounding box degenere: la geometria non ha estensione su nessun asse"
-        )
+        raise ValueError("Bounding box degenere: la geometria non ha estensione su nessun asse")
 
     if any(value < 0 for value in (upstream, downstream, lateral, vertical)):
         raise ValueError("I margini del dominio non possono essere negativi")
@@ -101,7 +99,9 @@ def suggest_domain(
     reference = span[0] if span[0] > 1e-9 else (span[1] + span[2]) / 2
 
     if reference <= 1e-9:
-        raise ValueError("La geometria non ha una dimensione utilizzabile come lunghezza di riferimento")
+        raise ValueError(
+            "La geometria non ha una dimensione utilizzabile come lunghezza di riferimento"
+        )
 
     center = [(low + high) / 2 for low, high in zip(bounds_min, bounds_max)]
 

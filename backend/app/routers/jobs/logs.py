@@ -26,11 +26,13 @@ def case_logs(case_id: str, tail: int = 100):
     limit = max(1, min(tail, 2000))
     logs = []
     for log in sorted(case_dir.glob("log.*")):
-        logs.append({
-            "name": log.name,
-            "size": log.stat().st_size,
-            "tail": tail_lines(log, limit),
-        })
+        logs.append(
+            {
+                "name": log.name,
+                "size": log.stat().st_size,
+                "tail": tail_lines(log, limit),
+            }
+        )
     return {"case_id": case_id, "logs": logs}
 
 

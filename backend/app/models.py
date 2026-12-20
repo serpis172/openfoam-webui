@@ -18,9 +18,16 @@ from app.constants import ALLOWED_SOLVERS, PATCH_2D, PATCH_BASE, PATCH_STL_MESHE
 # difesa prima che "solver" diventi argv[0] di un subprocess reale. Se
 # aggiungi/rimuovi un solver qui, aggiorna anche worker/tasks.py.
 ALLOWED_TURBULENCE_MODELS = {
-    "kOmegaSST", "kEpsilon", "SpalartAllmaras", "realizableKE", "RNGkEpsilon",
+    "kOmegaSST",
+    "kEpsilon",
+    "SpalartAllmaras",
+    "realizableKE",
+    "RNGkEpsilon",
     # LES (subgrid model WALE/Smagorinsky) e DES ibrido (simulationType LES in OpenFOAM)
-    "WALE", "Smagorinsky", "kOmegaSSTDES", "SpalartAllmarasDES",
+    "WALE",
+    "Smagorinsky",
+    "kOmegaSSTDES",
+    "SpalartAllmarasDES",
 }
 LES_TURBULENCE_MODELS = {"WALE", "Smagorinsky"}
 DES_TURBULENCE_MODELS = {"kOmegaSSTDES", "SpalartAllmarasDES"}
@@ -79,7 +86,9 @@ class PhysicsConfig(BaseModel):
     rho2: float = Field(default=1.0, gt=0, description="kg/m3")
     nu2: float = Field(default=1.48e-05, gt=0, description="m2/s")
     surface_tension: float = Field(default=0.07, ge=0, description="N/m")
-    initial_alpha: float = Field(default=0.5, ge=0, le=1, description="frazione di volume iniziale della fase primaria")
+    initial_alpha: float = Field(
+        default=0.5, ge=0, le=1, description="frazione di volume iniziale della fase primaria"
+    )
 
     @field_validator("solver")
     @classmethod
@@ -125,7 +134,13 @@ class PhysicsConfig(BaseModel):
 # su disco (potenzialmente RCE al primo run del solver). RefinementBox.name
 # aveva gia' questo pattern, qui mancava.
 ALLOWED_PATCH_TYPES = {
-    "patch", "wall", "symmetry", "symmetryPlane", "empty", "wedge", "cyclic",
+    "patch",
+    "wall",
+    "symmetry",
+    "symmetryPlane",
+    "empty",
+    "wedge",
+    "cyclic",
 }
 
 
@@ -174,6 +189,7 @@ class RefinementDistance(BaseModel):
     mappa 1:1 su refinementRegions/mode distance di snappyHexMesh. Livelli
     più alti = celle più piccole. Ordinate per distanza crescente, oltre
     l'ultima si torna al livello base della mesh."""
+
     distance: float = Field(gt=0)
     level: int = Field(ge=0, le=10)
 
@@ -182,6 +198,7 @@ class RefinementBox(BaseModel):
     """Regione di raffinamento indipendente dalla geometria (es. la
     scia dietro un'auto): un box searchableBox + refinementRegions in
     modalità 'inside', livello uniforme su tutto il volume del box."""
+
     name: str = Field(min_length=1, max_length=40, pattern=r"^[a-zA-Z0-9_]+$")
     min: List[float]
     max: List[float]
@@ -345,6 +362,7 @@ UNSUPPORTED_SOLVERS = {
 class FunctionObject(BaseModel):
     """name/patches/fields finiscono CRUDI in system/controlDict: senza
     questi vincoli un nome tipo 'x;}#codeStream{...' iniettava codice."""
+
     type: str = "forces"
     name: str = Field(default="forces", min_length=1, max_length=64, pattern=_FOAM_NAME)
     patches: List[str] = ["walls"]
@@ -364,6 +382,7 @@ class FunctionObject(BaseModel):
     @classmethod
     def check_names(cls, v: List[str]) -> List[str]:
         import re
+
         for item in v:
             if not re.match(_FOAM_NAME, item) or len(item) > 64:
                 raise ValueError(f"Nome non valido: {item!r}")
@@ -404,9 +423,7 @@ class CaseConfig(BaseModel):
         ),
     ]
     mesh: MeshSettings = MeshSettings()
-    function_objects: List[FunctionObject] = [
-        FunctionObject(type="forces", name="forces")
-    ]
+    function_objects: List[FunctionObject] = [FunctionObject(type="forces", name="forces")]
     run: RunSettings = RunSettings()
 
     @model_validator(mode="after")

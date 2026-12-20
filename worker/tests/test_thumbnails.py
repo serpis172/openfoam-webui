@@ -1,5 +1,6 @@
 """Miniature dei risultati (ROADMAP 5.2). Il rendering richiede un display:
 sotto xvfb-run (CI e worker) gira, altrimenti viene saltato."""
+
 import os
 import shutil
 import sys

@@ -71,8 +71,18 @@ def test_compare_returns_residuals_and_forces_of_two_archived_runs():
     meta_file = case_dir / "case.json"
     meta = json.loads(meta_file.read_text())
     meta["runs"] = [
-        {"job_id": "run-aaaa", "kind": "run", "processors": 2, "dispatched_at": "2026-12-15T10:00:00Z"},
-        {"job_id": "run-bbbb", "kind": "run", "processors": 2, "dispatched_at": "2026-12-15T11:00:00Z"},
+        {
+            "job_id": "run-aaaa",
+            "kind": "run",
+            "processors": 2,
+            "dispatched_at": "2026-12-15T10:00:00Z",
+        },
+        {
+            "job_id": "run-bbbb",
+            "kind": "run",
+            "processors": 2,
+            "dispatched_at": "2026-12-15T11:00:00Z",
+        },
     ]
     meta_file.write_text(json.dumps(meta))
 
@@ -83,10 +93,14 @@ def test_compare_returns_residuals_and_forces_of_two_archived_runs():
         "1.0 ((1 0 0) (0 0 0) (0 0 0)) ((0 1 0) (0 0 0) (0 0 0))\n"
     )
     (runs_dir / "run-aaaa.json").write_text(
-        json.dumps({"job_id": "run-aaaa", "residuals": {"p": [1e-1, 1e-2]}, "forces_text": forces_text})
+        json.dumps(
+            {"job_id": "run-aaaa", "residuals": {"p": [1e-1, 1e-2]}, "forces_text": forces_text}
+        )
     )
     (runs_dir / "run-bbbb.json").write_text(
-        json.dumps({"job_id": "run-bbbb", "residuals": {"p": [2e-1, 3e-3]}, "forces_text": forces_text})
+        json.dumps(
+            {"job_id": "run-bbbb", "residuals": {"p": [2e-1, 3e-3]}, "forces_text": forces_text}
+        )
     )
 
     response = client.get(f"/api/jobs/case/{case_id}/compare?run_a=run-aaaa&run_b=run-bbbb")
@@ -104,8 +118,18 @@ def test_compare_404_when_run_archive_is_missing():
     meta_file = settings.cases_root / case_id / "case.json"
     meta = json.loads(meta_file.read_text())
     meta["runs"] = [
-        {"job_id": "run-cccc", "kind": "run", "processors": 1, "dispatched_at": "2026-12-15T10:00:00Z"},
-        {"job_id": "run-dddd", "kind": "run", "processors": 1, "dispatched_at": "2026-12-15T11:00:00Z"},
+        {
+            "job_id": "run-cccc",
+            "kind": "run",
+            "processors": 1,
+            "dispatched_at": "2026-12-15T10:00:00Z",
+        },
+        {
+            "job_id": "run-dddd",
+            "kind": "run",
+            "processors": 1,
+            "dispatched_at": "2026-12-15T11:00:00Z",
+        },
     ]
     meta_file.write_text(json.dumps(meta))
 

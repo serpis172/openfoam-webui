@@ -5,6 +5,7 @@
 troncato. Qui si copre l'invariante: chi legge vede sempre un contenuto
 completo e non restano file temporanei in giro.
 """
+
 import json
 import sys
 import threading

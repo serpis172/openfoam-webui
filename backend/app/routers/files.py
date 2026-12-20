@@ -61,24 +61,29 @@ def list_files(case_id: str, prefix: str = "", exclude: str = "", depth: int = 0
             rel_dir = Path(dirpath).relative_to(case_dir)
             at_root = rel_dir == Path(".")
             rel_txt = "" if at_root else rel_dir.as_posix()
-            level = 0 if at_root else len(rel_dir.parts) - (len(Path(prefix).parts) if prefix else 0)
+            level = (
+                0 if at_root else len(rel_dir.parts) - (len(Path(prefix).parts) if prefix else 0)
+            )
             if depth > 0 and level >= depth:
                 dirnames[:] = []
                 continue
             # potare le cartelle escluse qui evita di leggere migliaia di
             # file VTK solo per scartarli dopo
             dirnames[:] = sorted(
-                d for d in dirnames
+                d
+                for d in dirnames
                 if not _is_excluded(d if at_root else f"{rel_txt}/{d}", excluded)
             )
             for name in sorted(filenames):
                 rel = name if at_root else f"{rel_txt}/{name}"
                 if _is_excluded(rel, excluded):
                     continue
-                files.append({
-                    "path": rel,
-                    "size": (Path(dirpath) / name).stat().st_size,
-                })
+                files.append(
+                    {
+                        "path": rel,
+                        "size": (Path(dirpath) / name).stat().st_size,
+                    }
+                )
 
     files.sort(key=lambda f: f["path"])
     return {
@@ -117,7 +122,7 @@ async def _write_chunk_to_disk(out, chunk: bytes) -> None:
 @router.post("/{case_id}/upload/{rel_path:path}")
 async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...)):
     """Upload a file to a case directory with async I/O operations.
-    
+
     Security notes (S3 hardening):
     - File writes are offloaded to a thread pool via anyio.to_thread.run_sync()
       to prevent blocking the uvicorn event loop during disk I/O.
@@ -145,7 +150,11 @@ async def upload_file(case_id: str, rel_path: str, file: UploadFile = File(...))
     if target == case_dir / "case.json":
         raise ApiError(403, "file.readonly", "case.json non è modificabile da questo endpoint")
     if target.name == "config.json":
-        raise ApiError(400, "config.readonly", "Upload di config.json non consentito: usa PUT .../text/config.json")
+        raise ApiError(
+            400,
+            "config.readonly",
+            "Upload di config.json non consentito: usa PUT .../text/config.json",
+        )
 
     # Le geometrie stanno in constant/triSurface: qui vale la whitelist di
     # estensioni (prima .step o altri formati passavano perche' il controllo

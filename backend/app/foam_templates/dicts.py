@@ -11,6 +11,7 @@ Garanzie, in ordine di importanza:
    con un errore chiaro, non il solver ore dopo.
 I campi 0/* stanno in ``fields.py`` (foamlib nativo).
 """
+
 import json
 import math
 from pathlib import Path
@@ -178,23 +179,21 @@ def generate_control_dict(case_dir: Path, config: CaseConfig, solver: str):
         libs            ("libforces.so");
         writeControl    timeStep;
         writeInterval   1;
-        patches         ({' '.join(fo.patches)});
+        patches         ({" ".join(fo.patches)});
         rho             rhoInf;
         rhoInf          {fo.rho};
         CofR            {foam_vector(fo.origin)};
     }}""")
 
         if fo.type == "probes":
-            probe_locations = "\n        ".join(
-                foam_vector(p) for p in fo.probe_locations
-            )
+            probe_locations = "\n        ".join(foam_vector(p) for p in fo.probe_locations)
             functions.append(f"""    {fo.name}
     {{
         type            probes;
         libs            ("libsampling.so");
         writeControl    timeStep;
         writeInterval   1;
-        fields          ({' '.join(fo.fields)});
+        fields          ({" ".join(fo.fields)});
         probeLocations
         (
             {probe_locations}
@@ -206,7 +205,7 @@ def generate_control_dict(case_dir: Path, config: CaseConfig, solver: str):
     {{
         type            wallHeatFlux;
         libs            ("libfieldFunctionObjects.so");
-        patches         ({' '.join(fo.patches)});
+        patches         ({" ".join(fo.patches)});
         writeControl    timeStep;
         writeInterval   1;
     }}""")
@@ -216,7 +215,8 @@ def generate_control_dict(case_dir: Path, config: CaseConfig, solver: str):
     gpu_libs = 'libs            ("libOGL.so");\n\n' if config.run.gpu_executor != "none" else ""
     adjust_block = (
         "\nadjustTimeStep  yes;\n\nmaxCo           1;\nmaxAlphaCo      1;\nmaxDeltaT       1;\n"
-        if is_multiphase(solver) else ""
+        if is_multiphase(solver)
+        else ""
     )
 
     content = f"""application     {solver};
@@ -307,12 +307,10 @@ snGradSchemes
         "    div(phi,K)      bounded Gauss upwind;\n"
         "    div(phiv,p)     bounded Gauss upwind;\n"
         "    div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;\n"
-        if compressible else ""
+        if compressible
+        else ""
     )
-    energy_laplacian = (
-        "    laplacian(alphaEff,h) Gauss linear corrected;\n"
-        if compressible else ""
-    )
+    energy_laplacian = "    laplacian(alphaEff,h) Gauss linear corrected;\n" if compressible else ""
 
     content = f"""ddtSchemes
 {{
@@ -662,9 +660,7 @@ mergePatchPairs
         (xmin, ymax, zmax),
     ]
 
-    vertex_lines = "\n".join(
-        f"    ({x} {y} {z})" for x, y, z in vertices
-    )
+    vertex_lines = "\n".join(f"    ({x} {y} {z})" for x, y, z in vertices)
 
     # Caso 2D: le due facce lungo z (una cella di spessore) diventano i
     # patch `front`/`back` di tipo empty, e NON fanno parte di `walls`.
@@ -693,7 +689,9 @@ mergePatchPairs
         );
     }"""
     else:
-        side_walls = "(0 1 5 4)\n            (2 3 7 6)\n            (0 3 2 1)\n            (4 5 6 7)"
+        side_walls = (
+            "(0 1 5 4)\n            (2 3 7 6)\n            (0 3 2 1)\n            (4 5 6 7)"
+        )
         face_patches = ""
 
     content = f"""convertToMeters 1;
@@ -766,9 +764,7 @@ def generate_snappy_hex_mesh_dict(case_dir: Path, config: CaseConfig):
     # comportamento identico a prima (un livello costante vicino alla
     # geometria) - non rompo case esistenti che non usano questo campo.
     if config.mesh.refinement_distances:
-        levels_str = " ".join(
-            f"({d.distance} {d.level})" for d in config.mesh.refinement_distances
-        )
+        levels_str = " ".join(f"({d.distance} {d.level})" for d in config.mesh.refinement_distances)
         geometry_refinement_region = f"""    {surface_name}
     {{
         mode distance;
@@ -799,7 +795,7 @@ def generate_snappy_hex_mesh_dict(case_dir: Path, config: CaseConfig):
 
     content = f"""castellatedMesh true;
 snap            true;
-addLayers       {'true' if config.mesh.layers > 0 else 'false'};
+addLayers       {"true" if config.mesh.layers > 0 else "false"};
 
 geometry
 {{
@@ -943,9 +939,7 @@ def generate_cfmesh_dict(case_dir: Path, config: CaseConfig):
 
     spans = [
         abs(hi - lo) / max(1, cells)
-        for lo, hi, cells in zip(
-            config.mesh.domain_min, config.mesh.domain_max, config.mesh.cells
-        )
+        for lo, hi, cells in zip(config.mesh.domain_min, config.mesh.domain_max, config.mesh.cells)
     ]
     # Dimensione massima: quella scelta dall'utente (global size della UI)
     # oppure la cella media del dominio. cfMesh non usa i conteggi per
@@ -1186,7 +1180,6 @@ def generate_turbulence_properties(case_dir: Path, config: CaseConfig):
 """
 
     write_file(case_dir / "constant/turbulenceProperties", content, "dictionary")
-
 
 
 def generate_set_fields_dict(case_dir: Path, config: CaseConfig) -> None:

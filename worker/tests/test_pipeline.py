@@ -3,6 +3,7 @@
 I passi esterni (run_step, parsing, miniature) sono sostituiti: qui si
 verifica l'ordine dei passi e cosa finisce nei report, non il solver.
 """
+
 import json
 import sys
 import tempfile
@@ -18,11 +19,15 @@ import tasks
 def _case(tmp_path, processors=1, solver="simpleFoam", mesh_type="blockMesh"):
     case = tmp_path / "abcdef12"
     case.mkdir()
-    (case / "config.json").write_text(json.dumps({
-        "physics": {"solver": solver},
-        "mesh": {"processors": processors, "mesh_type": mesh_type},
-        "run": {"vtk_all_times": False},
-    }))
+    (case / "config.json").write_text(
+        json.dumps(
+            {
+                "physics": {"solver": solver},
+                "mesh": {"processors": processors, "mesh_type": mesh_type},
+                "run": {"vtk_all_times": False},
+            }
+        )
+    )
     return case
 
 
@@ -30,9 +35,16 @@ def _case(tmp_path, processors=1, solver="simpleFoam", mesh_type="blockMesh"):
 def worker_env(tmp_path, monkeypatch):
     monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
     monkeypatch.setattr(tasks, "redis_client", lambda: fakeredis.FakeRedis())
-    monkeypatch.setattr(tasks, "_generate_mesh", lambda *a, **k: {
-        "mesh_valid": True, "cells": 100, "quality_issues": [], "quality_warnings": [],
-    })
+    monkeypatch.setattr(
+        tasks,
+        "_generate_mesh",
+        lambda *a, **k: {
+            "mesh_valid": True,
+            "cells": 100,
+            "quality_issues": [],
+            "quality_warnings": [],
+        },
+    )
     monkeypatch.setattr(tasks, "parse_residuals", lambda case_dir: {"p": [0.5, 0.01]})
     monkeypatch.setattr(tasks, "parse_check_mesh", lambda case_dir: {"cells": 100, "mesh_ok": True})
     return tmp_path
@@ -48,7 +60,12 @@ def test_single_core_run_order_and_reports(worker_env, monkeypatch):
 
     assert [name for name, _ in steps] == ["simpleFoam", "foamToVTK"]
     assert steps[-1][1] == ["foamToVTK", "-latestTime"]
-    assert result == {"status": "completed", "case_id": "abcdef12", "solver": "simpleFoam", "processors": 1}
+    assert result == {
+        "status": "completed",
+        "case_id": "abcdef12",
+        "solver": "simpleFoam",
+        "processors": 1,
+    }
 
     post = worker_env / "abcdef12" / "postProcessing"
     assert json.loads((post / "residuals.json").read_text()) == {"p": [0.5, 0.01]}
@@ -128,9 +145,14 @@ def test_invalid_mesh_stops_before_the_solver(tmp_path, monkeypatch):
     _case(tmp_path)
     monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
     monkeypatch.setattr(tasks, "redis_client", lambda: fakeredis.FakeRedis())
-    monkeypatch.setattr(tasks, "_generate_mesh", lambda *a, **k: {
-        "mesh_valid": False, "quality_issues": ["Mesh has zero cells"],
-    })
+    monkeypatch.setattr(
+        tasks,
+        "_generate_mesh",
+        lambda *a, **k: {
+            "mesh_valid": False,
+            "quality_issues": ["Mesh has zero cells"],
+        },
+    )
     called = []
     monkeypatch.setattr(tasks, "run_step", lambda *a, **k: called.append(a))
 
@@ -146,11 +168,18 @@ def test_generate_mesh_writes_report_and_skips_vtk_on_bad_quality(tmp_path, monk
     steps = []
     monkeypatch.setattr(tasks, "run_step", lambda t, j, c, name, args: steps.append(name))
     monkeypatch.setattr(tasks, "parse_check_mesh", lambda case_dir: {"cells": 0})
-    monkeypatch.setattr("mesh_validation.validate_mesh_quality", lambda report, case_id: {
-        "is_valid": False, "issues": ["Mesh has zero cells"], "warnings": [],
-    })
+    monkeypatch.setattr(
+        "mesh_validation.validate_mesh_quality",
+        lambda report, case_id: {
+            "is_valid": False,
+            "issues": ["Mesh has zero cells"],
+            "warnings": [],
+        },
+    )
 
-    report = tasks._generate_mesh_locked(None, "job-x", case, json.loads((case / "config.json").read_text()))
+    report = tasks._generate_mesh_locked(
+        None, "job-x", case, json.loads((case / "config.json").read_text())
+    )
 
     assert steps == ["blockMesh", "checkMesh"]
     assert report["mesh_valid"] is False
@@ -165,9 +194,14 @@ def test_generate_mesh_runs_snappy_and_foamtovtk(tmp_path, monkeypatch):
     steps = []
     monkeypatch.setattr(tasks, "run_step", lambda t, j, c, name, args: steps.append(name))
     monkeypatch.setattr(tasks, "parse_check_mesh", lambda case_dir: {"cells": 10})
-    monkeypatch.setattr("mesh_validation.validate_mesh_quality", lambda report, case_id: {
-        "is_valid": True, "issues": [], "warnings": [],
-    })
+    monkeypatch.setattr(
+        "mesh_validation.validate_mesh_quality",
+        lambda report, case_id: {
+            "is_valid": True,
+            "issues": [],
+            "warnings": [],
+        },
+    )
     monkeypatch.setattr("thumbnails.find_internal_meshes", lambda case_dir: [])
 
     tasks._generate_mesh_locked(None, "job-x", case, json.loads((case / "config.json").read_text()))
@@ -181,17 +215,26 @@ def test_generate_mesh_records_preview_errors_without_failing(tmp_path, monkeypa
     monkeypatch.setattr(tasks, "check_mesh_inputs", lambda *a, **k: None)
     monkeypatch.setattr(tasks, "run_step", lambda *a, **k: None)
     monkeypatch.setattr(tasks, "parse_check_mesh", lambda case_dir: {"cells": 10})
-    monkeypatch.setattr("mesh_validation.validate_mesh_quality", lambda report, case_id: {
-        "is_valid": True, "issues": [], "warnings": [],
-    })
-    monkeypatch.setattr("thumbnails.find_internal_meshes", lambda case_dir: [case / "VTK/1/internal.vtu"])
+    monkeypatch.setattr(
+        "mesh_validation.validate_mesh_quality",
+        lambda report, case_id: {
+            "is_valid": True,
+            "issues": [],
+            "warnings": [],
+        },
+    )
+    monkeypatch.setattr(
+        "thumbnails.find_internal_meshes", lambda case_dir: [case / "VTK/1/internal.vtu"]
+    )
 
     def boom(*a, **k):
         raise ValueError("formato non supportato")
 
     monkeypatch.setattr("mesh_export.export_mesh_preview", boom)
 
-    report = tasks._generate_mesh_locked(None, "job-x", case, json.loads((case / "config.json").read_text()))
+    report = tasks._generate_mesh_locked(
+        None, "job-x", case, json.loads((case / "config.json").read_text())
+    )
 
     assert "formato non supportato" in report["preview_error"]
 

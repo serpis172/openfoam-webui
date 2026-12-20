@@ -4,6 +4,7 @@ Il test con il rendering vero resta in test_thumbnails.py e richiede
 xvfb-run. Qui si copre la logica: scelta del piano, |U|, campi mancanti,
 mesh vuota e chiusura del plotter anche in caso di errore.
 """
+
 import sys
 from pathlib import Path
 
@@ -79,9 +80,15 @@ def test_renders_p_and_magnitude_of_u(tmp_path, monkeypatch):
     _vtk_file(tmp_path)
     mesh = FakeMesh()
     FakePlotter.instances = []
-    monkeypatch.setattr(thumbnails, "pv", SimpleNamespace(
-        read=lambda path: mesh, Plotter=FakePlotter, MultiBlock=type("MB", (), {}),
-    ))
+    monkeypatch.setattr(
+        thumbnails,
+        "pv",
+        SimpleNamespace(
+            read=lambda path: mesh,
+            Plotter=FakePlotter,
+            MultiBlock=type("MB", (), {}),
+        ),
+    )
 
     written = thumbnails.render_thumbnails(tmp_path)
 
@@ -95,9 +102,15 @@ def test_renders_p_and_magnitude_of_u(tmp_path, monkeypatch):
 def test_thin_domain_uses_z_plane(tmp_path, monkeypatch):
     _vtk_file(tmp_path)
     mesh = FakeMesh(bounds=(0, 2, 0, 0, 0, 1))
-    monkeypatch.setattr(thumbnails, "pv", SimpleNamespace(
-        read=lambda path: mesh, Plotter=FakePlotter, MultiBlock=type("MB", (), {}),
-    ))
+    monkeypatch.setattr(
+        thumbnails,
+        "pv",
+        SimpleNamespace(
+            read=lambda path: mesh,
+            Plotter=FakePlotter,
+            MultiBlock=type("MB", (), {}),
+        ),
+    )
 
     thumbnails.render_thumbnails(tmp_path)
 
@@ -106,13 +119,20 @@ def test_thin_domain_uses_z_plane(tmp_path, monkeypatch):
 
 def test_plotter_is_closed_even_if_screenshot_fails(tmp_path, monkeypatch):
     _vtk_file(tmp_path)
+
     class Broken(FakePlotter):
         def screenshot(self, path):
             raise RuntimeError("display perso")
 
-    monkeypatch.setattr(thumbnails, "pv", SimpleNamespace(
-        read=lambda path: FakeMesh(), Plotter=Broken, MultiBlock=type("MB", (), {}),
-    ))
+    monkeypatch.setattr(
+        thumbnails,
+        "pv",
+        SimpleNamespace(
+            read=lambda path: FakeMesh(),
+            Plotter=Broken,
+            MultiBlock=type("MB", (), {}),
+        ),
+    )
 
     with pytest.raises(RuntimeError, match="display perso"):
         thumbnails.render_thumbnails(tmp_path)
@@ -121,10 +141,15 @@ def test_plotter_is_closed_even_if_screenshot_fails(tmp_path, monkeypatch):
 
 def test_missing_field_is_an_error(tmp_path, monkeypatch):
     _vtk_file(tmp_path)
-    monkeypatch.setattr(thumbnails, "pv", SimpleNamespace(
-        read=lambda path: FakeMesh(fields=("p", "U")), Plotter=FakePlotter,
-        MultiBlock=type("MB", (), {}),
-    ))
+    monkeypatch.setattr(
+        thumbnails,
+        "pv",
+        SimpleNamespace(
+            read=lambda path: FakeMesh(fields=("p", "U")),
+            Plotter=FakePlotter,
+            MultiBlock=type("MB", (), {}),
+        ),
+    )
 
     with pytest.raises(ValueError, match="nessuno dei campi"):
         thumbnails.render_thumbnails(tmp_path, fields=("k",))
@@ -132,10 +157,15 @@ def test_missing_field_is_an_error(tmp_path, monkeypatch):
 
 def test_empty_mesh_is_an_error(tmp_path, monkeypatch):
     _vtk_file(tmp_path)
-    monkeypatch.setattr(thumbnails, "pv", SimpleNamespace(
-        read=lambda path: FakeMesh(n_cells=0), Plotter=FakePlotter,
-        MultiBlock=type("MB", (), {}),
-    ))
+    monkeypatch.setattr(
+        thumbnails,
+        "pv",
+        SimpleNamespace(
+            read=lambda path: FakeMesh(n_cells=0),
+            Plotter=FakePlotter,
+            MultiBlock=type("MB", (), {}),
+        ),
+    )
 
     with pytest.raises(ValueError, match="mesh vuota"):
         thumbnails.render_thumbnails(tmp_path)
@@ -150,8 +180,14 @@ def test_multiblock_is_combined(tmp_path, monkeypatch):
         def combine(self):
             return FakeMesh(n_cells=10)
 
-    monkeypatch.setattr(thumbnails, "pv", SimpleNamespace(
-        read=lambda path: Multi(), Plotter=FakePlotter, MultiBlock=Multi,
-    ))
+    monkeypatch.setattr(
+        thumbnails,
+        "pv",
+        SimpleNamespace(
+            read=lambda path: Multi(),
+            Plotter=FakePlotter,
+            MultiBlock=Multi,
+        ),
+    )
 
     assert thumbnails.render_thumbnails(tmp_path) == ["thumb_p.png", "thumb_U.png"]

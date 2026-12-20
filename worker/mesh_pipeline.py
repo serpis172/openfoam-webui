@@ -158,21 +158,22 @@ def _generate_mesh_locked(self, job_id: str, case_dir: Path, config: dict) -> di
         if vtk_files:
             try:
                 _ops.refresh_case_lock(job_id)
-                preview_stats = export_mesh_preview(
-                    vtk_files[-1], post_dir / "mesh_preview.glb"
-                )
+                preview_stats = export_mesh_preview(vtk_files[-1], post_dir / "mesh_preview.glb")
                 _ops.refresh_case_lock(job_id)
                 mesh_report["preview"] = preview_stats
             except DegenerateMeshError as exc:
                 mesh_report["mesh_valid"] = False
-                mesh_report["quality_issues"] = list(mesh_report.get("quality_issues", [])) + exc.issues
+                mesh_report["quality_issues"] = (
+                    list(mesh_report.get("quality_issues", [])) + exc.issues
+                )
         write_text_atomic(post_dir / "mesh_report.json", json.dumps(mesh_report, indent=2))
     except Exception as exc:
         mesh_report["preview_error"] = str(exc)
         write_text_atomic(post_dir / "mesh_report.json", json.dumps(mesh_report, indent=2))
 
     _ops.publish_event(
-        _ops.redis_client(), case_dir.name,
+        _ops.redis_client(),
+        case_dir.name,
         {"type": "mesh", "mesh_valid": mesh_report.get("mesh_valid", False)},
     )
     return mesh_report

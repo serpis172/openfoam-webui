@@ -5,6 +5,7 @@ verifica il comportamento che conta quando un job gira: le scritture
 devono rispondere 409 (e non lasciare file a meta'), l'autosave della UI
 deve restare permesso, e il lock preso dall'API deve essere rilasciato.
 """
+
 import io
 import os
 import shutil
@@ -46,9 +47,7 @@ def fake_redis(monkeypatch):
 
 
 def create_case(name="caso files"):
-    return client.post(
-        "/api/cases/", json={"name": name, "solver": "simpleFoam"}
-    ).json()["id"]
+    return client.post("/api/cases/", json={"name": name, "solver": "simpleFoam"}).json()["id"]
 
 
 def test_text_roundtrip():
@@ -68,9 +67,7 @@ def test_text_roundtrip():
 def test_text_write_takes_and_releases_the_case_lock(fake_redis):
     case_id = create_case()
 
-    assert client.put(
-        f"/api/files/{case_id}/text/0/U", json={"content": "x"}
-    ).status_code == 200
+    assert client.put(f"/api/files/{case_id}/text/0/U", json={"content": "x"}).status_code == 200
 
     # il lock dell'API non deve restare appeso: un job non partirebbe piu'
     assert fake_redis.exists(f"lock:case:{case_id}") == 0
@@ -168,10 +165,13 @@ def test_path_traversal_is_rejected_on_every_file_route():
     assert client.get(f"/api/files/{case_id}/text/%2e%2e/%2e%2e/etc/passwd").status_code == 400
     assert client.get(f"/api/files/{case_id}/download/%2e%2e/%2e%2e/etc/passwd").status_code == 400
     assert client.delete(f"/api/files/{case_id}/delete/%2e%2e/%2e%2e/etc/passwd").status_code == 400
-    assert client.post(
-        f"/api/files/{case_id}/upload/%2e%2e/%2e%2e/evil.txt",
-        files={"file": ("evil.txt", b"x")},
-    ).status_code == 400
+    assert (
+        client.post(
+            f"/api/files/{case_id}/upload/%2e%2e/%2e%2e/evil.txt",
+            files={"file": ("evil.txt", b"x")},
+        ).status_code
+        == 400
+    )
 
 
 def test_list_with_prefix_only_scans_that_folder():
@@ -193,7 +193,12 @@ def test_list_with_prefix_only_scans_that_folder():
 def test_list_exclude_drops_heavy_folders():
     case_id = create_case()
     case_dir = settings.cases_root / case_id
-    for rel in ("VTK/0/internal.vtu", "processor0/0/U", "processor1/0/p", "postProcessing/forces/0/forces.dat"):
+    for rel in (
+        "VTK/0/internal.vtu",
+        "processor0/0/U",
+        "processor1/0/p",
+        "postProcessing/forces/0/forces.dat",
+    ):
         target = case_dir / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text("x")
@@ -236,18 +241,25 @@ def test_download_all_streams_a_valid_zip_without_temp_files():
 def test_case_json_is_protected_in_file_api():
     case_id = create_case()
 
-    assert client.put(
-        f"/api/files/{case_id}/text/case.json", json={"content": "{}"}
-    ).status_code == 403
+    assert (
+        client.put(f"/api/files/{case_id}/text/case.json", json={"content": "{}"}).status_code
+        == 403
+    )
     assert client.delete(f"/api/files/{case_id}/delete/case.json").status_code == 403
-    assert client.post(
-        f"/api/files/{case_id}/upload/case.json",
-        files={"file": ("case.json", b"{}", "application/json")},
-    ).status_code == 403
-    assert client.post(
-        f"/api/files/{case_id}/upload/config.json",
-        files={"file": ("config.json", b"{}", "application/json")},
-    ).status_code == 400
+    assert (
+        client.post(
+            f"/api/files/{case_id}/upload/case.json",
+            files={"file": ("case.json", b"{}", "application/json")},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            f"/api/files/{case_id}/upload/config.json",
+            files={"file": ("config.json", b"{}", "application/json")},
+        ).status_code
+        == 400
+    )
 
 
 def test_upload_failure_keeps_existing_file(fake_redis, monkeypatch):

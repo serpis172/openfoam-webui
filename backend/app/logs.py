@@ -1,4 +1,5 @@
 """Lettura efficiente della coda dei log (i log del solver possono pesare GB)."""
+
 from pathlib import Path
 
 

@@ -16,6 +16,7 @@ Il nome della chiave e' ``lock:case:<case_id>``: lo stesso usato dal
 backend (``backend/app/routers/jobs.py``) per rifiutare subito con 409 un
 job su un caso occupato, senza aspettare che il worker lo scopra.
 """
+
 from __future__ import annotations
 
 import logging

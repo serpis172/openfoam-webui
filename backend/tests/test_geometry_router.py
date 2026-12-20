@@ -1,4 +1,5 @@
 """Router geometry: analisi STL, path traversal e 409 durante un job."""
+
 import os
 import tempfile
 
@@ -51,9 +52,7 @@ def cube_stl(half: float = 0.5) -> bytes:
 
 
 def create_case_with_stl(name="caso geometria"):
-    case_id = client.post(
-        "/api/cases/", json={"name": name, "solver": "simpleFoam"}
-    ).json()["id"]
+    case_id = client.post("/api/cases/", json={"name": name, "solver": "simpleFoam"}).json()["id"]
     response = client.post(
         f"/api/files/{case_id}/upload/constant/triSurface/box.stl",
         files={"file": ("box.stl", cube_stl())},
@@ -84,9 +83,9 @@ def test_analyze_returns_metrics_flow_and_safe_suggestions():
 
 
 def test_missing_stl_is_404():
-    case_id = client.post(
-        "/api/cases/", json={"name": "senza stl", "solver": "simpleFoam"}
-    ).json()["id"]
+    case_id = client.post("/api/cases/", json={"name": "senza stl", "solver": "simpleFoam"}).json()[
+        "id"
+    ]
 
     response = client.post(f"/api/geometry/{case_id}/analyze", json={"stl_file": "nope.stl"})
 
@@ -119,21 +118,28 @@ def test_repair_is_409_while_a_job_runs(fake_redis):
     case_id = create_case_with_stl()
     fake_redis.set(f"lock:case:{case_id}", "token-del-worker")
 
-    assert client.post(
-        f"/api/geometry/{case_id}/analyze",
-        json={"stl_file": "box.stl", "repair": True},
-    ).status_code == 409
+    assert (
+        client.post(
+            f"/api/geometry/{case_id}/analyze",
+            json={"stl_file": "box.stl", "repair": True},
+        ).status_code
+        == 409
+    )
 
     # la sola analisi resta permessa: e' in lettura
-    assert client.post(
-        f"/api/geometry/{case_id}/analyze", json={"stl_file": "box.stl"}
-    ).status_code == 200
+    assert (
+        client.post(f"/api/geometry/{case_id}/analyze", json={"stl_file": "box.stl"}).status_code
+        == 200
+    )
 
 
 def test_unknown_case_is_404():
-    assert client.post(
-        "/api/geometry/nonesistente123/analyze", json={"stl_file": "box.stl"}
-    ).status_code == 404
+    assert (
+        client.post(
+            "/api/geometry/nonesistente123/analyze", json={"stl_file": "box.stl"}
+        ).status_code
+        == 404
+    )
 
 
 def test_stl_path_is_inside_tri_surface():

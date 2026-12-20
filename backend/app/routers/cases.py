@@ -84,7 +84,10 @@ def load_case_meta(case_dir: Path) -> dict | None:
     except Exception:
         return None
     with _case_meta_cache_lock:
-        _case_meta_cache[case_dir] = (stamp, {k: (list(v) if isinstance(v, list) else v) for k, v in meta.items()})
+        _case_meta_cache[case_dir] = (
+            stamp,
+            {k: (list(v) if isinstance(v, list) else v) for k, v in meta.items()},
+        )
     # aggiorna l'indice Redis (best effort)
     try:
         index_case_metadata(case_dir.name, meta)
@@ -274,7 +277,9 @@ def list_cases(
     request: Request,
     q: str = Query("", description="Cerca per nome"),
     solver: str = Query("", description="Filtra per solver"),
-    status: str = Query("", description="Filtra per stato: draft (mai eseguito) o ready (ha una run)"),
+    status: str = Query(
+        "", description="Filtra per stato: draft (mai eseguito) o ready (ha una run)"
+    ),
     updated_after: str = Query("", description="Solo casi aggiornati dopo questa data ISO 8601"),
     page: int = Query(1, ge=1),
     size: int = Query(20, ge=1, le=100),
@@ -299,7 +304,11 @@ def list_cases(
             rebuild_case_metadata_index()
             indexed = list_indexed_case_metadata()
 
-        case_dirs = [p for p in settings.cases_root.iterdir() if p.is_dir()] if settings.cases_root.exists() else []
+        case_dirs = (
+            [p for p in settings.cases_root.iterdir() if p.is_dir()]
+            if settings.cases_root.exists()
+            else []
+        )
         all_ids = set(indexed) | {p.name for p in case_dirs}
 
         # rimuove voci di casi cancellati
@@ -389,9 +398,7 @@ def cases_summary(request: Request):
     progetto (N+1). Lo stato live viene letto in blocco da Redis; le run
     con esito gia' persistito non vengono toccate.
     """
-    listing = list_cases(
-        request, q="", solver="", status="", updated_after="", page=1, size=100
-    )
+    listing = list_cases(request, q="", solver="", status="", updated_after="", page=1, size=100)
     items = listing["items"]
     candidates: list[tuple[dict, dict]] = []
     for meta in items:
@@ -414,15 +421,17 @@ def cases_summary(request: Request):
             state, entry.get("kind", "run"), step, cancelled=job_id in cancelled
         )
         if status in ("queued", "preparing", "meshing", "running", "postprocessing"):
-            running.append({
-                "case_id": meta.get("id"),
-                "case_name": meta.get("name", ""),
-                "run_id": job_id,
-                "kind": entry.get("kind", "run"),
-                "status": status,
-                "step": step,
-                "started_at": entry.get("dispatched_at"),
-            })
+            running.append(
+                {
+                    "case_id": meta.get("id"),
+                    "case_name": meta.get("name", ""),
+                    "run_id": job_id,
+                    "kind": entry.get("kind", "run"),
+                    "status": status,
+                    "step": step,
+                    "started_at": entry.get("dispatched_at"),
+                }
+            )
     running.sort(key=lambda r: r.get("started_at") or "", reverse=True)
     return {"total": listing["total"], "running": running[:10]}
 
@@ -477,7 +486,12 @@ def update_case(case_id: str, payload: CaseUpdate, request: Request):
 
 
 @router.post("/cleanup")
-def cleanup_cases(request: Request, ttl_days: int | None = Query(None, ge=1, description="Eta' minima in giorni (default: CASE_TTL_DAYS)")):
+def cleanup_cases(
+    request: Request,
+    ttl_days: int | None = Query(
+        None, ge=1, description="Eta' minima in giorni (default: CASE_TTL_DAYS)"
+    ),
+):
     """Pulizia manuale dei casi vecchi: accoda il task del worker.
 
     La logica TTL vive in un solo posto (worker/tasks.py::cleanup_old_cases),
@@ -504,7 +518,9 @@ def delete_case(case_id: str, request: Request):
 
 
 @router.post("/{case_id}/clone")
-def clone_case(case_id: str, request: Request, new_name: str = Query(..., min_length=1, max_length=120)):
+def clone_case(
+    case_id: str, request: Request, new_name: str = Query(..., min_length=1, max_length=120)
+):
     source = case_dir_or_404(case_id)
 
     new_id = uuid.uuid4().hex[:12]
@@ -596,6 +612,7 @@ def update_config(case_id: str, config: CaseConfig):
         "case_id": case_id,
     }
 
+
 class DomainSuggestionRequest(BaseModel):
     """Margini del dominio in lunghezze di riferimento della geometria.
     I limiti superiori non sono arbitrari: oltre ~10 lunghezze a valle una
@@ -627,8 +644,7 @@ def _resolve_geometry(case_dir: Path, stl_file: str) -> Path:
         return path
 
     candidates = sorted(
-        p for p in tri_surface.glob("*.stl")
-        if p.is_file() and not p.name.endswith("_domain.stl")
+        p for p in tri_surface.glob("*.stl") if p.is_file() and not p.name.endswith("_domain.stl")
     )
     if not candidates:
         raise ApiError(
@@ -640,7 +656,9 @@ def _resolve_geometry(case_dir: Path, stl_file: str) -> Path:
 
 
 @router.get("/{case_id}/geometry")
-def geometry(case_id: str, stl_file: str = Query("", description="Nome STL in constant/triSurface")):
+def geometry(
+    case_id: str, stl_file: str = Query("", description="Nome STL in constant/triSurface")
+):
     """Metriche geometriche dello STL: bbox, area, volume, area frontale,
     lunghezza caratteristica, chiusura della superficie.
 
@@ -660,7 +678,9 @@ def geometry(case_id: str, stl_file: str = Query("", description="Nome STL in co
 
 
 @router.post("/{case_id}/geometry/repair")
-def geometry_repair(case_id: str, stl_file: str = Query("", description="Nome STL in constant/triSurface")):
+def geometry_repair(
+    case_id: str, stl_file: str = Query("", description="Nome STL in constant/triSurface")
+):
     """Scrive `<nome>_repaired.stl` accanto all'originale (che non viene
     toccato) con vertici saldati, triangoli degeneri/duplicati rimossi e
     normali coerenti. I buchi non vengono tappati: restano nel report."""

@@ -105,9 +105,9 @@ def test_export_endpoint_serves_a_downloadable_csv():
 
 
 def test_forces_endpoint_returns_cd_cl_cm_and_center_of_pressure():
-    case_id = client.post(
-        "/api/cases/", json={"name": "Forze", "solver": "simpleFoam"}
-    ).json()["id"]
+    case_id = client.post("/api/cases/", json={"name": "Forze", "solver": "simpleFoam"}).json()[
+        "id"
+    ]
 
     case_dir = settings.cases_root / case_id
     (case_dir / "postProcessing/forces/0").mkdir(parents=True, exist_ok=True)
@@ -140,7 +140,9 @@ def test_forces_endpoint_rejects_invalid_axes_and_reference():
         "/api/cases/", json={"name": "Forze errate", "solver": "simpleFoam"}
     ).json()["id"]
 
-    assert client.get(f"/api/jobs/case/{case_id}/forces", params={"drag_axis": "w"}).status_code == 422
+    assert (
+        client.get(f"/api/jobs/case/{case_id}/forces", params={"drag_axis": "w"}).status_code == 422
+    )
     assert client.get(f"/api/jobs/case/{case_id}/forces", params={"area": 0}).status_code == 422
 
 

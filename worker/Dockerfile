@@ -44,8 +44,8 @@ WORKDIR /app
 # (PEP 668 resta rispettato anche sull'immagine di sistema).
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
-COPY requirements.txt .
-RUN pip install --no-cache-dir --ignore-installed -r requirements.txt
+COPY requirements.lock .
+RUN pip install --no-cache-dir --ignore-installed -r requirements.lock
 
 COPY tasks.py constants.py postprocessing.py mesh_pipeline.py run_pipeline.py terminal.py case_lock.py fsutil.py mesh_export.py mesh_validation.py file_locking.py thumbnails.py .
 

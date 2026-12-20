@@ -106,7 +106,11 @@ def _save(users: list[dict]) -> None:
     write_text_atomic(path, json.dumps({"users": users}, indent=2))
     try:
         stat = path.stat()
-        _users_cache = (path, (stat.st_ino, stat.st_mtime_ns, stat.st_size), [dict(u) for u in users])
+        _users_cache = (
+            path,
+            (stat.st_ino, stat.st_mtime_ns, stat.st_size),
+            [dict(u) for u in users],
+        )
     except OSError:
         _users_cache = None
 
@@ -183,17 +187,13 @@ def count_enabled_admins() -> int:
     with _lock:
         users = _load()
         return sum(
-            1
-            for u in users
-            if u.get("role", "user") == "admin" and not u.get("disabled", False)
+            1 for u in users if u.get("role", "user") == "admin" and not u.get("disabled", False)
         ) + _bootstrap_admin_count(users)
 
 
 def validate_new_password(password: str) -> None:
     if not password or len(password) < MIN_PASSWORD_LENGTH:
-        raise ValueError(
-            f"La password deve avere almeno {MIN_PASSWORD_LENGTH} caratteri"
-        )
+        raise ValueError(f"La password deve avere almeno {MIN_PASSWORD_LENGTH} caratteri")
 
 
 def create_user(username: str, password: str, role: str = "user") -> dict:
@@ -264,9 +264,7 @@ def update_user(
         # non rileggendo il file (che ha ancora il vecchio stato), e deve
         # coprire anche la declassazione a user, non solo disabled=True.
         enabled_admins = sum(
-            1
-            for u in users
-            if u.get("role", "user") == "admin" and not u.get("disabled", False)
+            1 for u in users if u.get("role", "user") == "admin" and not u.get("disabled", False)
         ) + _bootstrap_admin_count(users)
         if enabled_admins == 0:
             # non lasciare il sistema senza nessun admin attivo

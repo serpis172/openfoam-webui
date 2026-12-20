@@ -40,8 +40,13 @@ def times(case_id: str):
 @router.get("/{case_id}/fields")
 def fields(case_id: str, time: int | None = Query(None, ge=0)):
     mesh, entry = _mesh(case_id, time)
-    return {"case_id": case_id, "time": entry, "bounds": list(mesh.bounds),
-            "n_cells": int(mesh.n_cells), "fields": rs.field_info(mesh)}
+    return {
+        "case_id": case_id,
+        "time": entry,
+        "bounds": list(mesh.bounds),
+        "n_cells": int(mesh.n_cells),
+        "fields": rs.field_info(mesh),
+    }
 
 
 @router.get("/{case_id}/surface")
@@ -51,28 +56,42 @@ def surface(case_id: str, time: int | None = Query(None, ge=0)):
 
 
 @router.get("/{case_id}/slice")
-def slice_(case_id: str, normal: str = "y", position: float = Query(0.5, ge=0, le=1),
-           time: int | None = Query(None, ge=0)):
+def slice_(
+    case_id: str,
+    normal: str = "y",
+    position: float = Query(0.5, ge=0, le=1),
+    time: int | None = Query(None, ge=0),
+):
     mesh, _ = _mesh(case_id, time)
     return _bin(lambda: rs.encode(rs.slice_of(mesh, normal, position)))
 
 
 @router.get("/{case_id}/clip")
-def clip(case_id: str, normal: str = "y", position: float = Query(0.5, ge=0, le=1),
-         invert: bool = False, time: int | None = Query(None, ge=0)):
+def clip(
+    case_id: str,
+    normal: str = "y",
+    position: float = Query(0.5, ge=0, le=1),
+    invert: bool = False,
+    time: int | None = Query(None, ge=0),
+):
     mesh, _ = _mesh(case_id, time)
     return _bin(lambda: rs.encode(rs.clip_of(mesh, normal, position, invert)))
 
 
 @router.get("/{case_id}/streamlines")
-def streamlines(case_id: str, seeds: int = Query(10, ge=2, le=30),
-                max_length: float | None = Query(None, gt=0), time: int | None = Query(None, ge=0)):
+def streamlines(
+    case_id: str,
+    seeds: int = Query(10, ge=2, le=30),
+    max_length: float | None = Query(None, gt=0),
+    time: int | None = Query(None, ge=0),
+):
     mesh, _ = _mesh(case_id, time)
     return _bin(lambda: rs.encode(rs.streamlines_of(mesh, seeds, max_length), kind="lines"))
 
 
 @router.get("/{case_id}/isosurface")
-def isosurface(case_id: str, field: str = "p", value: float | None = None,
-               time: int | None = Query(None, ge=0)):
+def isosurface(
+    case_id: str, field: str = "p", value: float | None = None, time: int | None = Query(None, ge=0)
+):
     mesh, _ = _mesh(case_id, time)
     return _bin(lambda: rs.encode(rs.isosurface_of(mesh, field, value)))

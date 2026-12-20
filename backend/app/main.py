@@ -99,9 +99,7 @@ def _apply_security_headers(request: Request, response) -> None:
         )
     path = request.url.path
     if path.startswith("/assets/"):
-        response.headers.setdefault(
-            "Cache-Control", "public, max-age=31536000, immutable"
-        )
+        response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
     else:
         # index.html, fallback SPA e API: mai in cache (build e dati cambiano)
         response.headers.setdefault("Cache-Control", "no-store")
@@ -192,8 +190,6 @@ def reconcile_run_history_on_startup() -> None:
             logging.info("Riconciliate %d run senza esito", len(reconciled))
     except Exception as exc:  # la riconciliazione non deve impedire l'avvio
         logging.warning("Riconciliazione run all'avvio fallita: %s", exc)
-
-
 
 
 def probe_data_root_writable() -> bool:
@@ -360,6 +356,7 @@ if static_dir.exists():
             "docs": "/docs",
         }
 else:
+
     @app.get("/")
     def root():
         return {

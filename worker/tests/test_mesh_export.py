@@ -1,4 +1,5 @@
 """Controllo mesh degenere + export GLB (ROADMAP 1.3)."""
+
 import sys
 from pathlib import Path
 

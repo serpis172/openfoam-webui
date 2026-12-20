@@ -46,8 +46,8 @@ bundle statico (`/app/static`).
 | foamlib | `foamlib==1.10.7` | `backend/requirements.txt` |
 | PyVista | `pyvista==0.49.3` | `backend/requirements.txt`, `worker/requirements.txt` |
 | VTK | `vtk==9.7.2` | `backend/requirements.txt`, `worker/requirements.txt` |
-| trimesh | `trimesh==4.4.9` (backend), `trimesh==5.2.2` (worker) | analisi/riparazione STL, export GLB |
-| numpy | `>=2,<2.3` (backend), `>=2.5.5,<2.6` (worker) | calcolo numerico |
+| trimesh | `trimesh==4.4.9` | analisi/riparazione STL, export GLB |
+| numpy | `>=2.5.5,<2.6` | calcolo numerico (allineato tra backend e worker) |
 | OpenFOAM ESI | v2406 (`openfoam2406-default`) | `worker/Dockerfile`, integrazione CI |
 
 `pyvista==0.49.3` e `vtk==9.7.2` vanno aggiornati insieme: l'API di PyVista

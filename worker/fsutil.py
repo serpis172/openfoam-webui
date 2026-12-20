@@ -11,6 +11,7 @@ Stessa funzione di ``backend/app/fsutil.py``: il worker gira in un'immagine
 separata e non importa il pacchetto ``app``, quindi il modulo esiste in
 entrambi (come ALLOWED_SOLVERS e ALLOWED_TERMINAL_COMMANDS).
 """
+
 import fcntl
 import os
 import tempfile
@@ -24,9 +25,7 @@ def write_text_atomic(path: Path, content: str) -> None:
     """Scrive ``content`` in ``path`` in modo atomico (stesso filesystem)."""
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    fd, tmp_name = tempfile.mkstemp(
-        dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp"
-    )
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(content)
@@ -57,7 +56,7 @@ def case_json_lock(case_dir, timeout: float = 10.0):
     directory = Path(case_dir)
     directory.mkdir(parents=True, exist_ok=True)
     key = str(directory.resolve())
-    held = getattr(_case_json_lock_local, "held", set())
+    held: set[str] = getattr(_case_json_lock_local, "held", set())
     if key in held:
         yield
         return

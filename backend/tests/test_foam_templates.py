@@ -232,7 +232,10 @@ def test_boundary_condition_turbulence_wall():
 
     bc = BoundaryCondition(name="walls", patch_type="wall", k_value=0.05, omega_value=2.0)
     assert _boundary_condition_turbulence(bc, "k") == {"type": "kqRWallFunction", "value": 0.05}
-    assert _boundary_condition_turbulence(bc, "omega") == {"type": "omegaWallFunction", "value": 2.0}
+    assert _boundary_condition_turbulence(bc, "omega") == {
+        "type": "omegaWallFunction",
+        "value": 2.0,
+    }
 
 
 def test_boundary_condition_turbulence_non_wall_uses_bc_type():

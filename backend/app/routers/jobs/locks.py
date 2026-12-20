@@ -129,9 +129,7 @@ def queued_case_reservation(case_id: str):
     client = _client()
     lock_key = f"{LOCK_PREFIX}{case_id}"
     try:
-        acquired = client.set(
-            lock_key, "queued", nx=True, ex=QUEUED_JOB_LOCK_TTL_SECONDS
-        )
+        acquired = client.set(lock_key, "queued", nx=True, ex=QUEUED_JOB_LOCK_TTL_SECONDS)
     except redis.RedisError:
         yield _NoopQueuedReservation()
         return
@@ -168,5 +166,3 @@ def release_queued_job_marker(job_id: str) -> str | None:
         return case_id if released else None
     except redis.RedisError:
         return None
-
-

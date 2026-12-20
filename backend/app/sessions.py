@@ -86,10 +86,7 @@ def _redis_or_none():
     with _redis_lock:
         client = redis_client()
         now = time.monotonic()
-        if (
-            _redis_checked_at
-            and now - _redis_checked_at < REDIS_PING_CACHE_SECONDS
-        ):
+        if _redis_checked_at and now - _redis_checked_at < REDIS_PING_CACHE_SECONDS:
             return client if _redis_available else None
         try:
             client.ping()
@@ -335,7 +332,9 @@ def login_retry_after(client_key: str) -> int:
     if len(in_window) < MAX_LOGIN_ATTEMPTS:
         return 0
     excess = min(max(0, len(attempts) - MAX_LOGIN_ATTEMPTS), 20)
-    blocked_until = max(in_window) + LOGIN_ATTEMPT_WINDOW_SECONDS + excess * LOGIN_BACKOFF_STEP_SECONDS
+    blocked_until = (
+        max(in_window) + LOGIN_ATTEMPT_WINDOW_SECONDS + excess * LOGIN_BACKOFF_STEP_SECONDS
+    )
     return max(1, int(blocked_until - now))
 
 

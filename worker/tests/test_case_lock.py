@@ -1,5 +1,6 @@
 """Lock distribuito Redis (ROADMAP 1.4). Usa fakeredis (con Lua via lupa):
 nessun Redis reale necessario."""
+
 import sys
 from pathlib import Path
 

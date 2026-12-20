@@ -1,5 +1,6 @@
 """Router validation: dizionari mancanti, graffe sbilanciate, boundary
 disallineate tra blockMeshDict e 0/*."""
+
 import os
 import tempfile
 
@@ -15,9 +16,7 @@ client = TestClient(app)
 
 
 def create_case(name="caso validation", solver="simpleFoam"):
-    return client.post(
-        "/api/cases/", json={"name": name, "solver": solver}
-    ).json()["id"]
+    return client.post("/api/cases/", json={"name": name, "solver": solver}).json()["id"]
 
 
 def test_generated_case_is_valid():

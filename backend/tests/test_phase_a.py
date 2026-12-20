@@ -49,9 +49,7 @@ def login(client, username="root", password=PASSWORD):
 
 
 def make_user(admin, username, password="password123", role="user"):
-    res = admin.post(
-        "/api/users/", json={"username": username, "password": password, "role": role}
-    )
+    res = admin.post("/api/users/", json={"username": username, "password": password, "role": role})
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -271,15 +269,18 @@ def test_trusted_proxy_uses_real_client_ip(env, monkeypatch):
         headers={"X-Forwarded-For": "203.0.113.99"},
     )
     assert res.status_code == 429
-    assert client_ip(
-        Request(
-            {
-                "type": "http",
-                "headers": [(b"x-forwarded-for", b"203.0.113.99")],
-                "client": ("198.51.100.7", 1),
-            }
+    assert (
+        client_ip(
+            Request(
+                {
+                    "type": "http",
+                    "headers": [(b"x-forwarded-for", b"203.0.113.99")],
+                    "client": ("198.51.100.7", 1),
+                }
+            )
         )
-    ) == "198.51.100.7"
+        == "198.51.100.7"
+    )
 
 
 # ---------------------------------------------------------------- A7
@@ -328,9 +329,10 @@ def test_csrf_token_cookie_and_header_are_accepted(env):
 
     # Senza header token la stessa richiesta cross-origin e' bloccata.
     assert login(client).status_code == 200
-    assert client.post(
-        "/api/auth/logout", headers={"Origin": "http://evil.example"}
-    ).status_code == 403
+    assert (
+        client.post("/api/auth/logout", headers={"Origin": "http://evil.example"}).status_code
+        == 403
+    )
 
 
 def test_csrf_disabled_flag_allows_cross_origin(env, monkeypatch):

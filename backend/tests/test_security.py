@@ -5,6 +5,7 @@ Fino a oggi il path traversal era coperto solo da un test end-to-end
 verificata affatto: una regressione in ``require_api_key`` o in
 ``safe_join`` sarebbe passata inosservata.
 """
+
 import os
 import tempfile
 from pathlib import Path
@@ -104,4 +105,7 @@ def test_frontend_fallback_never_serves_files_outside_static_dir(tmp_path, monke
     (tmp_path / "segreto.txt").write_text("SEGRETO")
 
     assert safe_static_path(static, "..%2fsegreto.txt") is None
-    assert "SEGRETO" not in (safe_static_path(static, "../segreto.txt") or Path("/dev/null")).read_text()
+    assert (
+        "SEGRETO"
+        not in (safe_static_path(static, "../segreto.txt") or Path("/dev/null")).read_text()
+    )

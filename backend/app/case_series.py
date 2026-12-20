@@ -195,22 +195,24 @@ def force_coefficients(
     for row in rows:
         force = (row["fx"], row["fy"], row["fz"])
         moment = (row["mx"], row["my"], row["mz"])
-        series.append({
-            "time": row["time"],
-            "fx": row["fx"],
-            "fy": row["fy"],
-            "fz": row["fz"],
-            "mx": row["mx"],
-            "my": row["my"],
-            "mz": row["mz"],
-            "cd": force[i_drag] / (dynamic_pressure * area) if valid else None,
-            "cl": force[i_lift] / (dynamic_pressure * area) if valid else None,
-            "cm": (
-                moment[i_moment] / (dynamic_pressure * area * chord)
-                if valid and chord > 0
-                else None
-            ),
-        })
+        series.append(
+            {
+                "time": row["time"],
+                "fx": row["fx"],
+                "fy": row["fy"],
+                "fz": row["fz"],
+                "mx": row["mx"],
+                "my": row["my"],
+                "mz": row["mz"],
+                "cd": force[i_drag] / (dynamic_pressure * area) if valid else None,
+                "cl": force[i_lift] / (dynamic_pressure * area) if valid else None,
+                "cm": (
+                    moment[i_moment] / (dynamic_pressure * area * chord)
+                    if valid and chord > 0
+                    else None
+                ),
+            }
+        )
 
     center = None
     balance = None
@@ -224,8 +226,7 @@ def force_coefficients(
             balance = {
                 "moment": list(residual),
                 "coefficient": (
-                    max(abs(value) for value in residual)
-                    / (dynamic_pressure * area * chord)
+                    max(abs(value) for value in residual) / (dynamic_pressure * area * chord)
                     if valid and chord > 0
                     else None
                 ),

@@ -238,10 +238,7 @@ def analyse(
     if result["topology_checked"]:
         topology = _topology(triangles)
         result.update(topology)
-        result["closed"] = (
-            topology["boundary_edges"] == 0
-            and topology["non_manifold_edges"] == 0
-        )
+        result["closed"] = topology["boundary_edges"] == 0 and topology["non_manifold_edges"] == 0
     else:
         # Con troppi triangoli il controllo per spigolo non e' stato fatto:
         # "closed" resta None, non False (False vorrebbe dire "ho guardato e
@@ -379,9 +376,7 @@ def repair(triangles: list[Triangle]) -> tuple[list[Triangle], dict]:
         a, b, c = triangle
         for start, end in ((a, b), (b, c), (c, a)):
             key = _edge_key(start, end)
-            edge_map.setdefault(key, []).append(
-                (index, 1 if start <= end else -1)
-            )
+            edge_map.setdefault(key, []).append((index, 1 if start <= end else -1))
 
     flipped = [False] * len(kept)
     visited: set[int] = set()

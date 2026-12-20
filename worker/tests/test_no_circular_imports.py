@@ -4,6 +4,7 @@ tasks.py importa i moduli pipeline e inietta se stesso con bind_ops(); un
 import di tasks dentro una pipeline (anche locale a una funzione) ricrea
 l'accoppiamento circolare che il test AST vieta.
 """
+
 import ast
 from pathlib import Path
 

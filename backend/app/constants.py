@@ -13,8 +13,15 @@ PATCH_2D = ("front", "back")
 PATCH_STL_MESHERS = ("snappyHexMesh", "cfMesh")
 
 ALLOWED_SOLVERS = {
-    "simpleFoam", "pimpleFoam", "interFoam", "pisoFoam", "icoFoam",
-    "rhoSimpleFoam", "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam",
+    "simpleFoam",
+    "pimpleFoam",
+    "interFoam",
+    "pisoFoam",
+    "icoFoam",
+    "rhoSimpleFoam",
+    "rhoPimpleFoam",
+    "buoyantSimpleFoam",
+    "buoyantPimpleFoam",
 }
 
 TERMINAL_COMMANDS = {

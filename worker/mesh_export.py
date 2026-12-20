@@ -12,6 +12,7 @@ i wheel VTK per Linux hanno bisogno di un display X anche "off screen",
 e l'immagine del worker non ne aveva uno - il preview falliva sempre con
 un errore di contesto OpenGL, nascosto dietro ``preview_error``.
 """
+
 from __future__ import annotations
 
 from pathlib import Path

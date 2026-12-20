@@ -5,8 +5,15 @@ API e worker sono separate, quindi il file è duplicato di proposito.
 """
 
 ALLOWED_SOLVERS = {
-    "simpleFoam", "pimpleFoam", "interFoam", "pisoFoam", "icoFoam",
-    "rhoSimpleFoam", "rhoPimpleFoam", "buoyantSimpleFoam", "buoyantPimpleFoam",
+    "simpleFoam",
+    "pimpleFoam",
+    "interFoam",
+    "pisoFoam",
+    "icoFoam",
+    "rhoSimpleFoam",
+    "rhoPimpleFoam",
+    "buoyantSimpleFoam",
+    "buoyantPimpleFoam",
 }
 
 TERMINAL_COMMANDS = {

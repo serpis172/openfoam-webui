@@ -1,4 +1,5 @@
 """Fase C: contratto patch_rules in /api/meta e parità con _available_patches."""
+
 import os
 import tempfile
 

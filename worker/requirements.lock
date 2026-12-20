@@ -1,0 +1,8 @@
+# Lock dei pin diretti del worker (Fase D3, allineato con backend/requirements.lock).
+# Installazione riproducibile: pip install -r requirements.lock
+celery[redis]==5.7.0
+redis==8.2.0
+numpy==2.5.5
+pyvista==0.49.3
+vtk==9.7.2
+trimesh==4.4.9

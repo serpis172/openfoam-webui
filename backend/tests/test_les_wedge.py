@@ -63,8 +63,22 @@ def _wedge_config(**mesh_kw):
         BoundaryCondition(name="inlet"),
         BoundaryCondition(name="outlet", U_type="zeroGradient", p_type="fixedValue"),
         BoundaryCondition(name="walls", patch_type="wall", U_type="noSlip"),
-        BoundaryCondition(name="front", patch_type="wedge", U_type="wedge", p_type="wedge", k_type="wedge", omega_type="wedge"),
-        BoundaryCondition(name="back", patch_type="wedge", U_type="wedge", p_type="wedge", k_type="wedge", omega_type="wedge"),
+        BoundaryCondition(
+            name="front",
+            patch_type="wedge",
+            U_type="wedge",
+            p_type="wedge",
+            k_type="wedge",
+            omega_type="wedge",
+        ),
+        BoundaryCondition(
+            name="back",
+            patch_type="wedge",
+            U_type="wedge",
+            p_type="wedge",
+            k_type="wedge",
+            omega_type="wedge",
+        ),
     ]
     return CaseConfig(mesh=mesh, boundaries=boundaries)
 
@@ -76,7 +90,14 @@ def test_wedge_blockmesh_and_fields():
     text = (d / "system/blockMeshDict").read_text()
     assert "hex (0 3 5 2 0 3 4 1) (20 8 1)" in text
     import re
-    for name, kind in (("front", "wedge"), ("back", "wedge"), ("inlet", "patch"), ("outlet", "patch"), ("walls", "wall")):
+
+    for name, kind in (
+        ("front", "wedge"),
+        ("back", "wedge"),
+        ("inlet", "patch"),
+        ("outlet", "patch"),
+        ("walls", "wall"),
+    ):
         assert re.search(rf"\n    {name}\n    \{{\n        type {kind};", text), name
     for path in (d / "system/blockMeshDict", d / "0/U", d / "0/p", d / "0/k", d / "0/omega"):
         assert_parses(path)

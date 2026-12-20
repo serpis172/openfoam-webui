@@ -33,9 +33,9 @@ def isolated_db(monkeypatch, tmp_path):
 def test_schema_creation_is_idempotent():
     assert db.init() is True
     assert db.init() is True
-    conn_tables = db._connect().execute(
-        "SELECT name FROM sqlite_master WHERE type='table'"
-    ).fetchall()
+    conn_tables = (
+        db._connect().execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    )
     names = {row[0] for row in conn_tables}
     assert {"cases", "runs", "job_index"} <= names
 
@@ -44,7 +44,9 @@ def test_import_cases_twice_does_not_duplicate(tmp_path):
     case_dir = tmp_path / "cases" / "case000001"
     case_dir.mkdir(parents=True)
     meta = {
-        "id": "case000001", "name": "Prova", "solver": "simpleFoam",
+        "id": "case000001",
+        "name": "Prova",
+        "solver": "simpleFoam",
         "runs": [{"job_id": "job-1", "kind": "run"}],
     }
     (case_dir / "case.json").write_text(json.dumps(meta))

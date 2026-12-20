@@ -193,6 +193,23 @@ describe('Dashboard', () => {
     ))
   })
 
+  it('non lancia una richiesta a ogni tasto della ricerca', async () => {
+    renderDashboard()
+    await screen.findByText('Progetti recenti')
+    list.mockClear()
+
+    const input = screen.getByPlaceholderText('Cerca progetti...')
+    fireEvent.change(input, { target: { value: 'a' } })
+    fireEvent.change(input, { target: { value: 'al' } })
+    fireEvent.change(input, { target: { value: 'ala' } })
+
+    await waitFor(() => expect(list).toHaveBeenCalledWith(
+      expect.objectContaining({ q: 'ala' }),
+      expect.anything(),
+    ), { timeout: 2000 })
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
   it('mostra l\'errore di caricamento e riprova', async () => {
     list.mockRejectedValueOnce(new Error('boom'))
     renderDashboard('/?status=ready')

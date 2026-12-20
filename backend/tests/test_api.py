@@ -67,11 +67,7 @@ def test_boundary_condition_name_rejects_dict_injection():
     )
     case_id = response.json()["id"]
 
-    payload = {
-        "boundaries": [
-            {"name": "inlet\n}\n#codeStream\n{\n", "patch_type": "patch"}
-        ]
-    }
+    payload = {"boundaries": [{"name": "inlet\n}\n#codeStream\n{\n", "patch_type": "patch"}]}
     response = client.post(f"/api/cases/{case_id}/config", json=payload)
     assert response.status_code == 422
 
@@ -94,16 +90,10 @@ def test_boundary_condition_k_omega_type_rejects_dict_injection():
     a differenza di U_type/p_type/T_type che passano sempre per un elif
     esplicito. Stessa classe di injection di S1 (bc.name), trovata
     convertendo questo campo a foamlib per la Fase 2."""
-    response = client.post(
-        "/api/cases/", json={"name": "Caso k injection", "solver": "simpleFoam"}
-    )
+    response = client.post("/api/cases/", json={"name": "Caso k injection", "solver": "simpleFoam"})
     case_id = response.json()["id"]
 
-    payload = {
-        "boundaries": [
-            {"name": "inlet", "k_type": "fixedValue\n}\n#codeStream\n{\n"}
-        ]
-    }
+    payload = {"boundaries": [{"name": "inlet", "k_type": "fixedValue\n}\n#codeStream\n{\n"}]}
     response = client.post(f"/api/cases/{case_id}/config", json=payload)
     assert response.status_code == 422
 
@@ -112,9 +102,7 @@ def test_list_cases_sorted_by_creation_date_not_uuid():
     """list_cases deve restituire i casi piu' recenti per primi. Prima
     ordinava per nome cartella (uuid esadecimale casuale), non per
     created_at - la Dashboard mostrava i casi in un ordine arbitrario."""
-    first = client.post(
-        "/api/cases/", json={"name": "Primo caso", "solver": "simpleFoam"}
-    ).json()
+    first = client.post("/api/cases/", json={"name": "Primo caso", "solver": "simpleFoam"}).json()
     second = client.post(
         "/api/cases/", json={"name": "Secondo caso", "solver": "simpleFoam"}
     ).json()
@@ -129,9 +117,7 @@ def test_terminal_disabled_by_default():
     """L'endpoint terminal.py era uno stub che rispondeva senza eseguire
     nulla; ora esegue davvero via worker, quindi deve restare disabilitato
     di default (ENABLE_TERMINAL=false) come documentato nel README."""
-    response = client.post(
-        "/api/terminal/exec", json={"case_id": "qualsiasi", "command": "ls"}
-    )
+    response = client.post("/api/terminal/exec", json={"case_id": "qualsiasi", "command": "ls"})
     assert response.status_code == 403
 
 
@@ -202,8 +188,7 @@ def test_generated_files_have_foam_file_header(tmp_path):
     generate_case_files(tmp_path, config, meta)
 
     openfoam_dict_files = [
-        p for p in tmp_path.rglob("*")
-        if p.is_file() and p.name not in {"case.json", "config.json"}
+        p for p in tmp_path.rglob("*") if p.is_file() and p.name not in {"case.json", "config.json"}
     ]
 
     assert len(openfoam_dict_files) >= 15, "generate_case_files ha scritto meno file del previsto"

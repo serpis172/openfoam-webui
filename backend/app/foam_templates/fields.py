@@ -82,7 +82,9 @@ def _boundary_condition_p(bc: BoundaryCondition, calculated: bool = False) -> di
     return {"type": "zeroGradient"}
 
 
-def _write_scalar_field(path: Path, dimensions: DimensionSet, internal_field, boundary_field: dict) -> None:
+def _write_scalar_field(
+    path: Path, dimensions: DimensionSet, internal_field, boundary_field: dict
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     field = FoamFieldFile(path)
     field.dimensions = dimensions
@@ -238,19 +240,13 @@ def write_turbulence_fields(case_dir: Path, config: CaseConfig) -> None:
     """
     model = config.physics.turbulence
     if model in ("kOmegaSST", "kEpsilon", "kOmegaSSTDES"):
-        k_boundary = {
-            bc.name: _boundary_condition_turbulence(bc, "k") for bc in config.boundaries
-        }
-        _write_scalar_field(
-            case_dir / "0" / "k", DimensionSet(length=2, time=-2), 0.1, k_boundary
-        )
+        k_boundary = {bc.name: _boundary_condition_turbulence(bc, "k") for bc in config.boundaries}
+        _write_scalar_field(case_dir / "0" / "k", DimensionSet(length=2, time=-2), 0.1, k_boundary)
 
         omega_boundary = {
             bc.name: _boundary_condition_turbulence(bc, "omega") for bc in config.boundaries
         }
-        _write_scalar_field(
-            case_dir / "0" / "omega", DimensionSet(time=-1), 1.0, omega_boundary
-        )
+        _write_scalar_field(case_dir / "0" / "omega", DimensionSet(time=-1), 1.0, omega_boundary)
     elif model in ("SpalartAllmaras", "SpalartAllmarasDES"):
         nu_tilda_boundary = {
             bc.name: (
@@ -287,9 +283,7 @@ def write_U(case_dir: Path, config: CaseConfig) -> None:
     field = FoamFieldFile(u_path)
     field.dimensions = DimensionSet(length=1, time=-1)
     field.internal_field = list(config.physics.velocity)
-    field.boundary_field = {
-        bc.name: _boundary_condition_U(bc) for bc in config.boundaries
-    }
+    field.boundary_field = {bc.name: _boundary_condition_U(bc) for bc in config.boundaries}
 
 
 def write_alpha(case_dir: Path, config: CaseConfig) -> None:

@@ -108,17 +108,19 @@ def list_runs(case_id: str):
             finished_at = date_done
             error = str(info) if st == "FAILURE" else None
 
-        runs.append({
-            "id": job_id,
-            "case_id": case_id,
-            "kind": kind,
-            "status": status,
-            "current_step": step,
-            "processors": entry.get("processors"),
-            "started_at": entry.get("dispatched_at"),
-            "finished_at": finished_at,
-            "error": error,
-        })
+        runs.append(
+            {
+                "id": job_id,
+                "case_id": case_id,
+                "kind": kind,
+                "status": status,
+                "current_step": step,
+                "processors": entry.get("processors"),
+                "started_at": entry.get("dispatched_at"),
+                "finished_at": finished_at,
+                "error": error,
+            }
+        )
 
     return {"case_id": case_id, "runs": runs}
 
@@ -143,9 +145,13 @@ def delete_run(case_id: str, run_id: str):
             if not persisted:
                 st, _, _ = _task_state(run_id, bulk_task_meta([run_id]).get(run_id))
                 if st in ("STARTED", "RUNNING", "RETRY"):
-                    raise ApiError(409, "run.running", "Run ancora in corso: annullala prima di eliminarla")
+                    raise ApiError(
+                        409, "run.running", "Run ancora in corso: annullala prima di eliminarla"
+                    )
                 if st == "PENDING" and queued_job_is_active(run_id):
-                    raise ApiError(409, "run.running", "Run ancora in corso: annullala prima di eliminarla")
+                    raise ApiError(
+                        409, "run.running", "Run ancora in corso: annullala prima di eliminarla"
+                    )
 
             meta["runs"] = [r for r in runs if r.get("job_id") != run_id]
             remaining = [r["job_id"] for r in meta["runs"]]
@@ -182,4 +188,3 @@ def cancel_job(job_id: str):
             logging.warning("Storico non aggiornato per il job annullato %s", job_id)
 
     return {"job_id": job_id, "status": "cancel_requested"}
-

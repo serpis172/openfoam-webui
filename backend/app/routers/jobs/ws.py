@@ -69,6 +69,7 @@ async def case_ws(websocket: WebSocket, case_id: str):
         session_record = sessions.get_session(websocket.cookies.get(sessions.SESSION_COOKIE))
         if session_record is not None:
             from app import security as security_mod
+
             try:
                 identity = security_mod._session_identity(
                     session_record["username"], session_record.get("auth_version", 0)
@@ -92,14 +93,16 @@ async def case_ws(websocket: WebSocket, case_id: str):
         websocket.state.identity = identity
         check_case_access(websocket, case_id)
 
-        await websocket.send_json({
-            "type": "snapshot",
-            "residuals": parse_latest_residuals(case_dir),
-            "logs": [
-                {"name": lg.name, "tail": tail_lines(lg, 50)}
-                for lg in sorted(case_dir.glob("log.*"))[-3:]
-            ],
-        })
+        await websocket.send_json(
+            {
+                "type": "snapshot",
+                "residuals": parse_latest_residuals(case_dir),
+                "logs": [
+                    {"name": lg.name, "tail": tail_lines(lg, 50)}
+                    for lg in sorted(case_dir.glob("log.*"))[-3:]
+                ],
+            }
+        )
 
         from app.routers import jobs as pkg
 

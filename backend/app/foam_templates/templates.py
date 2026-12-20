@@ -36,9 +36,7 @@ def external_aero(config: CaseConfig) -> None:
     config.mesh.layers = 3
     config.mesh.refinement_boxes = []
     config.boundaries = _default_boundaries()
-    config.function_objects = [
-        fo for fo in config.function_objects if fo.type == "forces"
-    ]
+    config.function_objects = [fo for fo in config.function_objects if fo.type == "forces"]
 
 
 def pipe_flow(config: CaseConfig) -> None:
@@ -64,16 +62,27 @@ def heat_transfer(config: CaseConfig) -> None:
     config.mesh.mesh_type = "blockMesh"
     config.boundaries = [
         BoundaryCondition(
-            name="inlet", U_type="fixedValue", U_value=[0.5, 0.0, 0.0],
-            p_type="zeroGradient", T_type="fixedValue", T_value=300.0,
+            name="inlet",
+            U_type="fixedValue",
+            U_value=[0.5, 0.0, 0.0],
+            p_type="zeroGradient",
+            T_type="fixedValue",
+            T_value=300.0,
         ),
         BoundaryCondition(
-            name="outlet", U_type="zeroGradient", p_type="fixedValue", p_value=0.0,
+            name="outlet",
+            U_type="zeroGradient",
+            p_type="fixedValue",
+            p_value=0.0,
             T_type="zeroGradient",
         ),
         BoundaryCondition(
-            name="walls", patch_type="wall", U_type="noSlip", p_type="zeroGradient",
-            T_type="fixedValue", T_value=350.0,
+            name="walls",
+            patch_type="wall",
+            U_type="noSlip",
+            p_type="zeroGradient",
+            T_type="fixedValue",
+            T_value=350.0,
         ),
     ]
 

@@ -17,8 +17,8 @@ client = TestClient(app)
 
 def _field_mesh():
     g = pv.ImageData(dimensions=(12, 8, 8), spacing=(0.5, 0.5, 0.5)).cast_to_unstructured_grid()
-    g.cell_data["p"] = np.asarray(g.cell_centers().points)[:, 0]          # gradiente in x
-    g.cell_data["U"] = np.tile([2.0, 0.0, 0.0], (g.n_cells, 1))          # flusso uniforme +x
+    g.cell_data["p"] = np.asarray(g.cell_centers().points)[:, 0]  # gradiente in x
+    g.cell_data["U"] = np.tile([2.0, 0.0, 0.0], (g.n_cells, 1))  # flusso uniforme +x
     return g
 
 
@@ -67,7 +67,9 @@ def test_slice_lies_on_plane(case_id, normal):
 
 def test_clip_removes_half_the_domain(case_id):
     full = _decode(client.get(f"/api/results/{case_id}/surface"))[1]["positions"].reshape(-1, 3)
-    half = _decode(client.get(f"/api/results/{case_id}/clip?normal=x&position=0.5"))[1]["positions"].reshape(-1, 3)
+    half = _decode(client.get(f"/api/results/{case_id}/clip?normal=x&position=0.5"))[1][
+        "positions"
+    ].reshape(-1, 3)
     assert half[:, 0].max() - half[:, 0].min() < 0.6 * (full[:, 0].max() - full[:, 0].min())
 
 
@@ -75,7 +77,7 @@ def test_streamlines_follow_uniform_flow(case_id):
     h, b = _decode(client.get(f"/api/results/{case_id}/streamlines?seeds=4"))
     pos = b["positions"].reshape(-1, 3)
     assert h["kind"] == "lines" and len(b["indices"]) % 2 == 0
-    assert np.ptp(pos[:, 0]) > 1.0            # avanzano in x
+    assert np.ptp(pos[:, 0]) > 1.0  # avanzano in x
     # y e z restano costanti per ogni linea: la dispersione totale e' quella dei seed
     assert np.ptp(pos[:, 1]) <= 0.8 * 3.5 + 1e-3
 

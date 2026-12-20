@@ -168,9 +168,16 @@ class _LogTailer:
             return
         residuals = extract_residuals("\n".join(lines))
         if residuals:
-            _ops.publish_event(r, case_id, {"type": "residuals", "step": step_name, "values": residuals})
+            _ops.publish_event(
+                r, case_id, {"type": "residuals", "step": step_name, "values": residuals}
+            )
         for i in range(0, len(lines), self.MAX_LINES_PER_EVENT):
             _ops.publish_event(
-                r, case_id,
-                {"type": "log", "step": step_name, "lines": lines[i : i + self.MAX_LINES_PER_EVENT]},
+                r,
+                case_id,
+                {
+                    "type": "log",
+                    "step": step_name,
+                    "lines": lines[i : i + self.MAX_LINES_PER_EVENT],
+                },
             )

@@ -14,6 +14,7 @@ Formato binario "OFB1": magic(4) | header_len uint32 LE | header JSON
 (padded a 4 byte) | buffer. Il JSON descrive i buffer (offset, tipo,
 componenti) e i range dei campi.
 """
+
 from __future__ import annotations
 
 import json
@@ -56,9 +57,12 @@ def internal_mesh_files(case_dir: Path) -> list[Path]:
     (il legacy), mai quelli delle cartelle di patch."""
     vtk_dir = case_dir / "VTK"
     files = [
-        p for p in vtk_dir.glob("**/*")
-        if p.is_file() and p.suffix in MESH_SUFFIXES
-        and "boundary" not in p.parts and "allPatches" not in p.name
+        p
+        for p in vtk_dir.glob("**/*")
+        if p.is_file()
+        and p.suffix in MESH_SUFFIXES
+        and "boundary" not in p.parts
+        and "allPatches" not in p.name
     ]
     internal = [p for p in files if "internal" in p.name.lower()]
     chosen = internal or [p for p in files if p.parent == vtk_dir] or files
@@ -67,8 +71,10 @@ def internal_mesh_files(case_dir: Path) -> list[Path]:
 
 def list_times(case_dir: Path) -> list[dict]:
     files = internal_mesh_files(case_dir)
-    return [{"index": i, "time": _time_of(p), "file": p.relative_to(case_dir).as_posix()}
-            for i, p in enumerate(files)]
+    return [
+        {"index": i, "time": _time_of(p), "file": p.relative_to(case_dir).as_posix()}
+        for i, p in enumerate(files)
+    ]
 
 
 # Cache LRU per mesh con budget di memoria configurabile (E3): piu' casi
@@ -179,9 +185,21 @@ def field_info(mesh: pv.DataSet) -> list[dict]:
     for name in mesh.point_data.keys():
         arr = np.asarray(mesh.point_data[name])
         if arr.ndim == 1 or (arr.ndim == 2 and arr.shape[1] in (1, 3)):
-            vals = arr if arr.ndim == 1 else np.linalg.norm(arr, axis=1) if arr.shape[1] == 3 else arr[:, 0]
-            out.append({"name": name, "type": "vector" if arr.ndim == 2 and arr.shape[1] == 3 else "scalar",
-                        "min": float(np.nanmin(vals)), "max": float(np.nanmax(vals))})
+            vals = (
+                arr
+                if arr.ndim == 1
+                else np.linalg.norm(arr, axis=1)
+                if arr.shape[1] == 3
+                else arr[:, 0]
+            )
+            out.append(
+                {
+                    "name": name,
+                    "type": "vector" if arr.ndim == 2 and arr.shape[1] == 3 else "scalar",
+                    "min": float(np.nanmin(vals)),
+                    "max": float(np.nanmax(vals)),
+                }
+            )
     return out
 
 
@@ -243,7 +261,7 @@ def clip_of(mesh: pv.DataSet, normal: str, position: float, invert: bool) -> pv.
 def streamlines_of(mesh: pv.DataSet, seeds: int, max_length: float | None) -> pv.PolyData:
     if "U" not in mesh.point_data:
         raise ResultsError("Campo U assente: nessuna linea di flusso")
-    n = int(np.clip(seeds, 2, int(MAX_SEEDS ** 0.5)))
+    n = int(np.clip(seeds, 2, int(MAX_SEEDS**0.5)))
     xmin, xmax, ymin, ymax, zmin, zmax = mesh.bounds
     x = xmin + 0.02 * (xmax - xmin)
     ys = np.linspace(ymin + 0.1 * (ymax - ymin), ymax - 0.1 * (ymax - ymin), n)
@@ -252,9 +270,13 @@ def streamlines_of(mesh: pv.DataSet, seeds: int, max_length: float | None) -> pv
     diag = float(np.linalg.norm([xmax - xmin, ymax - ymin, zmax - zmin]))
     # pyvista >= 0.49 ha rimosso max_time: max_length e' gia' una lunghezza
     lines = mesh.streamlines_from_source(
-        pv.PolyData(pts), vectors="U", integrator_type=45,
-        max_length=float(max_length or 3 * diag), max_steps=5000,
-        integration_direction="forward", compute_vorticity=False,
+        pv.PolyData(pts),
+        vectors="U",
+        integrator_type=45,
+        max_length=float(max_length or 3 * diag),
+        max_steps=5000,
+        integration_direction="forward",
+        compute_vorticity=False,
     )
     if lines.n_points == 0:
         raise ResultsError("Nessuna linea di flusso generata (seed fuori dal dominio?)")
@@ -272,7 +294,9 @@ def isosurface_of(mesh: pv.DataSet, field: str, value: float | None) -> pv.PolyD
     iso = float(np.mean([scalars.min(), scalars.max()]) if value is None else value)
     out = mesh.contour(isosurfaces=[iso], scalars=field)
     if out.n_cells == 0:
-        raise ResultsError(f"Nessuna isosuperficie a {iso:g} (range {scalars.min():g}..{scalars.max():g})")
+        raise ResultsError(
+            f"Nessuna isosuperficie a {iso:g} (range {scalars.min():g}..{scalars.max():g})"
+        )
     return out.triangulate()
 
 
@@ -291,7 +315,9 @@ def _unit(axis: int) -> list[float]:
 
 def encode(poly: pv.PolyData, kind: str = "surface", fields: list[str] | None = None) -> bytes:
     """Serializza un PolyData nel formato OFB1."""
-    buffers: dict[str, np.ndarray] = {"positions": np.asarray(poly.points, dtype="<f4").reshape(-1, 3)}
+    buffers: dict[str, np.ndarray] = {
+        "positions": np.asarray(poly.points, dtype="<f4").reshape(-1, 3)
+    }
 
     if kind == "lines":
         segs = []
@@ -309,20 +335,37 @@ def encode(poly: pv.PolyData, kind: str = "surface", fields: list[str] | None = 
     buffers["indices"] = indices.reshape(-1)
 
     meta_fields = {}
-    for name in (fields if fields is not None else poly.point_data.keys()):
+    for name in fields if fields is not None else poly.point_data.keys():
         if name not in poly.point_data:
             continue
         arr = np.asarray(poly.point_data[name], dtype="<f4")
-        vals = np.linalg.norm(arr, axis=1) if arr.ndim == 2 and arr.shape[1] == 3 else arr.reshape(len(arr), -1)[:, 0]
+        vals = (
+            np.linalg.norm(arr, axis=1)
+            if arr.ndim == 2 and arr.shape[1] == 3
+            else arr.reshape(len(arr), -1)[:, 0]
+        )
         buffers[f"f:{name}"] = vals.astype("<f4")
-        meta_fields[name] = {"buffer": f"f:{name}", "min": float(np.nanmin(vals)), "max": float(np.nanmax(vals))}
+        meta_fields[name] = {
+            "buffer": f"f:{name}",
+            "min": float(np.nanmin(vals)),
+            "max": float(np.nanmax(vals)),
+        }
 
-    header = {"kind": kind, "n_points": int(poly.n_points), "n_indices": int(indices.size), "buffers": {}, "fields": meta_fields}
+    header = {
+        "kind": kind,
+        "n_points": int(poly.n_points),
+        "n_indices": int(indices.size),
+        "buffers": {},
+        "fields": meta_fields,
+    }
     blob = b""
     for name, a in buffers.items():
         raw = np.ascontiguousarray(a).tobytes()
-        header["buffers"][name] = {"offset": len(blob), "length": len(raw),
-                                   "type": "u32" if a.dtype.kind == "u" else "f32"}
+        header["buffers"][name] = {
+            "offset": len(blob),
+            "length": len(raw),
+            "type": "u32" if a.dtype.kind == "u" else "f32",
+        }
         blob += raw + b"\0" * (-len(raw) % 4)
 
     head = json.dumps(header).encode()

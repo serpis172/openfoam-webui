@@ -9,6 +9,7 @@ sicuri (la causa piu' frequente di mesh a 0 celle era un punto fisso a
 
 Convenzione: il flusso va lungo +X (come inlet/outlet del blockMesh).
 """
+
 from __future__ import annotations
 
 import math
@@ -75,15 +76,23 @@ def wall_distance_first_cell(re: float, velocity: float, nu: float, yplus: float
 def recommend_turbulence(re: float) -> tuple[str, bool, list[str]]:
     """(modello, laminare?, motivazioni)."""
     if re < TURBULENT_RE:
-        return "kOmegaSST", True, [
-            f"Re = {re:.3g} < {TURBULENT_RE:.0g}: flusso tipicamente laminare/transizionale, "
-            "si consiglia di partire da laminare"
-        ]
-    return "kOmegaSST", False, [
-        f"Re = {re:.3g}: flusso turbolento",
-        "k-omega SST: buon compromesso per strati limite e separazione (carrozzerie, profili con stallo)",
-        "alternativa: Spalart-Allmaras per flussi aeronautici attaccati ad alto Re",
-    ]
+        return (
+            "kOmegaSST",
+            True,
+            [
+                f"Re = {re:.3g} < {TURBULENT_RE:.0g}: flusso tipicamente laminare/transizionale, "
+                "si consiglia di partire da laminare"
+            ],
+        )
+    return (
+        "kOmegaSST",
+        False,
+        [
+            f"Re = {re:.3g}: flusso turbolento",
+            "k-omega SST: buon compromesso per strati limite e separazione (carrozzerie, profili con stallo)",
+            "alternativa: Spalart-Allmaras per flussi aeronautici attaccati ad alto Re",
+        ],
+    )
 
 
 def suggest_domain(bounds: np.ndarray, length: float) -> dict:
@@ -171,11 +180,20 @@ def analyze_stl(path: Path, flow: FlowInputs, repair: bool = False) -> dict:
 
     return {
         "file": path.name,
-        "repair": {"requested": repair, "applied": repaired, "actions": actions,
-                   "watertight_before": watertight_before, "watertight_after": bool(mesh.is_watertight)},
+        "repair": {
+            "requested": repair,
+            "applied": repaired,
+            "actions": actions,
+            "watertight_before": watertight_before,
+            "watertight_after": bool(mesh.is_watertight),
+        },
         "metrics": {
-            "vertices": int(len(mesh.vertices)), "faces": int(len(mesh.faces)),
-            "bounding_box": {"min": [float(v) for v in bounds[0]], "max": [float(v) for v in bounds[1]]},
+            "vertices": int(len(mesh.vertices)),
+            "faces": int(len(mesh.faces)),
+            "bounding_box": {
+                "min": [float(v) for v in bounds[0]],
+                "max": [float(v) for v in bounds[1]],
+            },
             "extents": [float(v) for v in extents],
             "characteristic_length": length,
             "frontal_area": area,
@@ -184,16 +202,24 @@ def analyze_stl(path: Path, flow: FlowInputs, repair: bool = False) -> dict:
             "watertight": bool(mesh.is_watertight),
         },
         "flow": {
-            "velocity": flow.velocity, "nu": flow.nu, "reynolds": re,
+            "velocity": flow.velocity,
+            "nu": flow.nu,
+            "reynolds": re,
             "regime": "laminar" if laminar else "turbulent",
-            "turbulence_model": model, "laminar": laminar, "reasons": reasons,
-            "first_cell_height_yplus1": y1, "first_cell_height_yplus30": y30,
+            "turbulence_model": model,
+            "laminar": laminar,
+            "reasons": reasons,
+            "first_cell_height_yplus1": y1,
+            "first_cell_height_yplus30": y30,
             "suggested_first_layer_thickness": first_layer,
         },
         "suggested": {
-            "domain_min": domain["min"], "domain_max": domain["max"],
+            "domain_min": domain["min"],
+            "domain_max": domain["max"],
             "location_in_mesh": location,
-            "base_cell_size": base, "cells": cells, "surface_refinement": level,
+            "base_cell_size": base,
+            "cells": cells,
+            "surface_refinement": level,
             "blockage_ratio": blockage,
         },
         "warnings": warnings,

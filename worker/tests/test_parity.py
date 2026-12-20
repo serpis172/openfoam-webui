@@ -35,6 +35,45 @@ def test_constants_match_backend():
     assert mod.TERMINAL_ARGV == constants.TERMINAL_ARGV
 
 
+def _requirements(path: Path) -> dict[str, str]:
+    pins: dict[str, str] = {}
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or line.startswith("-"):
+            continue
+        for op in ("==", ">=", "<="):
+            if op in line:
+                name = line.split(op, 1)[0].strip()
+                pins[name] = line
+                break
+    return pins
+
+
+def test_lock_files_pin_all_direct_requirements():
+    for side in ("backend", "worker"):
+        reqs = _requirements(ROOT / side / "requirements.txt")
+        lock = _requirements(ROOT / side / "requirements.lock")
+        for name, spec in reqs.items():
+            assert name in lock, f"{name} manca in {side}/requirements.lock"
+            if "==" in spec:
+                assert lock[name] == spec, f"{name}: lock {lock[name]!r} != {spec!r}"
+            else:
+                assert "==" in lock[name], f"{name} non fissato nel lock"
+    assert _requirements(ROOT / "backend/requirements.lock")["numpy"] == "numpy==2.5.5"
+    assert _requirements(ROOT / "worker/requirements.lock")["numpy"] == "numpy==2.5.5"
+
+
+def test_shared_requirements_are_aligned_between_backend_and_worker():
+    backend = _requirements(ROOT / "backend/requirements.txt")
+    worker = _requirements(ROOT / "worker/requirements.txt")
+    for name in ("celery[redis]", "redis", "pyvista", "vtk", "trimesh", "numpy"):
+        assert name in backend, f"{name} manca in backend/requirements.txt"
+        assert name in worker, f"{name} manca in worker/requirements.txt"
+        assert backend[name] == worker[name], (
+            f"{name}: backend {backend[name]!r} != worker {worker[name]!r}"
+        )
+
+
 def test_cleanup_task_registered_in_beat():
     import tasks
 

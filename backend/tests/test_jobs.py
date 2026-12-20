@@ -1,4 +1,5 @@
 """Router jobs: lock/409, validazione config, stato run, cancel, WebSocket."""
+
 import json
 import os
 import shutil
@@ -45,7 +46,9 @@ def fake(monkeypatch):
         return FakeTask()
 
     monkeypatch.setattr(jobs.celery_app, "send_task", send_task)
-    monkeypatch.setattr(jobs.celery_app.control, "revoke", lambda *a, **k: Sent.calls.append(("revoke", a, k)))
+    monkeypatch.setattr(
+        jobs.celery_app.control, "revoke", lambda *a, **k: Sent.calls.append(("revoke", a, k))
+    )
     Sent.calls = []
     Sent.redis = sync
     return Sent
@@ -81,7 +84,11 @@ def test_cases_summary_lists_running_runs(fake, case_id, monkeypatch):
 
 
 def test_cases_summary_skips_finished_runs(fake, case_id, monkeypatch):
-    monkeypatch.setattr(jobs.celery_app, "AsyncResult", lambda job_id: (_ for _ in ()).throw(AssertionError("non deve leggere run concluse")))
+    monkeypatch.setattr(
+        jobs.celery_app,
+        "AsyncResult",
+        lambda job_id: (_ for _ in ()).throw(AssertionError("non deve leggere run concluse")),
+    )
     client.post("/api/jobs/run", json={"case_id": case_id})
     meta_file = jobs.settings.cases_root / case_id / "case.json"
     meta = json.loads(meta_file.read_text())
@@ -122,17 +129,20 @@ def test_cancel_is_cooperative_not_terminate(fake):
     assert name == "revoke" and "terminate" not in kwargs
 
 
-@pytest.mark.parametrize("state,kind,step,expected", [
-    ("PENDING", "run", None, "queued"),
-    ("RUNNING", "run", "simpleFoam", "running"),
-    ("RUNNING", "run", "blockMesh", "meshing"),
-    ("RUNNING", "mesh", "foamToVTK", "meshing"),
-    ("RUNNING", "run", "foamToVTK", "postprocessing"),
-    ("STARTED", "run", None, "running"),
-    ("SUCCESS", "run", None, "completed"),
-    ("FAILURE", "run", None, "failed"),
-    ("REVOKED", "run", None, "cancelled"),
-])
+@pytest.mark.parametrize(
+    "state,kind,step,expected",
+    [
+        ("PENDING", "run", None, "queued"),
+        ("RUNNING", "run", "simpleFoam", "running"),
+        ("RUNNING", "run", "blockMesh", "meshing"),
+        ("RUNNING", "mesh", "foamToVTK", "meshing"),
+        ("RUNNING", "run", "foamToVTK", "postprocessing"),
+        ("STARTED", "run", None, "running"),
+        ("SUCCESS", "run", None, "completed"),
+        ("FAILURE", "run", None, "failed"),
+        ("REVOKED", "run", None, "cancelled"),
+    ],
+)
 def test_status_mapping_includes_custom_running_state(state, kind, step, expected):
     assert jobs._map_run_status(state, kind, step) == expected
 
@@ -149,7 +159,9 @@ def test_log_endpoints_read_tail_only(fake, case_id):
 
 def test_websocket_snapshot_then_live_events(monkeypatch, case_id):
     server = fakeredis.FakeServer()
-    monkeypatch.setattr(jobs, "make_async_redis", lambda: fakeredis.aioredis.FakeRedis(server=server))
+    monkeypatch.setattr(
+        jobs, "make_async_redis", lambda: fakeredis.aioredis.FakeRedis(server=server)
+    )
     d = jobs.settings.cases_root / case_id
     (d / "log.simpleFoam").write_text("a\nb\n")
     publisher = fakeredis.FakeRedis(server=server)
@@ -159,6 +171,7 @@ def test_websocket_snapshot_then_live_events(monkeypatch, case_id):
         assert snap["type"] == "snapshot"
         assert snap["logs"][0]["tail"] == ["a", "b"]
         import time
+
         for _ in range(50):  # attende la sottoscrizione
             if publisher.pubsub_numsub(f"case:{case_id}:events")[0][1]:
                 break
@@ -195,19 +208,24 @@ def test_file_writes_blocked_while_job_running(fake, case_id):
     constant/polyMesh sotto un solver in corso."""
     fake.redis.set(f"lock:case:{case_id}", "x")
 
-    assert client.put(
-        f"/api/files/{case_id}/text/config.json", json={"content": "{}"}
-    ).status_code == 409
-    assert client.post(
-        f"/api/files/{case_id}/upload/x.stl",
-        files={"file": ("x.stl", b"solid x\nendsolid x\n", "application/octet-stream")},
-    ).status_code == 409
+    assert (
+        client.put(f"/api/files/{case_id}/text/config.json", json={"content": "{}"}).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/api/files/{case_id}/upload/x.stl",
+            files={"file": ("x.stl", b"solid x\nendsolid x\n", "application/octet-stream")},
+        ).status_code
+        == 409
+    )
     assert client.delete(f"/api/files/{case_id}/delete/system/controlDict").status_code == 409
 
     # ui_state.json non e' letto da OpenFOAM: l'autosave del wizard resta permesso
-    assert client.put(
-        f"/api/files/{case_id}/text/ui_state.json", json={"content": "{}"}
-    ).status_code == 200
+    assert (
+        client.put(f"/api/files/{case_id}/text/ui_state.json", json={"content": "{}"}).status_code
+        == 200
+    )
     # le letture restano permesse
     assert client.get(f"/api/files/{case_id}/text/config.json").status_code == 200
 
@@ -226,9 +244,10 @@ def test_geometry_repair_blocked_while_job_running(fake, case_id):
 
     assert client.post(f"/api/geometry/{case_id}/analyze", json=body).status_code == 409
     # la sola analisi e' in lettura: resta disponibile
-    assert client.post(
-        f"/api/geometry/{case_id}/analyze", json={**body, "repair": False}
-    ).status_code == 200
+    assert (
+        client.post(f"/api/geometry/{case_id}/analyze", json={**body, "repair": False}).status_code
+        == 200
+    )
 
 
 def test_cancelled_run_is_reported_as_cancelled_not_failed(fake, case_id, monkeypatch):
@@ -338,17 +357,18 @@ def test_dispatch_keeps_case_locked_until_worker_starts(fake, case_id):
     assert response.status_code == 200
     assert fake.redis.exists(f"lock:case:{case_id}") == 1
     assert client.post("/api/jobs/run", json={"case_id": case_id}).status_code == 409
-    assert client.put(
-        f"/api/files/{case_id}/text/system/controlDict", json={"content": "x"}
-    ).status_code == 409
+    assert (
+        client.put(
+            f"/api/files/{case_id}/text/system/controlDict", json={"content": "x"}
+        ).status_code
+        == 409
+    )
 
 
 def test_terminal_command_keeps_case_locked_while_queued(fake, case_id, monkeypatch):
     monkeypatch.setattr(jobs.settings, "enable_terminal", True)
 
-    response = client.post(
-        "/api/terminal/exec", json={"case_id": case_id, "command": "ls"}
-    )
+    response = client.post("/api/terminal/exec", json={"case_id": case_id, "command": "ls"})
 
     assert response.status_code == 200
     assert fake.redis.exists(f"lock:case:{case_id}") == 1
@@ -444,11 +464,13 @@ def test_reconcile_copies_terminal_celery_meta(fake, case_id):
         prefix = prefix.decode()
     fake.redis.set(
         f"{prefix}job-abc",
-        json.dumps({
-            "status": "SUCCESS",
-            "result": {"status": "completed", "case_id": case_id},
-            "date_done": "2026-12-16 10:00:00.000000",
-        }),
+        json.dumps(
+            {
+                "status": "SUCCESS",
+                "result": {"status": "completed", "case_id": case_id},
+                "date_done": "2026-12-16 10:00:00.000000",
+            }
+        ),
     )
 
     changed = jobs.reconcile_run_history()

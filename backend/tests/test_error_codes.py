@@ -41,7 +41,9 @@ def test_translations_have_both_languages():
         if code == "error":
             continue
         pattern = rf"'{re.escape(code)}':\s*\{{[^}}]*it:\s*'[^']+',[^}}]*en:\s*'[^']+'"
-        pattern_multiline = rf"'{re.escape(code)}':\s*\{{[^}}]*?it:\s*(['\"]).+?\1,\s*en:\s*(['\"]).+?\2"
-        assert re.search(pattern, text, re.DOTALL) or re.search(pattern_multiline, text, re.DOTALL), (
-            f"traduzione IT/EN incompleta per {code}"
+        pattern_multiline = (
+            rf"'{re.escape(code)}':\s*\{{[^}}]*?it:\s*(['\"]).+?\1,\s*en:\s*(['\"]).+?\2"
         )
+        assert re.search(pattern, text, re.DOTALL) or re.search(
+            pattern_multiline, text, re.DOTALL
+        ), f"traduzione IT/EN incompleta per {code}"

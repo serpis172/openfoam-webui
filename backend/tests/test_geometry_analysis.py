@@ -66,8 +66,14 @@ def test_suggestion_passes_mesh_settings_validation(box_stl):
     """Il suggerimento deve essere accettato dal validatore del modello:
     era il (0,0,0) fisso del frontend la causa dei meshing errors."""
     s = analyze_stl(box_stl, FlowInputs())["suggested"]
-    MeshSettings(mesh_type="snappyHexMesh", stl_file="body.stl", domain_min=s["domain_min"],
-                 domain_max=s["domain_max"], location_in_mesh=s["location_in_mesh"], cells=s["cells"])
+    MeshSettings(
+        mesh_type="snappyHexMesh",
+        stl_file="body.stl",
+        domain_min=s["domain_min"],
+        domain_max=s["domain_max"],
+        location_in_mesh=s["location_in_mesh"],
+        cells=s["cells"],
+    )
 
 
 def test_millimetre_geometry_is_flagged(tmp_path):
@@ -100,6 +106,7 @@ def test_garbage_file_raises_value_error(tmp_path):
 def test_endpoint_roundtrip_and_traversal():
     cid = client.post("/api/cases/", json={"name": "g"}).json()["id"]
     from app.config import settings
+
     tri = settings.cases_root / cid / "constant/triSurface"
     tri.mkdir(parents=True, exist_ok=True)
     trimesh.creation.box(extents=[2, 1, 1]).export(str(tri / "b.stl"))
@@ -107,5 +114,13 @@ def test_endpoint_roundtrip_and_traversal():
     r = client.post(f"/api/geometry/{cid}/analyze", json={"stl_file": "b.stl", "velocity": 10})
     assert r.status_code == 200 and r.json()["flow"]["reynolds"] > 0
     # un path con ../ viene ridotto al solo nome file
-    assert client.post(f"/api/geometry/{cid}/analyze", json={"stl_file": "../../x.stl"}).status_code == 404
-    assert client.post(f"/api/geometry/{cid}/analyze", json={"stl_file": "b.stl", "velocity": -1}).status_code == 422
+    assert (
+        client.post(f"/api/geometry/{cid}/analyze", json={"stl_file": "../../x.stl"}).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/geometry/{cid}/analyze", json={"stl_file": "b.stl", "velocity": -1}
+        ).status_code
+        == 422
+    )

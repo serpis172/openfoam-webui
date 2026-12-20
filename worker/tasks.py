@@ -298,7 +298,9 @@ def step_timeout(step_name: str) -> int:
     return STEP_TIMEOUT_SECONDS.get(step_name, JOB_TIMEOUT_SECONDS)
 
 
-def _step_deadline(job_id: str, step_name: str, timeout_seconds: int | None = None) -> tuple[float, int]:
+def _step_deadline(
+    job_id: str, step_name: str, timeout_seconds: int | None = None
+) -> tuple[float, int]:
     """Scadenza dello step: il minore fra il suo limite e il budget residuo."""
     remaining = job_deadline(job_id) - time.time()
 
@@ -328,7 +330,8 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
     r = redis_client()
     lock = ACTIVE_LOCKS.get(job_id)
     logger.info(
-        "step avviato: %s", step_name,
+        "step avviato: %s",
+        step_name,
         extra={"case_id": case_id, "job_id": job_id, "step": step_name},
     )
 
@@ -389,8 +392,14 @@ def run_step(task, job_id, case_dir, step_name, args, timeout_seconds=None):
 
     tailer.flush(r, case_id, step_name)
     publish_event(
-        r, case_id,
-        {"type": "step", "step": step_name, "state": "done" if rc == 0 else "failed", "returncode": rc},
+        r,
+        case_id,
+        {
+            "type": "step",
+            "step": step_name,
+            "state": "done" if rc == 0 else "failed",
+            "returncode": rc,
+        },
     )
 
     if rc != 0:
@@ -486,7 +495,9 @@ def generate_mesh_only(self, case_id):
     _validate_case_id(case_id)
     logger.info("job mesh ricevuto", extra={"case_id": case_id, "job_id": self.request.id})
     return _run_with_outcome(
-        self, case_id, lambda: _run_locked(self, case_id, lambda: _generate_mesh_only(self, case_id))
+        self,
+        case_id,
+        lambda: _run_locked(self, case_id, lambda: _generate_mesh_only(self, case_id)),
     )
 
 

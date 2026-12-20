@@ -33,8 +33,14 @@ def _cube_triangles(lo, hi):
     x0, y0, z0 = lo
     x1, y1, z1 = hi
     vertices = [
-        (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
-        (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1),
+        (x0, y0, z0),
+        (x1, y0, z0),
+        (x1, y1, z0),
+        (x0, y1, z0),
+        (x0, y0, z1),
+        (x1, y0, z1),
+        (x1, y1, z1),
+        (x0, y1, z1),
     ]
     quads = [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)]
     triangles = []
@@ -115,11 +121,7 @@ def test_external_domain_contains_domain_box_and_object_as_walls():
     target = build_external_domain(case_dir, "car.stl", DOMAIN_MIN, DOMAIN_MAX)
 
     text = target.read_text()
-    solids = [
-        line.split(maxsplit=1)[1]
-        for line in text.splitlines()
-        if line.startswith("solid ")
-    ]
+    solids = [line.split(maxsplit=1)[1] for line in text.splitlines() if line.startswith("solid ")]
 
     # Il box diventa due patch (inlet sulla faccia a monte, outlet sulle
     # altre cinque), l'oggetto e' `walls`: sono le patch che le boundary

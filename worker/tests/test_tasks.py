@@ -86,7 +86,9 @@ def test_inputs_missing_blockmeshdict(tmp_path):
 
 def test_inputs_snappy_without_stl_setting(tmp_path):
     with pytest.raises(RuntimeError, match="nessun file STL"):
-        tasks.check_mesh_inputs(_case_with_dicts(tmp_path, snappy=True), {"stl_file": ""}, "snappyHexMesh")
+        tasks.check_mesh_inputs(
+            _case_with_dicts(tmp_path, snappy=True), {"stl_file": ""}, "snappyHexMesh"
+        )
 
 
 def test_inputs_snappy_stl_not_uploaded(tmp_path):
@@ -149,14 +151,19 @@ def test_run_stops_on_invalid_mesh(tmp_path, monkeypatch):
 
     case_dir = tmp_path / "abcdef12"
     case_dir.mkdir()
-    (case_dir / "config.json").write_text(json.dumps({
-        "physics": {"solver": "simpleFoam"},
-        "mesh": {"processors": 1},
-    }))
+    (case_dir / "config.json").write_text(
+        json.dumps(
+            {
+                "physics": {"solver": "simpleFoam"},
+                "mesh": {"processors": 1},
+            }
+        )
+    )
     monkeypatch.setattr(tasks, "CASE_ROOT", tmp_path)
     monkeypatch.setattr(tasks, "redis_client", lambda: fakeredis.FakeRedis())
     monkeypatch.setattr(
-        tasks, "_generate_mesh",
+        tasks,
+        "_generate_mesh",
         lambda *a, **k: {"mesh_valid": False, "quality_issues": ["Mesh has zero cells"]},
     )
     solver_calls = []
@@ -169,6 +176,7 @@ def test_run_stops_on_invalid_mesh(tmp_path, monkeypatch):
 
 
 # ---- ROADMAP 1.4 / 2.2: lock, residui, eventi live ----------------------
+
 
 def test_extract_residuals_uses_initial_not_final():
     text = (
@@ -207,7 +215,7 @@ def test_log_tailer_publishes_only_new_content(tmp_path):
     tailer.flush(r, "abc123", "x")  # niente di nuovo: nessun secondo evento
 
     messages = []
-    while (m := pubsub.get_message(timeout=0.1)):
+    while m := pubsub.get_message(timeout=0.1):
         messages.append(json.loads(m["data"]))
     assert messages == [{"type": "log", "step": "x", "lines": ["uno", "due"]}]
 
@@ -236,7 +244,9 @@ def test_parse_check_mesh_detects_negative_volume_cells(tmp_path):
 
 
 def test_parse_check_mesh_flags_negative_volume_without_count(tmp_path):
-    (tmp_path / "log.checkMesh").write_text("    cells: 10\n***Zero or negative cell volume detected\n")
+    (tmp_path / "log.checkMesh").write_text(
+        "    cells: 10\n***Zero or negative cell volume detected\n"
+    )
     assert tasks.parse_check_mesh(tmp_path)["n_inverted_cells"] == 1
 
 
@@ -358,9 +368,7 @@ def test_terminal_command_holds_case_lock_while_running(tmp_path, monkeypatch):
     (tmp_path / "abcdef12").mkdir()
 
     seen = []
-    monkeypatch.setattr(
-        tasks, "run_step", lambda *a, **k: seen.append(is_locked(fake, "abcdef12"))
-    )
+    monkeypatch.setattr(tasks, "run_step", lambda *a, **k: seen.append(is_locked(fake, "abcdef12")))
 
     tasks.run_terminal_command.run("abcdef12", "ls")
 
@@ -390,15 +398,23 @@ def test_worker_celery_config_matches_backend_contract():
 def _case_with_history(tmp_path, job_id="job-abc", solver="simpleFoam"):
     case_dir = tmp_path / "abcdef12"
     case_dir.mkdir()
-    (case_dir / "config.json").write_text(json.dumps({
-        "physics": {"solver": solver},
-        "mesh": {"processors": 1},
-        "run": {"vtk_all_times": False},
-    }))
-    (case_dir / "case.json").write_text(json.dumps({
-        "id": "abcdef12",
-        "runs": [{"job_id": job_id, "kind": "run", "processors": 1}],
-    }))
+    (case_dir / "config.json").write_text(
+        json.dumps(
+            {
+                "physics": {"solver": solver},
+                "mesh": {"processors": 1},
+                "run": {"vtk_all_times": False},
+            }
+        )
+    )
+    (case_dir / "case.json").write_text(
+        json.dumps(
+            {
+                "id": "abcdef12",
+                "runs": [{"job_id": job_id, "kind": "run", "processors": 1}],
+            }
+        )
+    )
     return case_dir
 
 

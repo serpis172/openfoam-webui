@@ -431,7 +431,12 @@ def test_phase16_resources_observability_and_ci_are_documented():
 
     assert "webui.db" in read("scripts/backup.sh")
     script = read("scripts/check_auth_ws.py")
-    for needle in ("/api/auth/login", "/api/auth/session", "/api/jobs/case/", "pong" if "pong" in script else "snapshot"):
+    for needle in (
+        "/api/auth/login",
+        "/api/auth/session",
+        "/api/jobs/case/",
+        "pong" if "pong" in script else "snapshot",
+    ):
         assert needle in script
 
     roadmap = read("ROADMAP.md")

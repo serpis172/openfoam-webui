@@ -148,7 +148,9 @@ def check_case_access(conn: HTTPConnection, case_id: str, *, owner_only: bool = 
         # caso legacy senza proprietario: visibile a tutti, modificabile
         # solo da un admin (owner_only)
         if owner_only:
-            raise ApiError(403, "case.forbidden_owner", "Solo il proprietario può eseguire questa operazione")
+            raise ApiError(
+                403, "case.forbidden_owner", "Solo il proprietario può eseguire questa operazione"
+            )
         return
 
     if owner == username:

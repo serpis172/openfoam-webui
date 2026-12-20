@@ -1,4 +1,5 @@
 """Controlli di avvio: in produzione l'API non parte aperta."""
+
 import pytest
 from app import main
 

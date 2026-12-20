@@ -103,7 +103,7 @@ def _hwmon_sensors() -> dict[str, float]:
     for hw in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         chip = _read_text(f"{hw}/name") or Path(hw).name
         for temp_input in sorted(glob.glob(f"{hw}/temp*_input")):
-            suffix = Path(temp_input).name[len("temp"):-len("_input")]
+            suffix = Path(temp_input).name[len("temp") : -len("_input")]
             label = _read_text(f"{hw}/temp{suffix}_label") or chip
             raw = _read_text(temp_input)
             if raw is None:
@@ -116,7 +116,7 @@ def _hwmon_sensors() -> dict[str, float]:
             # piu' sonde con lo stesso nome (es. coretemp): tieni la piu' calda
             sensors[key] = max(sensors.get(key, value), value)
         for power_input in sorted(glob.glob(f"{hw}/power*_average")):
-            suffix = Path(power_input).name[len("power"):-len("_average")]
+            suffix = Path(power_input).name[len("power") : -len("_average")]
             label = _read_text(f"{hw}/power{suffix}_label") or chip
             raw = _read_text(power_input)
             if raw is None:
@@ -201,8 +201,7 @@ def read_memory() -> dict:
 
 def _read_gpu_nvidia() -> list[dict]:
     query = (
-        "index,name,utilization.gpu,memory.used,memory.total,"
-        "temperature.gpu,power.draw,power.limit"
+        "index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit"
     )
     exe = shutil.which("nvidia-smi")
     if not exe:
@@ -210,7 +209,9 @@ def _read_gpu_nvidia() -> list[dict]:
     try:
         proc = subprocess.run(
             [exe, f"--query-gpu={query}", "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=3,
+            capture_output=True,
+            text=True,
+            timeout=3,
         )
     except (OSError, subprocess.SubprocessError):
         return []
@@ -228,17 +229,19 @@ def _read_gpu_nvidia() -> list[dict]:
         parts = [p.strip() for p in line.split(",")]
         if len(parts) < 8:
             continue
-        gpus.append({
-            "index": int(parts[0]) if parts[0].isdigit() else len(gpus),
-            "name": parts[1],
-            "kind": "nvidia",
-            "utilization_percent": num(parts[2]),
-            "memory_used_mb": num(parts[3]),
-            "memory_total_mb": num(parts[4]),
-            "temperature_c": num(parts[5]),
-            "power_w": num(parts[6]),
-            "power_limit_w": num(parts[7]),
-        })
+        gpus.append(
+            {
+                "index": int(parts[0]) if parts[0].isdigit() else len(gpus),
+                "name": parts[1],
+                "kind": "nvidia",
+                "utilization_percent": num(parts[2]),
+                "memory_used_mb": num(parts[3]),
+                "memory_total_mb": num(parts[4]),
+                "temperature_c": num(parts[5]),
+                "power_w": num(parts[6]),
+                "power_limit_w": num(parts[7]),
+            }
+        )
     return gpus
 
 
@@ -259,17 +262,25 @@ def _read_gpu_amd() -> list[dict]:
                     temp = float(raw) / 1000.0
                 except ValueError:
                     pass
-        gpus.append({
-            "index": len(gpus),
-            "name": _read_text(f"{card}/product_name") or "AMD GPU",
-            "kind": "amd",
-            "utilization_percent": float(percent) if percent and percent.replace(".", "").isdigit() else None,
-            "memory_used_mb": round(int(used) / (1024 * 1024), 1) if used and used.isdigit() else None,
-            "memory_total_mb": round(int(total) / (1024 * 1024), 1) if total and total.isdigit() else None,
-            "temperature_c": round(temp, 1) if temp is not None else None,
-            "power_w": None,
-            "power_limit_w": None,
-        })
+        gpus.append(
+            {
+                "index": len(gpus),
+                "name": _read_text(f"{card}/product_name") or "AMD GPU",
+                "kind": "amd",
+                "utilization_percent": float(percent)
+                if percent and percent.replace(".", "").isdigit()
+                else None,
+                "memory_used_mb": round(int(used) / (1024 * 1024), 1)
+                if used and used.isdigit()
+                else None,
+                "memory_total_mb": round(int(total) / (1024 * 1024), 1)
+                if total and total.isdigit()
+                else None,
+                "temperature_c": round(temp, 1) if temp is not None else None,
+                "power_w": None,
+                "power_limit_w": None,
+            }
+        )
     return gpus
 
 
