@@ -43,7 +43,6 @@ const dashboard: Record<string, string> = {
 "Crea un progetto": "Create a project",
 "Nel progetto {name}": "In project {name}",
 "Nuovo progetto": "New project",
-"Percorso rapido": "Quick path",
 "Progetti recenti": "Recent projects",
 "Rimuovi dai preferiti": "Remove from favorites",
 "Rimuovi {name} dai preferiti": "Remove {name} from favorites",

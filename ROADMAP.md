@@ -11,6 +11,7 @@
 - [Stato attuale](#stato-attuale)
 - [Cosa resta aperto](#cosa-resta-aperto)
 - [Archivio dei cicli](#archivio-dei-cicli)
+- [21° ciclo — Logo, dashboard, risorse e avvio](#21°-ciclo--logo-dashboard-risorse-e-avvio-21122026)
 - [20° ciclo — Feedback meshing, BC nel viewport, controllo servizi](#20°-ciclo--feedback-meshing-bc-nel-viewport-controllo-servizi-21122026)
 - [19° ciclo — Geometria, forme dominio, risultati e viewport](#19°-ciclo--geometria-forme-dominio-risultati-e-viewport-20122026)
 - [18° ciclo — Navigazione fasi, progressi e scala geometria](#18°-ciclo--navigazione-fasi-progressi-e-scala-geometria-20122026)
@@ -407,6 +408,19 @@ reale del monitoraggio risorse.
   OpenFOAM, GPU, browser e Redis reale (assenti nella VM); il job `e2e` con
   Redis e `check_auth_ws.py` girera' in CI.
 
+
+## 21° ciclo — Logo, dashboard, risorse e avvio (21/12/2026)
+
+**Stato: completato (21/12/2026).**
+
+- **Logo**: nuovo SVG (server rack + monitor, streamlines CFD) in `Logo.tsx`,
+  ingrandito nella Topbar (`w-20 h-11`), in `docs/images/logo.svg` e nei README.
+- **Dashboard**: rimossa la sezione compatta "Percorso rapido".
+- **Pannello Risorse**: fallback `thermal_zone*`, hwmon `power*_input` e RAPL
+  da `/sys/devices/virtual/powercap`; chiavi `t:`/`p:` separate e somma dei
+  soli package RAPL per evitare doppi conteggi.
+- **Stato del sistema**: timeout ping worker Celery portato da 0.25 s a 1.0 s.
+- **Avvio**: `--remove-orphans` in `setup.sh`, `webui.sh` e `Makefile`.
 
 ## 20° ciclo — Feedback meshing, BC nel viewport, controllo servizi (21/12/2026)
 

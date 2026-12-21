@@ -91,14 +91,16 @@ describe('Dashboard', () => {
 
   afterEach(cleanup)
 
-  it('con progetti mostra recenti, run in corso, azioni, stato sistema e percorso rapido', async () => {
+  it('con progetti mostra recenti, run in corso, azioni e stato sistema senza percorso rapido', async () => {
     const { container } = renderDashboard()
 
     expect(await screen.findByText('Progetti recenti')).toBeTruthy()
     expect(await screen.findByText('Run in corso')).toBeTruthy()
     expect(screen.getByText('Azioni rapide')).toBeTruthy()
     expect(screen.getByText('Stato del sistema')).toBeTruthy()
-    expect(screen.getByText('Percorso rapido')).toBeTruthy()
+    expect(screen.queryByText('Percorso rapido')).toBeNull()
+    expect(screen.getByText(/Temperatura/)).toBeTruthy()
+    expect(screen.getByText(/Potenza/)).toBeTruthy()
     expect(screen.queryByText('Dalla geometria ai risultati, in tre passi.')).toBeNull()
 
     const runLink = container.querySelector('a[href="/projects/c1/runs"]')

@@ -28,7 +28,7 @@ export function Topbar() {
     <header className="h-14 border-b bg-card flex items-center px-4 gap-4">
       {/* Logo */}
       <Link to="/" className="flex items-center gap-2 text-primary">
-        <Logo className="w-8 h-7 shrink-0" />
+        <Logo className="w-20 h-11 shrink-0" />
         <span className="font-semibold text-lg text-foreground">OpenFOAM Web UI</span>
       </Link>
 

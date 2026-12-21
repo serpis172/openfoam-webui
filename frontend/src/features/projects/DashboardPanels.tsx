@@ -493,8 +493,7 @@ export function ResourceMonitorCard() {
 }
 
 /** Percorso in tre passi: grande quando non c'è nessun progetto, striscia sottile altrimenti. */
-export function OnboardingCard({ variant, onNewProject }: {
-  variant: 'hero' | 'compact'
+export function OnboardingCard({ onNewProject }: {
   onNewProject: () => void
 }) {
   const { t, language } = useI18n()
@@ -503,28 +502,6 @@ export function OnboardingCard({ variant, onNewProject }: {
     { title: t('Carica la geometria'), body: t('Trascina un file STL e controllalo nel viewport 3D.') },
     { title: t('Mesh e simulazione'), body: t('Genera la mesh, avvia la run e segui i risultati.') },
   ]
-
-  if (variant === 'compact') {
-    return (
-      <section className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border bg-card px-4 py-3 text-sm" aria-label={t('Percorso rapido')}>
-        <span className="flex items-center gap-2 font-medium">
-          <ListChecks className="w-4 h-4 text-primary" />
-          {t('Percorso rapido')}
-        </span>
-        <span className="text-muted-foreground">
-          {t('Crea progetto, carica la geometria, genera la mesh e avvia la simulazione.')}
-        </span>
-        <a
-          href={docsUrl(language)}
-          target="_blank"
-          rel="noreferrer"
-          className="ml-auto inline-flex items-center gap-1 text-primary hover:underline"
-        >
-          {t('Guida utente')} <ArrowRight className="w-3.5 h-3.5" />
-        </a>
-      </section>
-    )
-  }
 
   return (
     <section className="mb-8 rounded-2xl bg-primary/[0.06] p-1.5 ring-1 ring-primary/10" aria-label={t('Prima simulazione')}>

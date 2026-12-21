@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/logo.svg" alt="OpenFOAM Web UI logo" width="128" height="96" />
+<img src="docs/images/logo.svg" alt="OpenFOAM Web UI logo" width="168" height="93" />
 
 # OpenFOAM Web UI
 

@@ -5,6 +5,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
 ## [Unreleased]
 
 ### Fixed
+- **21° ciclo — Logo, dashboard, risorse e avvio (21/12/2026)**
+  - **Logo**: nuovo SVG server rack + monitor con streamlines CFD; più grande nella Topbar (`w-20 h-11`) e allineato in `docs/images/logo.svg`, README e manuali.
+  - **Dashboard**: rimossa la sezione compatta "Percorso rapido" (resta il riquadro iniziale quando non ci sono progetti).
+  - **Pannello Risorse**: temperatura e potenza CPU lette anche da `thermal_zone*`, hwmon `power*_input` (oltre a `*_average`) e RAPL in `/sys/devices/virtual/powercap`; chiavi temperatura/potenza separate (non più scambiate) e solo i package RAPL sommati (niente doppio conteggio dei sotto-domini).
+  - **Stato del sistema**: il ping del worker Celery ora aspetta 1.0 s invece di 0.25 s, evitando falsi "Fermo" con job in coda su macchine cariche.
+  - **Avvio**: `setup.sh`, `webui.sh` e `make up` usano `docker compose up -d --remove-orphans`, senza più l'avviso dei container orfani.
+
 - **Crash del viewport dopo l'upload geometria (20/12/2026)**
   - `ProjectViewport` e `ProjectLayout` condividevano la query `['geometryFiles', caseId]` con forme diverse (`{files}` contro array): dopo l'upload il viewport andava in errore con `can't access property "some", D.data.files is undefined`.
   - Aggiunto `filesApi.listFolder(caseId, prefix)` in `frontend/src/api/files.ts` (ritorna sempre `{path, size}[]`), usato da `ProjectViewport`, `ProjectLayout` e `useProjectPersistence`; guard `Array.isArray` nel viewport; test di regressione in `ProjectViewport.test.tsx` e mock aggiornato in `useProjectPersistence.test.ts`.

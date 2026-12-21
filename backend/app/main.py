@@ -230,7 +230,7 @@ def health():
         try:
             from app.celery_app import celery_app
 
-            worker_online = bool(celery_app.control.ping(timeout=0.25))
+            worker_online = bool(celery_app.control.ping(timeout=1.0))
         except Exception:
             worker_online = False
 

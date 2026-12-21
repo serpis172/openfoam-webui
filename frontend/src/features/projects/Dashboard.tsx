@@ -128,7 +128,7 @@ export function Dashboard() {
       </div>
 
       {showOnboarding ? (
-        <OnboardingCard variant="hero" onNewProject={() => setCreateProjectOpen(true)} />
+        <OnboardingCard onNewProject={() => setCreateProjectOpen(true)} />
       ) : (
       <>
       {hasProjects && (
@@ -139,7 +139,6 @@ export function Dashboard() {
             <QuickActions latestProject={projects[0]} onNewProject={() => setCreateProjectOpen(true)} />
             <SystemStatusCard />
           </div>
-          <OnboardingCard variant="compact" onNewProject={() => setCreateProjectOpen(true)} />
         </>
       )}
 

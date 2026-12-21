@@ -68,10 +68,15 @@ def test_job_status_espone_log_tail_e_worker_online(monkeypatch, tmp_path):
     assert body["worker_online"] is None
 
     monkeypatch.setattr(runs, "_map_run_status", lambda *a, **k: "queued")
-    monkeypatch.setattr(
-        runs.celery_app.control, "ping", lambda timeout=0.25: [{"celery@w": {"ok": "pong"}}]
-    )
+    seen = {}
+
+    def ping(timeout=0.0):
+        seen["timeout"] = timeout
+        return [{"celery@w": {"ok": "pong"}}]
+
+    monkeypatch.setattr(runs.celery_app.control, "ping", ping)
     assert runs.job_status("j1")["worker_online"] is True
+    assert seen["timeout"] >= 1.0
 
     def boom(timeout=0.25):
         raise RuntimeError("broker giu")
@@ -166,3 +171,68 @@ def test_system_nessun_container_compose(monkeypatch, tmp_path):
         system._execute("stop", _fake_request())
     assert exc.value.status_code == 503
     assert exc.value.code == "system.control_failed"
+
+
+def test_resources_legge_temperature_potenza_e_thermal_zone(tmp_path, monkeypatch):
+    from app import resources
+
+    hw = tmp_path / "hwmon" / "hwmon0"
+    hw.mkdir(parents=True)
+    (hw / "name").write_text("coretemp\n")
+    (hw / "temp1_input").write_text("55000\n")
+    (hw / "temp1_label").write_text("Package id 0\n")
+    (hw / "power1_input").write_text("65000000\n")
+    (hw / "power1_label").write_text("package-0\n")
+
+    hw2 = tmp_path / "hwmon" / "hwmon1"
+    hw2.mkdir(parents=True)
+    (hw2 / "name").write_text("zenpower\n")
+    (hw2 / "temp1_input").write_text("48000\n")
+    (hw2 / "temp1_label").write_text("Tctl\n")
+
+    tz = tmp_path / "thermal" / "thermal_zone0"
+    tz.mkdir(parents=True)
+    (tz / "type").write_text("x86_pkg_temp\n")
+    (tz / "temp").write_text("57000\n")
+
+    sensors = resources._hwmon_sensors(str(tmp_path / "hwmon"))
+    assert sensors["t:coretemp:Package id 0"] == 55.0
+    assert sensors["p:coretemp:package-0"] == 65.0
+    assert sensors["t:zenpower:Tctl"] == 48.0
+    assert resources._temperature_for(sensors, ("package", "tctl")) == 55.0
+    assert resources._power_for(sensors, ("package", "cpu")) == 65.0
+
+    zones = resources._thermal_zones(str(tmp_path / "thermal"))
+    assert zones["t:thermal:x86_pkg_temp"] == 57.0
+    temps = {**zones, **sensors}
+    assert resources._temperature_for(temps, ("package", "tctl", "x86_pkg_temp")) == 57.0
+
+
+def test_rapl_somma_solo_i_package_non_i_sottodomini(tmp_path, monkeypatch):
+    from app import resources
+
+    base = tmp_path / "powercap"
+    pkg = base / "intel-rapl:0"
+    sub = base / "intel-rapl:0:0"
+    for d, name, energy in ((pkg, "package-0", "1000000000"), (sub, "core", "500000000")):
+        d.mkdir(parents=True)
+        (d / "name").write_text(name + "\n")
+        (d / "energy_uj").write_text(energy + "\n")
+        (d / "max_energy_range_uj").write_text("999999999999\n")
+
+    times = iter([10.0, 12.0])
+    monkeypatch.setattr(resources.time, "monotonic", lambda: next(times))
+    monkeypatch.setattr(resources, "_prev_rapl", {})
+    assert resources.rapl_power_watts((str(base),)) == {}
+    (pkg / "energy_uj").write_text("1001000000\n")
+    (sub / "energy_uj").write_text("1500000000\n")
+    first = resources.rapl_power_watts((str(base),))
+    assert first == {"package-0": 0.5}
+
+
+def test_script_avvio_rimuove_container_orfani():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    for name in ("scripts/setup.sh", "scripts/webui.sh", "Makefile"):
+        assert "--remove-orphans" in (root / name).read_text(encoding="utf-8"), name

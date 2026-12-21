@@ -1,6 +1,6 @@
 # OpenFOAM Web UI — User manual
 
-<img src="../images/logo.svg" alt="OpenFOAM Web UI logo" width="112" height="84" />
+<img src="../images/logo.svg" alt="OpenFOAM Web UI logo" width="140" height="78" />
 
 > 🇮🇹 [Versione italiana](../it/README.md) · [Tutorial](TUTORIAL.md) · [Architecture](ARCHITECTURE.md) · [API](API.md) · [Deploy](DEPLOY.md)
 

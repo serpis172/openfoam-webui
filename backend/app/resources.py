@@ -8,6 +8,7 @@ da nvidia-smi (se presente) e spazio disco. I valori non disponibili sono
 """
 
 import glob
+import re
 import shutil
 import subprocess
 import threading
@@ -97,10 +98,14 @@ def cpu_topology() -> dict[int, int]:
     return packages
 
 
-def _hwmon_sensors() -> dict[str, float]:
-    """Temperature (°C) e potenze (W) esposte da /sys/class/hwmon."""
+def _hwmon_sensors(base: str = "/sys/class/hwmon") -> dict[str, float]:
+    """Temperature (°C) e potenze (W) esposte da /sys/class/hwmon.
+
+    Le chiavi sono prefissate ``t:`` (temperatura) e ``p:`` (potenza) cosi'
+    una lettura in watt non viene mai scambiata per una temperatura.
+    """
     sensors: dict[str, float] = {}
-    for hw in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+    for hw in sorted(glob.glob(f"{base}/hwmon*")):
         chip = _read_text(f"{hw}/name") or Path(hw).name
         for temp_input in sorted(glob.glob(f"{hw}/temp*_input")):
             suffix = Path(temp_input).name[len("temp") : -len("_input")]
@@ -112,61 +117,113 @@ def _hwmon_sensors() -> dict[str, float]:
                 value = float(raw) / 1000.0
             except ValueError:
                 continue
-            key = f"{chip}:{label}"
+            key = f"t:{chip}:{label}"
             # piu' sonde con lo stesso nome (es. coretemp): tieni la piu' calda
             sensors[key] = max(sensors.get(key, value), value)
-        for power_input in sorted(glob.glob(f"{hw}/power*_average")):
-            suffix = Path(power_input).name[len("power") : -len("_average")]
-            label = _read_text(f"{hw}/power{suffix}_label") or chip
-            raw = _read_text(power_input)
+        # Alcuni driver espongono solo power*_input (senza *_average):
+        # _preferisci *_average quando c'e', altrimenti usa *_input.
+        suffixes = {
+            Path(p).name[len("power") : -len("_average")] for p in glob.glob(f"{hw}/power*_average")
+        } | {Path(p).name[len("power") : -len("_input")] for p in glob.glob(f"{hw}/power*_input")}
+        for suffix in sorted(suffixes):
+            raw = _read_text(f"{hw}/power{suffix}_average")
+            if raw is None:
+                raw = _read_text(f"{hw}/power{suffix}_input")
             if raw is None:
                 continue
+            label = _read_text(f"{hw}/power{suffix}_label") or chip
             try:
                 value = float(raw) / 1_000_000.0  # microwatt -> W
             except ValueError:
                 continue
-            sensors[f"{chip}:{label}"] = value
+            sensors[f"p:{chip}:{label}"] = value
     return sensors
 
 
-def rapl_power_watts() -> dict[str, float]:
-    """Potenza CPU da RAPL (delta energy_uj / delta t), se disponibile."""
-    out: dict[str, float] = {}
-    now = time.monotonic()
-    for energy_path in sorted(glob.glob("/sys/class/powercap/intel-rapl*/energy_uj")):
-        domain_dir = str(Path(energy_path).parent)
-        name = _read_text(f"{domain_dir}/name") or Path(domain_dir).name
-        raw = _read_text(energy_path)
+def _thermal_zones(base: str = "/sys/class/thermal") -> dict[str, float]:
+    """Fallback temperature da /sys/class/thermal/thermal_zone*."""
+    sensors: dict[str, float] = {}
+    for zone in sorted(glob.glob(f"{base}/thermal_zone*")):
+        raw = _read_text(f"{zone}/temp")
         if raw is None:
             continue
         try:
-            energy = int(raw)
+            value = float(raw) / 1000.0
         except ValueError:
             continue
-        prev = _prev_rapl.get(domain_dir)
-        _prev_rapl[domain_dir] = (energy, now)
-        if prev is None:
-            continue
-        d_energy = energy - prev[0]
-        d_time = now - prev[1]
-        if d_energy < 0:  # wrap-around del contatore
-            max_raw = _read_text(f"{domain_dir}/max_energy_range_uj")
+        zone_type = _read_text(f"{zone}/type") or Path(zone).name
+        key = f"t:thermal:{zone_type}"
+        sensors[key] = max(sensors.get(key, value), value)
+    return sensors
+
+
+def rapl_power_watts(bases: tuple[str, ...] | None = None) -> dict[str, float]:
+    """Potenza CPU da RAPL (delta energy_uj / delta t), se disponibile.
+
+    Sui kernel recenti RAPL sta in ``/sys/devices/virtual/powercap``; si
+    leggono solo i domini package (``intel-rapl:N``), non i sotto-domini
+    core/uncore che verrebbero sommati due volte.
+    """
+    out: dict[str, float] = {}
+    now = time.monotonic()
+    if bases is None:
+        bases = ("/sys/class/powercap", "/sys/devices/virtual/powercap")
+    seen: set[str] = set()
+    for base in bases:
+        for rapl_dir in sorted(glob.glob(f"{base}/intel-rapl*")):
+            name_dir = Path(rapl_dir).name
+            if not re.fullmatch(r"intel-rapl:\d+", name_dir):
+                continue
+            domain_dir = str(Path(rapl_dir).resolve())
+            if domain_dir in seen:
+                continue
+            seen.add(domain_dir)
+            energy_path = f"{rapl_dir}/energy_uj"
+            name = _read_text(f"{rapl_dir}/name") or name_dir
+            raw = _read_text(energy_path)
+            if raw is None:
+                continue
             try:
-                d_energy += int(max_raw or 0)
+                energy = int(raw)
             except ValueError:
                 continue
-        if d_time > 0:
-            out[name] = round(d_energy / 1_000_000.0 / d_time, 1)
+            prev = _prev_rapl.get(domain_dir)
+            _prev_rapl[domain_dir] = (energy, now)
+            if prev is None:
+                continue
+            d_energy = energy - prev[0]
+            d_time = now - prev[1]
+            if d_energy < 0:  # wrap-around del contatore
+                max_raw = _read_text(f"{rapl_dir}/max_energy_range_uj")
+                try:
+                    d_energy += int(max_raw or 0)
+                except ValueError:
+                    continue
+            if d_time > 0:
+                out[name] = round(d_energy / 1_000_000.0 / d_time, 1)
     return out
 
 
 def _temperature_for(sensors: dict[str, float], patterns: tuple[str, ...]) -> float | None:
     values = []
     for key, value in sensors.items():
+        if not key.startswith("t:"):
+            continue
         lowered = key.lower()
         if any(p in lowered for p in patterns):
             values.append(value)
     return round(max(values), 1) if values else None
+
+
+def _power_for(sensors: dict[str, float], patterns: tuple[str, ...]) -> float | None:
+    values = []
+    for key, value in sensors.items():
+        if not key.startswith("p:"):
+            continue
+        lowered = key.lower()
+        if any(p in lowered for p in patterns):
+            values.append(value)
+    return round(sum(values), 1) if values else None
 
 
 def read_memory() -> dict:
@@ -304,7 +361,7 @@ def read_disk() -> dict | None:
 
 def snapshot() -> dict:
     """Fotografia delle risorse: CPU (core e package), RAM, GPU, disco."""
-    sensors = _hwmon_sensors()
+    sensors = {**_thermal_zones(), **_hwmon_sensors()}
     rapl = rapl_power_watts()
     times = _read_cpu_times()
     percentages = cpu_percentages(times)
@@ -323,11 +380,22 @@ def snapshot() -> dict:
         package = packages.setdefault(pkg, {"id": pkg, "percent": None, "cores": []})
         package["cores"].append(core)
 
+    cpu_temp_patterns = (
+        "package",
+        "tctl",
+        "tdie",
+        "tccd",
+        "x86_pkg_temp",
+        "coretemp",
+        "k10temp",
+        "zenpower",
+        "cpu",
+    )
     # temperatura/potenza per package da coretemp / RAPL (indice = numero package)
     for pkg_id, package in packages.items():
         temp = _temperature_for(sensors, (f"package id {pkg_id}", f"package-{pkg_id}"))
         if temp is None and len(packages) == 1:
-            temp = _temperature_for(sensors, ("package", "tctl", "tdie", "cpu"))
+            temp = _temperature_for(sensors, cpu_temp_patterns)
         power = rapl.get(f"package-{pkg_id}")
         if power is None and len(packages) == 1:
             power = next((v for k, v in rapl.items() if "package" in k), None)
@@ -349,8 +417,12 @@ def snapshot() -> dict:
             "core_count": len(cores),
             "cores": cores,
             "packages": list(packages.values()),
-            "temperature_c": _temperature_for(sensors, ("package", "tctl", "tdie", "cpu")),
-            "power_w": round(sum(rapl.values()), 1) if rapl else None,
+            "temperature_c": _temperature_for(sensors, cpu_temp_patterns),
+            "power_w": (
+                round(sum(rapl.values()), 1)
+                if rapl
+                else _power_for(sensors, ("package", "cpu", "soc", "ppt", "tdp"))
+            ),
         },
         "memory": memory,
         "gpus": read_gpus(),

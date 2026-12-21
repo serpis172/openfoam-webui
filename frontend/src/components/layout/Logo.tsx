@@ -1,10 +1,8 @@
-/** Logo: un monitor stilizzato (rettangolo con bordo) che contiene il
- * simbolo gradiente di OpenFOAM, investito da linee di flusso come in una
- * simulazione CFD. SVG inline: nitido a ogni dimensione e dipende dal tema. */
-export function Logo({ className = 'w-8 h-7' }: { className?: string }) {
+/** Logo: server rack + monitor con streamlines CFD e simbolo Nabla. */
+export function Logo({ className = 'w-20 h-11' }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 64 48"
+      viewBox="0 0 112 62"
       role="img"
       aria-label="OpenFOAM Web UI"
       className={className}
@@ -12,142 +10,180 @@ export function Logo({ className = 'w-8 h-7' }: { className?: string }) {
       xmlns="http://www.w3.org/2000/svg"
     >
       <defs>
-        {/* Gradiente CFD classico (blu -> ciano -> verde -> giallo -> arancio/rosso) */}
-        <linearGradient id="ofw-cfd-streamlines" x1="2" y1="24" x2="62" y2="24" gradientUnits="userSpaceOnUse">
+        {/* Gradiente flussi in ingresso dal server rack */}
+        <linearGradient id="ofw-inlet-flow" x1="34" y1="30" x2="54" y2="30" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#06b6d4" />
+          <stop offset="100%" stopColor="#1d4ed8" />
+        </linearGradient>
+
+        {/* Gradiente streamlines CFD (blu -> ciano -> verde -> giallo -> rosso -> blu) */}
+        <linearGradient id="ofw-cfd-stream" x1="54" y1="30" x2="104" y2="30" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#1d4ed8" />
-          <stop offset="28%" stopColor="#06b6d4" />
-          <stop offset="52%" stopColor="#22c55e" />
-          <stop offset="76%" stopColor="#eab308" />
-          <stop offset="100%" stopColor="#ef4444" />
+          <stop offset="22%" stopColor="#06b6d4" />
+          <stop offset="40%" stopColor="#22c55e" />
+          <stop offset="50%" stopColor="#ef4444" />
+          <stop offset="60%" stopColor="#eab308" />
+          <stop offset="78%" stopColor="#22c55e" />
+          <stop offset="100%" stopColor="#1d4ed8" />
         </linearGradient>
 
-        {/* Gradiente per l'emblema interno */}
-        <linearGradient id="ofw-foam-core" x1="24" y1="12" x2="44" y2="34" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#38bdf8" />
-          <stop offset="55%" stopColor="#22c55e" />
-          <stop offset="100%" stopColor="#f59e0b" />
-        </linearGradient>
-
-        {/* Clip per contenere il flusso esterno all'interno dello schermo */}
+        {/* Clip interno per contenere le streamlines nello schermo */}
         <clipPath id="ofw-screen-clip">
-          <rect x="15.5" y="6.5" width="41" height="27" rx="2.5" />
+          <rect x="54.5" y="13.5" width="46.5" height="27.5" rx="1.5" />
         </clipPath>
       </defs>
 
-      {/* Monitor stilizzato (PC) */}
+      {/* Server Rack a sinistra (3 unità stilizzate) */}
+      <g stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round">
+        {/* Unità 1 */}
+        <rect x="6" y="18" width="28" height="8" rx="2" fill="none" />
+        {/* Unità 2 */}
+        <rect x="6" y="27.5" width="28" height="8" rx="2" fill="none" />
+        {/* Unità 3 */}
+        <rect x="6" y="37" width="28" height="8" rx="2" fill="none" />
+        {/* Base rack */}
+        <path d="M9 45 V46.8 H31 V45" strokeWidth="1.6" />
+      </g>
+
+      {/* Connettori tra le unità */}
+      <g stroke="currentColor" strokeWidth="1.6">
+        <line x1="9" y1="26" x2="9" y2="27.5" />
+        <line x1="31" y1="26" x2="31" y2="27.5" />
+        <line x1="9" y1="35.5" x2="9" y2="37" />
+        <line x1="31" y1="35.5" x2="31" y2="37" />
+      </g>
+
+      {/* LED e slot server */}
+      <g fill="currentColor">
+        <circle cx="10.5" cy="22" r="1" />
+        <circle cx="13.5" cy="22" r="1" />
+        <circle cx="16.5" cy="22" r="1" />
+        <circle cx="10.5" cy="31.5" r="1" />
+        <circle cx="13.5" cy="31.5" r="1" />
+        <circle cx="16.5" cy="31.5" r="1" />
+        <circle cx="10.5" cy="41" r="1" />
+        <circle cx="13.5" cy="41" r="1" />
+        <circle cx="16.5" cy="41" r="1" />
+      </g>
+      <g stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+        <line x1="23" y1="22" x2="27.5" y2="22" />
+        <line x1="29.5" y1="22" x2="30.8" y2="22" />
+        <line x1="23" y1="31.5" x2="27.5" y2="31.5" />
+        <line x1="29.5" y1="31.5" x2="30.8" y2="31.5" />
+        <line x1="23" y1="41" x2="27.5" y2="41" />
+        <line x1="29.5" y1="41" x2="30.8" y2="41" />
+      </g>
+
+      {/* Flussi ciano-blu dal server rack al monitor */}
+      <g stroke="url(#ofw-inlet-flow)" strokeWidth="1.35" strokeLinecap="round" fill="none">
+        <path d="M34 22 C 41 22, 43 18.5, 52 18.5" />
+        <path d="M34 22 C 41 22, 43 23.5, 52 23.5" />
+        <path d="M34 31.5 C 41 31.5, 43 20.5, 52 20.5" />
+        <path d="M34 31.5 C 41 31.5, 44 27.5, 52 27.5" />
+        <path d="M34 31.5 H 52" />
+        <path d="M34 41 C 41 41, 43 34.5, 52 34.5" />
+      </g>
+
+      {/* Monitor PC stilizzato */}
       <rect
-        x="13"
-        y="4"
-        width="46"
-        height="32"
-        rx="4"
+        x="52"
+        y="10.5"
+        width="51.5"
+        height="36.5"
+        rx="3.2"
         stroke="currentColor"
-        strokeWidth="2.4"
+        strokeWidth="2.1"
       />
+      {/* Cornice schermo interno */}
       <rect
-        x="15.5"
-        y="6.5"
-        width="41"
-        height="27"
-        rx="2.5"
-        fill="currentColor"
-        fillOpacity="0.06"
+        x="54.5"
+        y="13.5"
+        width="46.5"
+        height="27.5"
+        rx="1.2"
+        stroke="currentColor"
+        strokeWidth="1.3"
       />
-
-      {/* Simulazione CFD esterna con streamlines attorno al logo OpenFOAM */}
-      <g clipPath="url(#ofw-screen-clip)">
-        {/* Streamlines superiori che deviano attorno all'emblema */}
-        <path
-          d="M10 13.5 C 21 13.5, 22 8.5, 36 8.5 C 49 8.5, 51 14, 62 14.5"
-          stroke="url(#ofw-cfd-streamlines)"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-        />
-        <path
-          d="M10 17.5 C 20 17.5, 23 11.5, 36 11.5 C 48 11.5, 52 17.5, 62 18"
-          stroke="url(#ofw-cfd-streamlines)"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-          opacity="0.85"
-        />
-
-        {/* Streamlines inferiori che deviano attorno all'emblema */}
-        <path
-          d="M10 26.5 C 21 26.5, 22 31.5, 36 31.5 C 49 31.5, 51 26, 62 25.5"
-          stroke="url(#ofw-cfd-streamlines)"
-          strokeWidth="1.6"
-          strokeLinecap="round"
-        />
-        <path
-          d="M10 22.5 C 20 22.5, 23 28.5, 36 28.5 C 48 28.5, 52 22.5, 62 22"
-          stroke="url(#ofw-cfd-streamlines)"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-          opacity="0.85"
-        />
-
-        {/* Piccola scia vorticosa a valle */}
-        <path
-          d="M47 18.5 C 51 18.5, 52 20, 55 20"
-          stroke="#f59e0b"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          opacity="0.9"
-        />
-        <path
-          d="M47 21.5 C 51 21.5, 52 20, 55 20"
-          stroke="#38bdf8"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-          opacity="0.9"
-        />
-
-        {/* Emblema stilizzato ispirato ad OpenFOAM (anello/ingranaggio con apertura a vortice) */}
-        <g transform="translate(36 20)">
-          <circle
-            r="7.4"
-            stroke="url(#ofw-foam-core)"
-            strokeWidth="2.4"
-            strokeDasharray="11 3.5"
-            strokeLinecap="round"
-          />
-          {/* Denti/frecce essenziali */}
-          <path
-            d="M0 -10.2 V-7.6 M0 7.6 V10.2 M-10.2 0 H-7.6 M7.6 0 H10.2 M-7.2 -7.2 L-5.4 -5.4 M5.4 5.4 L7.2 7.2 M7.2 -7.2 L5.4 -5.4 M-5.4 5.4 L-7.2 7.2"
-            stroke="url(#ofw-foam-core)"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-          />
-          {/* Nucleo */}
-          <circle r="2.3" fill="url(#ofw-foam-core)" />
-        </g>
-      </g>
-
-      {/* Frecce di ingresso sul bordo sinistro (richiamo al logo precedente) */}
-      <g stroke="#38bdf8" strokeWidth="1.5" strokeLinecap="round" opacity="0.9">
-        <path d="M2 15.5 H10.5" />
-        <path d="M1 20 H10.5" />
-        <path d="M2 24.5 H10.5" />
-      </g>
-      <g fill="#38bdf8">
-        <path d="M12.5 15.5 l-2.8 -1.7 v3.4 z" />
-        <path d="M12.5 20 l-2.8 -1.7 v3.4 z" />
-        <path d="M12.5 24.5 l-2.8 -1.7 v3.4 z" />
-      </g>
-
-      {/* Piede e base del monitor */}
+      {/* Linea inferiore schermo */}
+      <line x1="52" y1="43" x2="103.5" y2="43" stroke="currentColor" strokeWidth="1.6" />
+      {/* Piedistallo moderno */}
       <path
-        d="M30.5 36 L 28.8 42 H 43.2 L 41.5 36"
+        d="M72.5 47 C 72.5 51.5, 71.5 53, 67.5 54.5 V55.5 H88 V54.5 C 84 53, 83 51.5, 83 47"
         stroke="currentColor"
-        strokeWidth="2.3"
+        strokeWidth="1.9"
         strokeLinejoin="round"
-      />
-      <path
-        d="M23.5 42.5 H 48.5"
-        stroke="currentColor"
-        strokeWidth="2.5"
         strokeLinecap="round"
       />
+
+      {/* Streamlines CFD e simbolo Nabla blu */}
+      <g clipPath="url(#ofw-screen-clip)">
+        {/* Streamlines superiori che deviano sopra il nabla */}
+        <path
+          d="M54 18.5 C 64 18.5, 68 15.2, 77.8 15.2 C 87.6 15.2, 91.5 18.5, 102 18.5"
+          stroke="url(#ofw-cfd-stream)"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        />
+        <path
+          d="M54 20.8 C 64.5 20.8, 68.5 17.2, 77.8 17.2 C 87.1 17.2, 91 20.8, 102 20.8"
+          stroke="url(#ofw-cfd-stream)"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        />
+        <path
+          d="M54 23.2 C 62 23.2, 65.5 21.8, 68.5 20.2"
+          stroke="url(#ofw-cfd-stream)"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          opacity="0.7"
+        />
+
+        {/* Streamlines inferiori che deviano sotto la punta del nabla */}
+        <path
+          d="M54 34.8 C 64 34.8, 68 38.6, 77.8 38.6 C 87.6 38.6, 91.5 34.8, 102 34.8"
+          stroke="url(#ofw-cfd-stream)"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        />
+        <path
+          d="M54 32.5 C 64.5 32.5, 68.5 36.6, 77.8 36.6 C 87.1 36.6, 91 32.5, 102 32.5"
+          stroke="url(#ofw-cfd-stream)"
+          strokeWidth="1.25"
+          strokeLinecap="round"
+        />
+        <path
+          d="M54 30.2 C 62 30.2, 66 31.8, 70 33.8"
+          stroke="url(#ofw-cfd-stream)"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          opacity="0.7"
+        />
+        <path
+          d="M85.5 33.8 C 89.5 31.8, 93.5 30.2, 102 30.2"
+          stroke="url(#ofw-cfd-stream)"
+          strokeWidth="1.15"
+          strokeLinecap="round"
+          opacity="0.7"
+        />
+
+        {/* Simbolo Nabla OpenFOAM in blu cobalto */}
+        <path
+          d="M70.5 21.2 H 85.1 L 77.8 34.2 Z"
+          stroke="#1d4ed8"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+          fill="none"
+        />
+      </g>
+
+      {/* Brevi code delle streamlines in uscita a destra del monitor */}
+      <g stroke="#1d4ed8" strokeWidth="1.2" strokeLinecap="round">
+        <line x1="103.5" y1="18.5" x2="107.5" y2="18.5" />
+        <line x1="103.5" y1="20.8" x2="107.5" y2="20.8" />
+        <line x1="103.5" y1="30.2" x2="107.5" y2="30.2" />
+        <line x1="103.5" y1="32.5" x2="107.5" y2="32.5" />
+        <line x1="103.5" y1="34.8" x2="107.5" y2="34.8" />
+      </g>
     </svg>
   )
 }
