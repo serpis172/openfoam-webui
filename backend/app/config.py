@@ -47,6 +47,11 @@ class Settings(BaseSettings):
     case_ttl_days: int = 30
 
     enable_terminal: bool = False
+    # Controllo servizi dalla UI (restart/stop di tutti i container Compose):
+    # richiede il socket Docker montato nell'API. Disattivo di default.
+    webui_control_enabled: bool = False
+    docker_socket: str = "/var/run/docker.sock"
+    compose_project: str = "openfoam-webui"
     api_key: str = ""
 
     # Autenticazione a sessioni (cookie HttpOnly + sessione in Redis).

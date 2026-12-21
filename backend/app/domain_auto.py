@@ -24,6 +24,7 @@ lasciarlo scoprire dopo tre ore di calcolo.
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 from app.cfmesh_domain import read_stl
@@ -127,12 +128,18 @@ def suggest_domain(
     span_z = domain_max[2] - domain_min[2]
     blockage = (span[1] * span[2]) / (span_y * span_z) if span_y > 0 and span_z > 0 else 0.0
 
+    # Coordinate consigliate intere: il minimo arrotonda per difetto e il
+    # massimo per eccesso, cosi' il dominio intero contiene sempre la
+    # geometria. Restano modificabili a mano con massimo 3 decimali nella UI.
+    suggested_min = [math.floor(value) for value in domain_min]
+    suggested_max = [math.ceil(value) for value in domain_max]
+
     return {
         "bounds_min": [round(value, 6) for value in bounds_min],
         "bounds_max": [round(value, 6) for value in bounds_max],
         "reference_length": round(reference, 6),
-        "domain_min": [round(value, 6) for value in domain_min],
-        "domain_max": [round(value, 6) for value in domain_max],
+        "domain_min": suggested_min,
+        "domain_max": suggested_max,
         "cells": cells,
         "cell_size": round(size, 8),
         "blockage_ratio": round(blockage, 6),

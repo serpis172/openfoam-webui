@@ -11,6 +11,7 @@
 - [Stato attuale](#stato-attuale)
 - [Cosa resta aperto](#cosa-resta-aperto)
 - [Archivio dei cicli](#archivio-dei-cicli)
+- [20° ciclo — Feedback meshing, BC nel viewport, controllo servizi](#20°-ciclo--feedback-meshing-bc-nel-viewport-controllo-servizi-21122026)
 - [19° ciclo — Geometria, forme dominio, risultati e viewport](#19°-ciclo--geometria-forme-dominio-risultati-e-viewport-20122026)
 - [18° ciclo — Navigazione fasi, progressi e scala geometria](#18°-ciclo--navigazione-fasi-progressi-e-scala-geometria-20122026)
 - [17° ciclo — Audit, pulizia e documentazione](#17°-ciclo--audit-pulizia-e-documentazione-20122026)
@@ -406,6 +407,40 @@ reale del monitoraggio risorse.
   OpenFOAM, GPU, browser e Redis reale (assenti nella VM); il job `e2e` con
   Redis e `check_auth_ws.py` girera' in CI.
 
+
+## 20° ciclo — Feedback meshing, BC nel viewport, controllo servizi (21/12/2026)
+
+**Stato: completato (21/12/2026).**
+
+- **Reset e decimali**: i campi di rotazione/spostamento geometria e il fattore di
+  scala tornano a zero dopo il successo; helper unico `lib/decimal.ts` (virgola o
+  punto, massimo 3 decimali) usato da trasformazioni e dominio.
+- **Dominio mesh**: layout a righe per X/Y/Z con Min e Max affiancati e spessore
+  Z in 2D; suggestione dominio arrotondata a interi (floor min, ceil max).
+- **Leggenda XYZ**: `AxisGizmo` con `+` e `−` su ogni asse; clic per orientare la
+  camera; usato in `ProjectViewport` e `ResultsScene`.
+- **Meshing visibile**:
+  - spinner e barra restano sulla fase Mesh (`meshJobStore` in localStorage per
+    progetto, adozione del job `kind: mesh` attivo dallo storico);
+  - `GET /api/jobs/{job_id}` restituisce `log_tail` (ultime 40 righe del log dello
+    step) e `worker_online` (ping Celery solo se `queued`); la card mostra il log
+    e avvisa se il worker non gira;
+  - i job di sola mesh non sono più confusi con le run in `RunsPage`/`ProjectLayout`.
+- **Crash Simulazione**: rimossa la `codeSplitting` manuale con `maxSize` da Vite
+  che generava chunk circolari di echarts (`new p(20)` non era un costruttore).
+- **Boundary conditions**: hover su card patch/tabella che evidenzia le facce nel
+  viewport (`hoveredPatch` + `PatchHighlight`), clic che apre il dialog
+  precompilato; sezione tipi/preset richiudibile.
+- **Controllo servizi**: `POST /api/system/restart|stop` (admin, socket Docker,
+  ordine worker→redis→api), pulsanti in Impostazioni con conferma per l'arresto,
+  `scripts/webui.sh start|stop|restart|status|logs`, target Makefile, socket in
+  `docker-compose.yml`, `WEBUI_CONTROL_ENABLED` in `.env.example`.
+- **Documentazione**: `docs/images/logo.svg` nel README e nei manuali, manuali
+  IT/EN e API IT/EN aggiornati, CHANGELOG e questa sezione.
+- **Verifica in VM**: pytest backend, ruff, typecheck, lint, test frontend
+  (inclusi nuovi test di reset/decimali, persistenza job mesh, hover BC, pulsanti
+  sistema, dominio intero, log/worker) e build Vite; Docker/OpenFOAM reali non
+  disponibili in questa VM.
 
 ## 19° ciclo — Geometria, forme dominio, risultati e viewport (20/12/2026)
 

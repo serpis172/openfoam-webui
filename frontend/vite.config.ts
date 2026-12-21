@@ -17,20 +17,12 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
-    rolldownOptions: {
-      output: {
-        // Vite 8 usa Rolldown: gruppi espliciti per i pacchetti pesanti e
-        // `maxSize` li spezza sotto i 500 kB. Prima restavano un chunk
-        // react-three da 946 kB (three + fiber + drei) e uno charts da 542 kB.
-        codeSplitting: {
-          groups: [
-            { name: 'three', test: /node_modules[\\/]three[\\/]/, maxSize: 450_000 },
-            { name: 'react-three', test: /node_modules[\\/]@react-three[\\/]/ },
-            { name: 'charts', test: /node_modules[\\/](echarts|echarts-for-react|zrender)[\\/]/, maxSize: 480_000 },
-          ],
-        },
-      },
-    },
+    // Niente codeSplitting manuale con `maxSize`: Vite 8/Rolldown spezzava
+    // echarts in piu' chunk con import circolari e la pagina Simulazione
+    // andava in errore ("undefined is not a constructor"). Il chunking
+    // automatico rispetta i confini dei moduli; resta solo l'avviso di
+    // dimensione, alzato per i chunk pesanti (three, charts).
+    chunkSizeWarningLimit: 1200,
   },
   server: {
     host: '0.0.0.0',

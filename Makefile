@@ -1,7 +1,10 @@
-.PHONY: help build up down logs frontend test lint coverage check-real clean backup
+.PHONY: help start stop restart build up down logs frontend test lint coverage check-real clean backup
 
 help:
 	@echo "Comandi disponibili:"
+	@echo "  make start     - avvia la WebUI e tutti i componenti (./scripts/webui.sh start)"
+	@echo "  make stop      - ferma tutti i componenti (./scripts/webui.sh stop)"
+	@echo "  make restart   - riavvia tutti i componenti (./scripts/webui.sh restart)"
 	@echo "  make build     - costruisce le immagini Docker"
 	@echo "  make up        - avvia il sistema"
 	@echo "  make down      - ferma il sistema"
@@ -13,6 +16,15 @@ help:
 	@echo "  make check-real - verifica end-to-end su macchina vera (STL=x.stl MESH=cfMesh; senza STL usa blockMesh)"
 	@echo "  make backup    - backup dei casi"
 	@echo "  make clean     - rimuove volumi e cache"
+
+start:
+	bash scripts/webui.sh start
+
+stop:
+	bash scripts/webui.sh stop
+
+restart:
+	bash scripts/webui.sh restart
 
 build:
 	docker compose build

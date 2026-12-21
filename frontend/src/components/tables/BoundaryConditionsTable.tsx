@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { Trash2, Edit } from 'lucide-react'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
+import { useViewportStore } from '@/stores/viewportStore'
 import { useI18n } from '@/i18n'
 
 interface BoundaryConditionsTableProps {
@@ -14,6 +15,7 @@ interface BoundaryConditionsTableProps {
 
 export function BoundaryConditionsTable({ conditions, onChange, onEdit }: BoundaryConditionsTableProps) {
   const { t } = useI18n()
+  const setHoveredPatch = useViewportStore((s) => s.setHoveredPatch)
   const removeCondition = (id: string) => {
     onChange(conditions.filter((c) => c.id !== id))
   }
@@ -38,7 +40,12 @@ export function BoundaryConditionsTable({ conditions, onChange, onEdit }: Bounda
             </thead>
             <tbody>
               {conditions.map((bc) => (
-                <tr key={bc.id} className="border-b hover:bg-muted/50">
+                <tr
+                  key={bc.id}
+                  className="border-b hover:bg-muted/50"
+                  onMouseEnter={() => setHoveredPatch(bc.patchName)}
+                  onMouseLeave={() => setHoveredPatch(null)}
+                >
                   <td className="p-3">
                     <span className="font-medium">{bc.name}</span>
                   </td>

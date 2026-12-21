@@ -365,3 +365,37 @@ describe('GeometryTransformCard', () => {
     expect(apply.disabled).toBe(true)
   })
 })
+
+describe('GeometryTransformCard decimali e reset', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useWizardStore.getState().reset()
+    useWizardStore.getState().setGeometryFileName('wing.stl')
+    transformGeometry.mockResolvedValue({ size: [1, 1, 1], analysis: { size: [1, 1, 1] } } as any)
+  })
+  afterEach(cleanup)
+
+  it('accetta la virgola, ignora il quarto decimale e azzera i campi dopo il successo', async () => {
+    render(withProviders(<GeometryTransformCard projectId="c1" />))
+
+    const rot = screen.getByLabelText('Rotazione Z (°)') as HTMLInputElement
+    const apply = screen.getByText('Applica trasformazione').closest('button') as HTMLButtonElement
+    fireEvent.change(rot, { target: { value: '2,435' } })
+    expect(apply.disabled).toBe(false)
+    fireEvent.change(rot, { target: { value: '2,4355' } })
+    fireEvent.blur(rot)
+    expect(rot.value).toBe('2.435')
+
+    fireEvent.click(apply)
+    await waitFor(() =>
+      expect(transformGeometry).toHaveBeenCalledWith('c1', {
+        stl_file: 'wing.stl',
+        rotate: [0, 0, 2.435],
+        translate: [0, 0, 0],
+      }),
+    )
+    expect(await screen.findByText('Geometria trasformata')).toBeTruthy()
+    await waitFor(() => expect(rot.value).toBe('0'))
+    expect(apply.disabled).toBe(true)
+  })
+})

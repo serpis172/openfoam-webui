@@ -1,7 +1,7 @@
 import { Suspense, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei'
+import { OrbitControls, GizmoHelper } from '@react-three/drei'
 import { useQuery } from '@tanstack/react-query'
 import { Camera, Grid3x3, Maximize2, Scan } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -9,7 +9,8 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { STLModel } from './STLModel'
 import { GLTFModel } from './GLTFModel'
 import { ResultsScene } from './ResultsScene'
-import { DomainOverlay, FitCamera, ScreenshotBinder, ShadowFloor } from './SceneUtils'
+import { DomainOverlay, FitCamera, PatchHighlight, ScreenshotBinder, ShadowFloor } from './SceneUtils'
+import { AxisGizmo } from './AxisGizmo'
 import { meshApi } from '@/api/mesh'
 import { filesApi } from '@/api/files'
 import { useWizardStore } from '@/stores/wizardStore'
@@ -28,7 +29,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
   const isMesh = section === 'mesh'
 
   const { geometryFile, geometryFileName, meshSettings, setMeshSettings } = useWizardStore()
-  const { wireframe, showDomain, pickMode, toggleWireframe, toggleDomain, togglePickMode, resetView, capture, setGeometryInfo, addSelection, geometryRevision } = useViewportStore()
+  const { wireframe, showDomain, pickMode, toggleWireframe, toggleDomain, togglePickMode, resetView, capture, setGeometryInfo, addSelection, geometryRevision, hoveredPatch } = useViewportStore()
 
   const meshReport = useQuery({
     queryKey: ['meshReport', projectId],
@@ -82,6 +83,11 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
 
   return (
     <div className="relative h-full viewport-bg">
+      {hoveredPatch && !isResults && (
+        <div className="absolute top-3 left-3 z-10 rounded-md bg-black/60 px-2.5 py-1 text-xs text-amber-300 backdrop-blur" role="status">
+          {t('Patch: {name}', { name: hoveredPatch })}
+        </div>
+      )}
       <div className="dark absolute top-3 right-3 z-10 flex gap-1 rounded-lg bg-black/50 p-1 text-slate-100 backdrop-blur">
         {!isResults && (
           <>
@@ -125,6 +131,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
           />
           <gridHelper args={[20, 40, '#2a2f45', '#171a2a']} rotation={[Math.PI / 2, 0, 0]} />
           <ShadowFloor bounds={bounds} />
+          <PatchHighlight patch={hoveredPatch} min={meshSettings.domainMin} max={meshSettings.domainMax} />
           <Suspense fallback={null}>
             {showMeshPreview ? (
               <GLTFModel url={meshApi.previewUrl(projectId, meshReport.data?.generatedAt)} wireframe color="#ccffdd" />
@@ -181,7 +188,7 @@ export function ProjectViewport({ projectId }: { projectId: string }) {
           <FitCamera bounds={bounds} />
           <ScreenshotBinder />
           <OrbitControls makeDefault />
-          <GizmoHelper alignment="bottom-right" margin={[60, 60]}><GizmoViewport /></GizmoHelper>
+          <GizmoHelper alignment="bottom-right" margin={[60, 60]}><AxisGizmo /></GizmoHelper>
         </Canvas>
       )}
     </div>

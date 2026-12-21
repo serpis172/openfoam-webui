@@ -146,17 +146,28 @@ export function ProjectLayout() {
     )
   }
 
-  const lastRun = runsQ.data?.[0]
+  const ACTIVE_STATUSES = ['queued', 'preparing', 'meshing', 'running', 'postprocessing']
+  const allRuns = runsQ.data ?? []
+  // I job "solo mesh" non devono accendere la rotellina su Simulazione:
+  // lo stato del meshing vive sulla fase Mesh.
+  const runJobs = allRuns.filter((r) => (r.kind ?? 'run') === 'run')
+  const meshJobs = allRuns.filter((r) => r.kind === 'mesh')
+  const activeMeshJob = meshJobs.some((r) => ACTIVE_STATUSES.includes(r.status))
+  const lastRun = runJobs[0]
   const physicsConfigured = Boolean((data.config as { physics?: { solver?: string } } | undefined)?.physics?.solver)
   const geometryExists = geometryFileName
     ? (Array.isArray(geometryFilesQ.data) ? geometryFilesQ.data.some((f) => f.path.split('/').pop() === geometryFileName) : true)
     : false
   const state: Record<string, StepState | undefined> = {
     geometry: geometryExists ? 'done' : 'todo',
-    mesh: meshQ.data?.status === 'ready' ? (meshQ.data.valid === false ? 'warn' : 'done') : 'todo',
+    mesh: activeMeshJob
+      ? 'busy'
+      : meshQ.data?.status === 'ready'
+        ? (meshQ.data.valid === false ? 'warn' : 'done')
+        : 'todo',
     physics: physicsConfigured ? 'done' : 'todo',
     'boundary-conditions': bcCount > 0 ? 'done' : 'todo',
-    runs: !lastRun ? 'todo' : ['queued', 'preparing', 'meshing', 'running', 'postprocessing'].includes(lastRun.status) ? 'busy' : lastRun.status === 'completed' ? 'done' : 'warn',
+    runs: !lastRun ? 'todo' : ACTIVE_STATUSES.includes(lastRun.status) ? 'busy' : lastRun.status === 'completed' ? 'done' : 'warn',
     results: lastRun?.status === 'completed' ? 'done' : 'todo',
     files: undefined, // passo informativo: nessun pallino di stato
   }

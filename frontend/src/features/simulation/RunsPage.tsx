@@ -40,7 +40,10 @@ export function RunsPage() {
     }),
   })
 
-  const activeRun = (runs ?? []).find((run) =>
+  // La pagina Simulazione mostra solo le run complete: i job "solo mesh"
+  // vivono nella fase Mesh e non devono comparire come simulazioni.
+  const runJobs = (runs ?? []).filter((run) => (run.kind ?? 'run') === 'run')
+  const activeRun = runJobs.find((run) =>
     ['queued', 'preparing', 'meshing', 'running', 'postprocessing'].includes(run.status),
   )
 
@@ -110,7 +113,7 @@ export function RunsPage() {
       <FunctionObjectsCard />
       <ForcesCard projectId={currentProject?.id || ''} />
       <RunsTable
-        runs={runs || []}
+        runs={runJobs}
         onCancelled={() => queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })}
         onDeleted={() => queryClient.invalidateQueries({ queryKey: ['runs', currentProject?.id] })}
       />

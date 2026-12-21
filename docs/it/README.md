@@ -1,5 +1,7 @@
 # OpenFOAM Web UI — Manuale utente
 
+<img src="../images/logo.svg" alt="Logo OpenFOAM Web UI" width="112" height="84" />
+
 > 🇬🇧 [English version](../en/README.md) · [Tutorial](TUTORIAL.md) · [Architettura](ARCHITECTURE.md) · [API](API.md) · [Deploy](DEPLOY.md)
 
 OpenFOAM Web UI è un'applicazione web self-hosted per impostare, eseguire e
@@ -78,6 +80,21 @@ viene costruito **dentro** l'immagine dell'API, quindi Node non serve sull'host)
 e avvia lo stack. Apri <http://localhost:8000>; se hai impostato
 `AUTH_PASSWORD` accedi come `AUTH_USERNAME` (default `admin`). Gli altri utenti
 si creano da **Impostazioni → Utenti** (solo amministratori).
+
+Avvio, arresto e riavvio dell'intero stack con un comando:
+
+```bash
+./scripts/webui.sh start     # avvia WebUI e tutti i componenti
+./scripts/webui.sh stop      # ferma tutto (i dati restano nei volumi Docker)
+./scripts/webui.sh restart   # riavvia tutto
+./scripts/webui.sh status    # stato dei container
+./scripts/webui.sh logs      # segue i log
+```
+
+`make start`, `make stop` e `make restart` sono scorciatoie. Gli amministratori
+hanno anche **Riavvia WebUI** / **Arresta WebUI** in **Impostazioni → Controllo
+servizi WebUI**; l'API usa il socket Docker montato da Compose
+(`WEBUI_CONTROL_ENABLED=true` di default, `false` per disattivare).
 
 ### Windows (WSL2)
 
@@ -161,7 +178,12 @@ STL chiuso in metri, centrato vicino all'origine, con flusso lungo +X.
 3. **Ripara** chiude i buchi piccoli, riallinea le normali e rimuove le facce
    degeneri; l'originale resta in `constant/triSurface/.original/`.
 4. **Applica suggerimenti** compila dominio, celle, raffinamento di superficie,
-   spessore del primo strato, modello di turbolenza e punto di seed.
+   spessore del primo strato, modello di turbolenza e punto di seed. Le
+   coordinate consigliate del dominio sono intere (minimo per difetto, massimo
+   per eccesso) così il box contiene sempre la geometria; ogni campo numerico
+   accetta al massimo 3 decimali (virgola o punto, es. `2,435`). I campi di
+   rotazione/spostamento e il fattore di scala si azzerano dopo una
+   trasformazione riuscita.
 5. **Selezioni nominate e raffinamenti**: selezionando facce nel viewport si
    creano selezioni nominate delle patch e regioni di raffinamento per il
    mesher; restano salvate nello stato del progetto.
@@ -180,6 +202,11 @@ STL chiuso in metri, centrato vicino all'origine, con flusso lungo +X.
 * **Genera mesh** esegue `blockMesh`/`snappyHexMesh`/`cartesianMesh`,
   `checkMesh` e `foamToVTK`. Una mesh vuota o con celle invertite mostra un
   riquadro rosso con il motivo, non un crash.
+* **Dominio** è organizzato per asse (X, Y, Z) con Min e Max affiancati (più
+  lo spessore Z per casi 2D/wedge). La barra di avanzamento resta sulla fase
+  Mesh anche cambiando sezione o ricaricando; mostra la coda del log in diretta
+  e avvisa se il worker non è attivo. La leggenda XYZ nel viewport mostra sia
+  `+` sia `−`: un clic su un'etichetta orienta la camera su quell'asse.
 
 ### 3. Fisica
 
@@ -199,7 +226,11 @@ Le patch derivano dalla mesh (o dai dizionari generati): tipicamente `inlet`,
 `outlet`, `walls` e il corpo con il nome dell'STL. Una patch inesistente viene
 rifiutata con l'elenco delle patch valide. Il tipo `cyclic` è mostrato tra le
 opzioni ma il salvataggio lo rifiuta finché non è configurabile la patch
-accoppiata (`neighbourPatch`): usa un altro tipo.
+accoppiata (`neighbourPatch`): usa un altro tipo. Le card **Patch del caso**
+elencano tutte le patch: passando il mouse su una card o su una riga della
+tabella si evidenziano le facce corrispondenti nel viewport (inlet = x-min,
+outlet = x-max, pareti = facce laterali); un clic apre il dialog precompilato
+con patch, tipo e velocità/pressione di default.
 
 ### 5. Simulazione
 

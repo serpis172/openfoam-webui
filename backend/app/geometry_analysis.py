@@ -102,7 +102,12 @@ def suggest_domain(bounds: np.ndarray, length: float) -> dict:
     side = 3.0 * max(width, height, 0.25 * length)
     dmin = [xmin - 3.0 * length, (ymin + ymax) / 2 - side, zmin - 2.0 * max(height, 0.1 * length)]
     dmax = [xmax + 6.0 * length, (ymin + ymax) / 2 + side, zmax + 3.0 * max(height, 0.1 * length)]
-    return {"min": [float(v) for v in dmin], "max": [float(v) for v in dmax]}
+    # Coordinate consigliate intere (minimo per difetto, massimo per eccesso):
+    # il dominio intero contiene sempre la geometria.
+    return {
+        "min": [float(math.floor(v)) for v in dmin],
+        "max": [float(math.ceil(v)) for v in dmax],
+    }
 
 
 def safe_location_in_mesh(domain_min, domain_max, bounds) -> list[float]:

@@ -21,6 +21,8 @@ interface ViewportState {
   wireframe: boolean
   showDomain: boolean
   pickMode: boolean
+  /** Patch della boundary condition sotto il mouse (evidenziata nel viewport). */
+  hoveredPatch: string | null
   resetTick: number
   /** registrata dalla scena 3D: ritorna un PNG data URL del frame corrente */
   capture: (() => string | null) | null
@@ -33,6 +35,7 @@ interface ViewportState {
   toggleWireframe: () => void
   toggleDomain: () => void
   togglePickMode: () => void
+  setHoveredPatch: (patch: string | null) => void
   resetView: () => void
   setCapture: (fn: (() => string | null) | null) => void
   setGeometryInfo: (stats: GeometryStats | null, validation: GeometryValidation | null) => void
@@ -64,6 +67,7 @@ export const useViewportStore = create<ViewportState>((set) => ({
   wireframe: false,
   showDomain: true,
   pickMode: false,
+  hoveredPatch: null,
   resetTick: 0,
   capture: null,
   geometryStats: null,
@@ -73,6 +77,7 @@ export const useViewportStore = create<ViewportState>((set) => ({
   toggleWireframe: () => set((s) => ({ wireframe: !s.wireframe })),
   toggleDomain: () => set((s) => ({ showDomain: !s.showDomain })),
   togglePickMode: () => set((s) => ({ pickMode: !s.pickMode })),
+  setHoveredPatch: (hoveredPatch) => set({ hoveredPatch }),
   resetView: () => set((s) => ({ resetTick: s.resetTick + 1 })),
   setCapture: (fn) => set({ capture: fn }),
   setGeometryInfo: (geometryStats, geometryValidation) => set({ geometryStats, geometryValidation }),

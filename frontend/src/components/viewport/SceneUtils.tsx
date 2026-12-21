@@ -66,6 +66,78 @@ export function ShadowFloor({ bounds }: { bounds: number[] | null }) {
   )
 }
 
+/** Evidenzia in giallo le facce del dominio che corrispondono alla patch
+ * scelta (hover sulla BC): inlet = faccia x-min, outlet = x-max, front/back =
+ * facce z, walls = facce laterali, farfield/altre = tutte le facce. */
+export function PatchHighlight({
+  patch, min, max,
+}: { patch: string | null; min: number[]; max: number[] }) {
+  if (!patch) return null
+  const spanX = Math.abs(max[0] - min[0]) || 1
+  const spanY = Math.abs(max[1] - min[1]) || 1
+  const spanZ = Math.abs(max[2] - min[2]) || 1
+  const pad = Math.max(spanX, spanY, spanZ) * 0.002
+  const cx = (min[0] + max[0]) / 2
+  const cy = (min[1] + max[1]) / 2
+  const cz = (min[2] + max[2]) / 2
+  const name = patch.toLowerCase()
+
+  type Face = 'xmin' | 'xmax' | 'ymin' | 'ymax' | 'zmin' | 'zmax'
+  let faces: Face[]
+  if (name.includes('inlet')) faces = ['xmin']
+  else if (name.includes('outlet')) faces = ['xmax']
+  else if (name === 'front') faces = ['zmin']
+  else if (name === 'back') faces = ['zmax']
+  else if (name.includes('wall') || name.includes('body') || name.includes('symmetry')) {
+    faces = ['ymin', 'ymax', 'zmin', 'zmax']
+  } else faces = ['xmin', 'xmax', 'ymin', 'ymax', 'zmin', 'zmax']
+
+  const material = (
+    <meshBasicMaterial color="#f59e0b" transparent opacity={0.28} side={THREE.DoubleSide} depthWrite={false} />
+  )
+
+  return (
+    <group>
+      {faces.includes('xmin') && (
+        <mesh position={[min[0] - pad, cy, cz]} rotation={[0, Math.PI / 2, 0]}>
+          <planeGeometry args={[spanY, spanZ]} />
+          {material}
+        </mesh>
+      )}
+      {faces.includes('xmax') && (
+        <mesh position={[max[0] + pad, cy, cz]} rotation={[0, Math.PI / 2, 0]}>
+          <planeGeometry args={[spanY, spanZ]} />
+          {material}
+        </mesh>
+      )}
+      {faces.includes('ymin') && (
+        <mesh position={[cx, min[1] - pad, cz]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[spanX, spanZ]} />
+          {material}
+        </mesh>
+      )}
+      {faces.includes('ymax') && (
+        <mesh position={[cx, max[1] + pad, cz]} rotation={[Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[spanX, spanZ]} />
+          {material}
+        </mesh>
+      )}
+      {faces.includes('zmin') && (
+        <mesh position={[cx, cy, min[2] - pad]}>
+          <planeGeometry args={[spanX, spanY]} />
+          {material}
+        </mesh>
+      )}
+      {faces.includes('zmax') && (
+        <mesh position={[cx, cy, max[2] + pad]}>
+          <planeGeometry args={[spanX, spanY]} />
+          {material}
+        </mesh>
+      )}
+    </group>
+  )
+}
+
 /** Scatola wireframe del dominio + marcatore verde di location_in_mesh. */
 export function DomainOverlay({
   min, max, seed,

@@ -1,9 +1,11 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Moon, Sun, Server, Database, KeyRound, Loader2, RefreshCw } from 'lucide-react'
+import { Moon, Sun, Server, Database, KeyRound, Loader2, RefreshCw, RotateCw, Power } from 'lucide-react'
 import { get, formatApiError } from '@/api/client'
 import { authApi } from '@/api/auth'
+import { systemApi } from '@/api/system'
 import { Button } from '@/components/ui/Button'
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { useUIStore } from '@/stores/uiStore'
 import { pollWhileVisible } from '@/lib/polling'
 import { useI18n } from '@/i18n'
@@ -36,6 +38,28 @@ export function SettingsPage() {
   })
   const sessionQ = useQuery({ queryKey: ['authSession'], queryFn: () => authApi.session(), retry: 1 })
   const modeQ = useQuery({ queryKey: ['authMode'], queryFn: () => authApi.mode(), retry: 1 })
+  const [serviceAction, setServiceAction] = useState<'restart' | 'stop' | null>(null)
+  const [serviceMessage, setServiceMessage] = useState<string | null>(null)
+  const [serviceError, setServiceError] = useState<string | null>(null)
+  const [confirmStop, setConfirmStop] = useState(false)
+
+  const runServiceAction = async (action: 'restart' | 'stop') => {
+    setServiceAction(action)
+    setServiceError(null)
+    setServiceMessage(null)
+    try {
+      await systemApi[action]()
+      setServiceMessage(
+        action === 'restart'
+          ? t('Riavvio della WebUI in corso: la pagina si riconnette da sola.')
+          : t('Arresto della WebUI in corso: riavviala con ./scripts/webui.sh start.'),
+      )
+    } catch (error) {
+      setServiceError(formatApiError(error))
+    } finally {
+      setServiceAction(null)
+    }
+  }
   const formatExpiry = (ts?: number | null) => {
     if (!ts) return '—'
     try { return new Date(ts * 1000).toLocaleString() } catch { return '—' }
@@ -165,6 +189,52 @@ export function SettingsPage() {
           </div>
         )}
       </section>
+
+      <section className="mt-6 rounded-lg border p-4">
+        <h2 className="font-semibold">{t('Controllo servizi WebUI')}</h2>
+        <p className="text-sm text-muted-foreground mt-1">
+          {t('Riavvia o arresta tutti i componenti (worker, Redis, API) senza perdere i dati. Solo gli amministratori.')}
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            className="gap-2"
+            disabled={serviceAction !== null}
+            onClick={() => void runServiceAction('restart')}
+          >
+            {serviceAction === 'restart'
+              ? <Loader2 className="w-4 h-4 animate-spin" />
+              : <RotateCw className="w-4 h-4" />}
+            {t('Riavvia WebUI')}
+          </Button>
+          <Button
+            variant="destructive"
+            className="gap-2"
+            disabled={serviceAction !== null}
+            onClick={() => setConfirmStop(true)}
+          >
+            {serviceAction === 'stop'
+              ? <Loader2 className="w-4 h-4 animate-spin" />
+              : <Power className="w-4 h-4" />}
+            {t('Arresta WebUI')}
+          </Button>
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t('Da terminale: ./scripts/webui.sh start | stop | restart.')}
+        </p>
+        {serviceMessage && <p role="status" className="mt-2 text-xs text-ok-strong">{serviceMessage}</p>}
+        {serviceError && <p role="alert" className="mt-2 text-xs text-bad-strong">{serviceError}</p>}
+      </section>
+
+      <ConfirmDialog
+        open={confirmStop}
+        title={t('Arrestare la WebUI?')}
+        description={t('Tutti i componenti vengono fermati. I dati restano salvati nei volumi Docker. Per riavviarla usa ./scripts/webui.sh start.')}
+        confirmLabel={t('Arresta')}
+        destructive
+        onConfirm={() => { setConfirmStop(false); void runServiceAction('stop') }}
+        onCancel={() => setConfirmStop(false)}
+      />
 
       <div className="mt-6">
         <UsersCard />

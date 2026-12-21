@@ -53,6 +53,8 @@ export const ERROR_MESSAGES: Record<string, { it: string; en: string }> = {
   'terminal.forbidden': { it: 'Comando non consentito', en: 'Command is not allowed' },
   'user.exists': { it: 'Utente già esistente', en: 'User already exists' },
   'user.not_found': { it: 'Utente non trovato', en: 'User not found' },
+  'system.control_unavailable': { it: 'Controllo servizi non disponibile: usa ./scripts/webui.sh', en: 'Service control unavailable: use ./scripts/webui.sh' },
+  'system.control_failed': { it: 'Controllo servizi non riuscito', en: 'Service control failed' },
   error: { it: 'Errore del server', en: 'Server error' },
 }
 

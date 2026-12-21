@@ -23,6 +23,7 @@ from app.routers import (
     jobs,
     meta,
     results,
+    system,
     terminal,
     users,
     validation,
@@ -297,6 +298,7 @@ app.include_router(validation.router, prefix="/api/validation", dependencies=_ca
 app.include_router(terminal.router, prefix="/api/terminal", dependencies=_case_auth)
 app.include_router(users.router, prefix="/api/users", dependencies=_auth)
 app.include_router(meta.router, prefix="/api/meta", dependencies=_auth)
+app.include_router(system.router, prefix="/api/system", dependencies=_auth)
 
 if sessions.auth_enabled() and not sessions.has_credentials():
     logging.warning(

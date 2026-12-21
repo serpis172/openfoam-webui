@@ -7,6 +7,7 @@ import { Play, Loader } from 'lucide-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { useMeshJobStore } from '@/stores/meshJobStore'
 import { useToast } from '@/hooks/useToast'
 import { projectsApi } from '@/api/projects'
 import { meshApi } from '@/api/mesh'
@@ -15,6 +16,7 @@ import { runsApi } from '@/api/runs'
 import { buildCaseConfig, ConfigMappingError } from '@/lib/configMapping'
 import { useI18n } from '@/i18n'
 import { isTerminalJobStatus, mapJobState } from '@/lib/jobProgress'
+import type { Run } from '@/types/run'
 
 export function MeshPage() {
   const { t } = useI18n()
@@ -22,13 +24,43 @@ export function MeshPage() {
   const { toast } = useToast()
   const { meshSettings, setMeshSettings, physicsConfig, boundaryConditions, geometryFileName, runSettings, functionObjects } = useWizardStore()
   const { currentProject } = useProjectStore()
+  const projectId = currentProject?.id
+  const storedJob = useMeshJobStore((s) => (projectId ? s.jobs[projectId] : undefined))
   const [meshJobId, setMeshJobId] = useState<string | null>(null)
   const [meshStartedAt, setMeshStartedAt] = useState<string | null>(null)
 
+  // Il job attivo vive anche nello store persistente: cambiando sezione la
+  // pagina Mesh si smonta, ma al ritorno la barra di caricamento riprende.
+  const activeJobId = meshJobId ?? storedJob?.jobId ?? null
+  const activeStartedAt = meshStartedAt ?? storedJob?.startedAt ?? null
+
+  // Stessa query di ProjectLayout: se c'è un meshing in corso avviato prima
+  // del reload lo adottiamo dallo storico del caso.
+  const runsQ = useQuery({
+    queryKey: ['runs', projectId],
+    queryFn: () => (typeof runsApi.list === 'function' ? runsApi.list(projectId!) : Promise.resolve([] as Run[])),
+    enabled: !!projectId,
+  })
+
+  useEffect(() => {
+    if (activeJobId || !projectId) return
+    const runs = runsQ.data
+    if (!runs) return
+    const activeMesh = runs.find(
+      (r) => r.kind === 'mesh' && !isTerminalJobStatus(r.status),
+    )
+    if (activeMesh) {
+      const entry = { jobId: activeMesh.id, startedAt: activeMesh.startedAt ?? new Date().toISOString() }
+      useMeshJobStore.getState().setJob(projectId, entry)
+      setMeshJobId(entry.jobId)
+      setMeshStartedAt(entry.startedAt)
+    }
+  }, [activeJobId, projectId, runsQ.data])
+
   const meshJobQuery = useQuery({
-    queryKey: ['meshJob', meshJobId],
-    queryFn: () => runsApi.status(meshJobId!),
-    enabled: !!meshJobId,
+    queryKey: ['meshJob', activeJobId],
+    queryFn: () => runsApi.status(activeJobId!),
+    enabled: !!activeJobId,
     refetchInterval: q => {
       const data = q.state.data
       const status = data?.status ?? mapJobState(data?.state)
@@ -43,7 +75,11 @@ export function MeshPage() {
   })
 
   const generateMeshMutation = useMutation({
-    onMutate: () => setMeshStartedAt(new Date().toISOString()),
+    onMutate: () => {
+      const startedAt = new Date().toISOString()
+      setMeshStartedAt(startedAt)
+      return { startedAt }
+    },
     mutationFn: async () => {
       if (!currentProject) throw new Error(t('Nessun progetto selezionato'))
 
@@ -61,8 +97,13 @@ export function MeshPage() {
       await projectsApi.updateConfig(currentProject.id, config)
 
       const res = await meshApi.generate(currentProject.id, meshSettings.processors)
-      setMeshJobId(res.job_id)
       return res
+    },
+    onSuccess: (res, _vars, ctx) => {
+      setMeshJobId(res.job_id)
+      const startedAt = ctx?.startedAt ?? new Date().toISOString()
+      setMeshStartedAt(startedAt)
+      if (projectId) useMeshJobStore.getState().setJob(projectId, { jobId: res.job_id, startedAt })
     },
     onError: (err: unknown) => {
       const message = err instanceof ConfigMappingError
@@ -75,7 +116,7 @@ export function MeshPage() {
   // Il backend manda `status` già mappato; il fallback copre mock e risposte
   // senza il campo. RUNNING (stato custom del worker) e STARTED restano
   // attivi: prima il job sembrava sparito o "in coda" mentre lavorava.
-  const meshJobStatus = meshJobId
+  const meshJobStatus = activeJobId
     ? (meshJobQuery.data
       ? (meshJobQuery.data.status ?? mapJobState(meshJobQuery.data.state))
       : 'preparing')
@@ -84,21 +125,28 @@ export function MeshPage() {
       : null
 
   useEffect(() => {
-    if (meshJobStatus === 'completed' && meshJobId) {
-      queryClient.invalidateQueries({ queryKey: ['meshReport', currentProject?.id] })
+    if (meshJobStatus === 'completed' && activeJobId) {
+      queryClient.invalidateQueries({ queryKey: ['meshReport', projectId] })
+      queryClient.invalidateQueries({ queryKey: ['runs', projectId] })
       toast({ title: t('Mesh generata'), description: t('La mesh è pronta, guarda il preview qui sotto.') })
+      if (projectId) useMeshJobStore.getState().clearJob(projectId)
+      setMeshJobId(null)
+      setMeshStartedAt(null)
     }
-    if (meshJobStatus === 'failed' && meshJobId) {
+    if (meshJobStatus === 'failed' && activeJobId) {
       toast({
         title: t('Meshing fallito'),
         description: t('Controlla i log nella sezione Esecuzione per i dettagli.'),
         variant: 'destructive',
       })
+      if (projectId) useMeshJobStore.getState().clearJob(projectId)
+      setMeshJobId(null)
+      setMeshStartedAt(null)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [meshJobStatus, meshJobId])
+  }, [meshJobStatus, activeJobId])
 
-  const isGenerating = generateMeshMutation.isPending || (!!meshJobId && !!meshJobStatus && !isTerminalJobStatus(meshJobStatus))
+  const isGenerating = generateMeshMutation.isPending || (!!activeJobId && !!meshJobStatus && !isTerminalJobStatus(meshJobStatus))
   const progressStatus = meshJobStatus ?? 'preparing'
   const meshStep = typeof meshJobQuery.data?.info?.step === 'string' ? meshJobQuery.data.info.step : null
 
@@ -123,8 +171,10 @@ export function MeshPage() {
           kind="mesh"
           status={progressStatus}
           step={meshStep}
-          startedAt={meshStartedAt}
+          startedAt={activeStartedAt}
           progress={meshJobQuery.data?.progress ?? undefined}
+          logTail={meshJobQuery.data?.log_tail ?? null}
+          workerOnline={meshJobQuery.data?.worker_online ?? null}
         />
       )}
 

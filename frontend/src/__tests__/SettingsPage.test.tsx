@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const get = vi.fn()
+const post = vi.fn()
 vi.mock('@/api/client', () => ({
   get: (...args: unknown[]) => get(...args),
+  post: (...args: unknown[]) => post(...args),
   apiClient: {},
   formatApiError: (e: unknown) => (e as Error).message,
 }))
@@ -104,5 +106,30 @@ describe('SettingsPage', () => {
 
     expect(await screen.findByText('OpenFOAM Web UI 5.1.0')).toBeTruthy()
     expect(screen.queryByText('Stato del server non disponibile.')).toBeNull()
+  })
+
+  it('riavvia la WebUI e arresta solo dopo conferma', async () => {
+    post.mockResolvedValue({ status: 'restarting', services: ['worker', 'redis', 'api'] })
+    renderPage()
+    await screen.findByText('OpenFOAM Web UI 5.1.0')
+
+    fireEvent.click(screen.getByText('Riavvia WebUI'))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/system/restart'))
+    expect(await screen.findByText(/Riavvio della WebUI in corso/)).toBeTruthy()
+
+    post.mockResolvedValueOnce({ status: 'stopping', services: ['worker', 'redis', 'api'] })
+    fireEvent.click(screen.getByText('Arresta WebUI'))
+    expect(screen.getByText('Arrestare la WebUI?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Arresta' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/system/stop'))
+    expect(await screen.findByText(/Arresto della WebUI in corso/)).toBeTruthy()
+  })
+
+  it('mostra l\'errore se il controllo servizi non è disponibile', async () => {
+    post.mockRejectedValue(new Error('Controllo servizi non disponibile'))
+    renderPage()
+    await screen.findByText('OpenFOAM Web UI 5.1.0')
+    fireEvent.click(screen.getByText('Riavvia WebUI'))
+    expect(await screen.findByRole('alert')).toBeTruthy()
   })
 })

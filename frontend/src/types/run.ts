@@ -11,6 +11,8 @@ export type RunStatus =
 export interface Run {
   id: string
   projectId: string
+  /** 'mesh' = solo generazione mesh, 'run' = simulazione completa. */
+  kind?: 'mesh' | 'run' | string
   status: RunStatus
   progress: number
   currentStep: string

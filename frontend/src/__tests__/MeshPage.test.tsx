@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('@/api/mesh', () => ({ meshApi: { generate: vi.fn(), report: vi.fn() } }))
-vi.mock('@/api/runs', () => ({ runsApi: { status: vi.fn() } }))
+vi.mock('@/api/runs', () => ({ runsApi: { status: vi.fn(), list: vi.fn() } }))
 vi.mock('@/api/projects', () => ({ projectsApi: { updateConfig: vi.fn() } }))
 vi.mock('@/lib/configMapping', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/configMapping')>()
@@ -21,10 +21,12 @@ import { MeshPage } from '@/features/mesh/MeshPage'
 import { ToastProvider } from '@/hooks/useToast'
 import { useWizardStore } from '@/stores/wizardStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { useMeshJobStore } from '@/stores/meshJobStore'
 
 const generate = vi.mocked(meshApi.generate)
 const report = vi.mocked(meshApi.report)
 const status = vi.mocked(runsApi.status)
+const listRuns = vi.mocked(runsApi.list)
 const updateConfig = vi.mocked(projectsApi.updateConfig)
 
 function FormHarness() {
@@ -365,6 +367,7 @@ describe('MeshPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useWizardStore.getState().reset()
+    useMeshJobStore.setState({ jobs: {} })
     useProjectStore.getState().setCurrentProject({
       id: 'c1',
       name: 'Caso',
@@ -377,6 +380,7 @@ describe('MeshPage', () => {
     report.mockResolvedValue({ status: 'not_generated', hasPreview: false, issues: [] })
     generate.mockResolvedValue({ job_id: 'j1', case_id: 'c1' })
     status.mockResolvedValue({ job_id: 'j1', state: 'SUCCESS', info: {} })
+    listRuns.mockResolvedValue([])
     updateConfig.mockResolvedValue({ status: 'ok' })
   })
 
@@ -453,5 +457,45 @@ describe('MeshPage', () => {
 
     expect(await screen.findByText('Impossibile avviare il meshing')).toBeTruthy()
     expect(screen.getByText('coda piena')).toBeTruthy()
+  })
+
+  it('riprende il job di meshing persistito e mostra log e worker offline', async () => {
+    useMeshJobStore.setState({ jobs: { c1: { jobId: 'j9', startedAt: new Date().toISOString() } } })
+    status.mockResolvedValue({
+      job_id: 'j9',
+      state: 'PENDING',
+      status: 'queued',
+      info: { step: 'blockMesh' },
+      log_tail: ['Building mesh', 'riga di log'],
+      worker_online: false,
+    })
+    const { unmount } = renderPage()
+
+    expect(screen.getByText('Generazione…')).toBeTruthy()
+    expect(await screen.findByTestId('job-log-tail')).toBeTruthy()
+    expect(screen.getByText(/Worker non attivo/)).toBeTruthy()
+    expect(status).toHaveBeenCalledWith('j9')
+
+    unmount()
+    renderPage()
+    expect(screen.getByText('Generazione…')).toBeTruthy()
+  })
+
+  it('adotta un job di meshing attivo dallo storico del caso', async () => {
+    listRuns.mockResolvedValue([
+      { id: 'jm', projectId: 'c1', kind: 'mesh', status: 'queued', startedAt: '2026-01-01T00:00:00Z' } as any,
+    ])
+    status.mockResolvedValue({ job_id: 'jm', state: 'STARTED', status: 'meshing', info: {} })
+    renderPage()
+
+    expect(await screen.findByText('Generazione…')).toBeTruthy()
+    await waitFor(() => expect(status).toHaveBeenCalledWith('jm'))
+  })
+
+  it('salva job e avvio nel localStorage', () => {
+    useMeshJobStore.getState().setJob('c1', { jobId: 'j1', startedAt: 'x' })
+    expect(JSON.parse(localStorage.getItem('ofw.meshJobs') || '{}').c1.jobId).toBe('j1')
+    useMeshJobStore.getState().clearJob('c1')
+    expect(JSON.parse(localStorage.getItem('ofw.meshJobs') || '{}').c1).toBeUndefined()
   })
 })

@@ -124,7 +124,7 @@ eliminare un caso; un utente condiviso puo' usarlo (file, configurazione, job).
 | `POST /api/cases/cleanup?ttl_days=` | Solo amministratori. Accoda il task worker `tasks.cleanup_old_cases` (con `ttl_days` se indicato) e risponde `{status: "queued", task_id, ttl_days}`. La pulizia dei casi vecchi resta nel worker. |
 | `GET /api/cases/{id}/geometry?stl_file=` | Statistiche dell'STL (bounding box, lunghezza caratteristica, chiusura della superficie, unita' sospette). Se `stl_file` e' vuoto usa il primo STL del caso. |
 | `POST /api/cases/{id}/geometry/repair?stl_file=` | Scrive `<nome>_repaired.stl` accanto all'originale (non lo sovrascrive), saldando vertici, rimuovendo triangoli degeneri e riallineando le normali; i buchi restano segnalati. |
-| `POST /api/cases/{id}/domain-suggestion` | `{stl_file?, upstream, downstream, lateral, vertical, cell_size?}` (margini in lunghezze di riferimento, limiti 0–20 o 0–50) → dominio suggerito e `locationInMesh` sicuro. |
+| `POST /api/cases/{id}/domain-suggestion` | `{stl_file?, upstream, downstream, lateral, vertical, cell_size?}` (margini in lunghezze di riferimento, limiti 0–20 o 0–50) → dominio suggerito (`min`/`max` interi: floor per il minimo, ceil per il massimo) e `locationInMesh` sicuro. |
 
 ### Geometria (analisi con riparazione)
 
@@ -256,6 +256,13 @@ min, max}}}`. Buffer: `positions` (f32 × 3), `indices` (u32; triangoli o
 segmenti), `f:<campo>` (f32 per punto). Decoder di riferimento:
 `backend/app/results_service.py::decode` (Python) e
 `frontend/src/lib/ofb.ts` (TypeScript).
+
+## Controllo servizi
+
+| Metodo e percorso | Descrizione |
+|---|---|
+| `POST /api/system/restart` | Solo amministratori. Riavvia tutti i container del progetto Compose (worker, Redis, API/frontend) tramite il socket Docker. Risponde `{status: "restarting", services}`. **403** `admin.required`; **503** `system.control_unavailable` se `WEBUI_CONTROL_ENABLED=false` o manca il socket; **503** `system.control_failed` se Docker non risponde o non trova container. |
+| `POST /api/system/stop` | Solo amministratori. Ferma i container Compose senza cancellare volumi né dati. Risponde `{status: "stopping", services}`. Stessi codici di errore di `/restart`. |
 
 ## Terminale (disattivato di default)
 

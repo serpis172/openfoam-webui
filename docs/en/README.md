@@ -1,5 +1,7 @@
 # OpenFOAM Web UI — User manual
 
+<img src="../images/logo.svg" alt="OpenFOAM Web UI logo" width="112" height="84" />
+
 > 🇮🇹 [Versione italiana](../it/README.md) · [Tutorial](TUTORIAL.md) · [Architecture](ARCHITECTURE.md) · [API](API.md) · [Deploy](DEPLOY.md)
 
 OpenFOAM Web UI is a self-hosted web application for setting up, running and
@@ -79,6 +81,21 @@ the stack. Open <http://localhost:8000>; if you set `AUTH_PASSWORD`, sign in as
 `AUTH_USERNAME` (default `admin`). Create other users in **Settings → Users**
 (administrators only).
 
+Start and stop the whole stack with one command:
+
+```bash
+./scripts/webui.sh start     # start WebUI and all components
+./scripts/webui.sh stop      # stop everything (data stays in Docker volumes)
+./scripts/webui.sh restart   # restart everything
+./scripts/webui.sh status    # show container status
+./scripts/webui.sh logs      # follow logs
+```
+
+`make start`, `make stop` and `make restart` are shortcuts. Administrators can
+also use **Restart WebUI** / **Stop WebUI** in **Settings → WebUI service
+control**; the API talks to the Docker socket mounted by Compose
+(`WEBUI_CONTROL_ENABLED=true` by default, set `false` to disable).
+
 ### Windows (WSL2)
 
 1. Install **Docker Desktop** and enable *Use the WSL 2 based engine* and the
@@ -127,6 +144,7 @@ Compose: they are derived in `docker-compose.yml` from `REDIS_PASSWORD` and
 | `DEFAULT_PROCESSORS` | `4` | Default MPI processor count. |
 | `ENABLE_TERMINAL` | `false` | Fixed-whitelist terminal (API only: no UI). |
 | `ALLOWED_GEOMETRY_EXTENSIONS` | `.stl,.obj,.vtk,.vtp` | Geometry extensions allowed for upload/repair; full analysis and preview are STL-only. |
+| `WEBUI_CONTROL_ENABLED` | `true` | Mounts the Docker socket in the API so admins can restart/stop all Compose services from Settings; `false` disables the buttons. |
 
 ## The workspace
 
@@ -158,7 +176,11 @@ STL in metres, centred near the origin, with flow along +X.
 3. **Repair** closes small holes, realigns normals and removes degenerate
    faces; the original is kept in `constant/triSurface/.original/`.
 4. **Apply suggestions** fills domain, cells, surface refinement, first-layer
-   thickness, turbulence model and seed point.
+   thickness, turbulence model and seed point. Suggested domain bounds are
+   integers (min rounded down, max rounded up) so the box always contains the
+   geometry; every numeric field accepts at most 3 decimals (comma or dot, e.g.
+   `2,435`). Rotation/translation fields and the scale factor reset after a
+   successful transform.
 5. **Named selections and refinements**: picking faces in the viewport creates
    named patch selections and refinement regions for the mesher; they are kept
    in the project state.
@@ -178,6 +200,11 @@ STL in metres, centred near the origin, with flow along +X.
 * **Generate mesh** runs `blockMesh`/`snappyHexMesh`/`cartesianMesh`,
   `checkMesh` and `foamToVTK`. An empty mesh or inverted cells show a red box
   with the reason instead of a crash.
+* **Domain** is organised by axis (X, Y, Z) with Min and Max side by side (plus
+  Z thickness for 2D/wedge cases). The progress bar stays on the Mesh step even
+  after switching step or reloading; it shows the live log tail and warns if
+  the worker is offline. The viewport axis gizmo labels both `+` and `−`
+  directions; a click on a label aligns the camera to that axis.
 
 ### 3. Physics
 
@@ -197,7 +224,11 @@ Patches come from the mesh (or the generated dictionaries): typically `inlet`,
 `outlet`, `walls` and the body named after the STL. A non-existent patch is
 rejected with the list of valid patches. `cyclic` is shown among the options
 but saving rejects it until the paired patch (`neighbourPatch`) can be
-configured: use another type.
+configured: use another type. The **Case patches** chips list every patch of
+the case: hovering a chip or a table row highlights the matching faces in the
+viewport (inlet = x-min, outlet = x-max, walls = lateral faces), and clicking a
+chip opens the dialog prefilled with that patch and a sensible default type
+and velocity/pressure.
 
 ### 5. Simulation
 

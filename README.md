@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/images/logo.svg" alt="OpenFOAM Web UI logo" width="128" height="96" />
+
 # OpenFOAM Web UI
 
 **Run OpenFOAM CFD simulations from your browser — geometry, mesh, physics, solver and 3D results in one workspace.**
@@ -24,6 +26,7 @@
 - **Three-panel workspace** — step tree · persistent 3D viewport · properties. Per-project state is saved on the server and survives reloads; named patch selections and refinement regions can be picked in the 3D viewport.
 - **Geometry intelligence** — STL analysis with watertight check and one-click repair, Reynolds number, turbulence-model suggestion, first-cell height for a target y⁺, a safe computational domain and a safe `locationInMesh` (the seed point whose wrong value used to cause empty meshes). Geometry extensions are configurable (`ALLOWED_GEOMETRY_EXTENSIONS`, default `.stl,.obj,.vtk,.vtp`); preview, repair and full analysis are STL-only. Open gaps found by the 17th-cycle audit are listed in [`ROADMAP.md`](ROADMAP.md) §17.
 - **Robust meshing** — `blockMesh`, `snappyHexMesh` and `cfMesh` (`cartesianMesh`, internal or external domain); cfMesh ships with the OpenFOAM ESI v2406 package (`openfoam2406-default`), `worker/Dockerfile` checks `cartesianMesh -help` at build time, and the `cfmesh-runtime` CI job runs `cartesianMesh` + `checkMesh` on a demo STL inside the final worker image; cfMesh is verified at runtime, not only at build. Degenerate meshes (0 cells, inverted cells) are reported as `mesh_valid: false` with an actionable message, never a 500.
+- **Clear feedback while meshing** — the spinner lives on the Mesh step only; the active mesh job is persisted in the browser and adopted from the run history, so switching step or reloading keeps the progress bar; the panel shows the live tail of the current step log and warns when the Celery worker is not running. The XYZ axis gizmo labels both **+/−** directions, and hovering a boundary condition highlights its patch faces in the viewport.
 - **Live monitoring** — WebSocket stream of logs and *initial* residuals with an application heartbeat (ping every 20 s, reconnect on timeout); automatic fallback to polling.
 - **Resource monitor** — dashboard card with CPU usage per core and per physical package (multi-CPU), RAM, GPU(s) (utilisation, VRAM, temperature, power) and disk space of `DATA_ROOT` (`GET /api/meta/resources`).
 - **Server-side post-processing** — slice, clip, streamlines and iso-surfaces computed with PyVista and drawn with three.js. No separate viewer container. VTK meshes are kept in a configurable LRU cache (`RESULTS_CACHE_MAX_ENTRIES`, `RESULTS_CACHE_BUDGET_MB`); run comparison and PDF reports are built server-side.
@@ -42,6 +45,21 @@ bash scripts/setup.sh         # builds the Docker images (frontend included) and
 ```
 
 Open <http://localhost:8000>. Windows: use WSL2 + Docker Desktop (see the [manual](docs/en/README.md#installation)).
+
+Day-to-day control (all components: worker, Redis, API/frontend):
+
+```bash
+./scripts/webui.sh start     # start everything
+./scripts/webui.sh stop      # stop everything (data stays in Docker volumes)
+./scripts/webui.sh restart   # restart everything
+./scripts/webui.sh status    # container status
+./scripts/webui.sh logs      # follow logs
+```
+
+`make start`, `make stop` and `make restart` are shortcuts. Administrators also
+have **Restart WebUI** and **Stop WebUI** buttons in **Settings → WebUI service
+control** (requires the Docker socket mounted in the API, see
+`WEBUI_CONTROL_ENABLED`).
 
 ## Documentation
 

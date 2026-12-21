@@ -123,7 +123,7 @@ it (files, configuration, jobs).
 | `POST /api/cases/cleanup?ttl_days=` | Admins only. Queues the worker task `tasks.cleanup_old_cases` (with `ttl_days` when given) and returns `{status: "queued", task_id, ttl_days}`. Cleanup of old cases runs in the worker. |
 | `GET /api/cases/{id}/geometry?stl_file=` | STL statistics (bounding box, characteristic length, watertightness, suspected units). An empty `stl_file` uses the first STL in the case. |
 | `POST /api/cases/{id}/geometry/repair?stl_file=` | Writes `<name>_repaired.stl` next to the original (never overwrites it), welding vertices, removing degenerate triangles and fixing normals; holes stay reported. |
-| `POST /api/cases/{id}/domain-suggestion` | `{stl_file?, upstream, downstream, lateral, vertical, cell_size?}` (margins in reference lengths, limits 0–20 or 0–50) → suggested domain and safe `locationInMesh`. |
+| `POST /api/cases/{id}/domain-suggestion` | `{stl_file?, upstream, downstream, lateral, vertical, cell_size?}` (margins in reference lengths, limits 0–20 or 0–50) → suggested domain (`min`/`max` integer coordinates: floor for min, ceil for max) and safe `locationInMesh`. |
 
 ### Geometry (analysis with repair)
 
@@ -175,7 +175,7 @@ rotation, backup, analysis, ...metrics}`. **409** while a job runs, **422**
 | Method & path | Description |
 |---|---|
 | `POST /api/jobs/mesh` · `POST /api/jobs/run` | `{case_id, processors?}` (1–64) → `{job_id, case_id}`. **409** if the case is busy or reserved in the queue, **422** `config.invalid`, **429** above `JOB_RATE_LIMIT_PER_MINUTE` launches in one minute. |
-| `GET /api/jobs/{job_id}` | Celery state (`PENDING`, `STARTED`, `RETRY`, `SUCCESS`, `FAILURE`, `REVOKED`) plus `info` (step, return code, error) and `cancelled`. |
+| `GET /api/jobs/{job_id}` | Celery state (`PENDING`, `STARTED`, `RETRY`, `SUCCESS`, `FAILURE`, `REVOKED`) plus `info` (step, return code, error), `cancelled`, `kind` (`mesh`/`run`), `log_tail` (last 40 lines of `log.<step>`) and `worker_online` (`true`/`false` when `queued`, `null` otherwise; probes Celery workers). |
 | `POST /api/jobs/{job_id}/cancel` | Cooperative cancel: sets `cancel:<job>`; the worker stops the process group and records `cancelled:<job>`. |
 | `GET /api/jobs/case/{id}/runs` | Run history with mapped status: `queued`, `preparing`, `meshing`, `running`, `postprocessing`, `completed`, `failed`, `cancelled`. The terminal state is also persisted in `case.json`, so it survives result-backend expiry. |
 | `DELETE /api/jobs/case/{id}/runs/{run_id}` | Removes a finished run from the history (case files are untouched). **404** unknown run, **409** while queued or running. |
@@ -253,6 +253,13 @@ Buffers: `positions` (f32 × 3), `indices` (u32; triangles or segments),
 `f:<field>` (f32 per point). Reference decoders:
 `backend/app/results_service.py::decode` (Python) and
 `frontend/src/lib/ofb.ts` (TypeScript).
+
+## System control
+
+| Method & path | Description |
+|---|---|
+| `POST /api/system/restart` | Admin only. Restarts every container of the Compose project (worker, Redis, API/frontend) through the Docker socket. Returns `{status: "restarting", services}`. **403** `admin.required`; **503** `system.control_unavailable` when `WEBUI_CONTROL_ENABLED=false` or the socket is missing; **503** `system.control_failed` if Docker does not answer or no container is found. |
+| `POST /api/system/stop` | Admin only. Stops the Compose containers without deleting volumes or data. Returns `{status: "stopping", services}`. Same error codes as `/restart`. |
 
 ## Terminal (disabled by default)
 

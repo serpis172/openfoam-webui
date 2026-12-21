@@ -7,6 +7,7 @@ import { BoundaryConditionsPage } from '@/features/boundaryConditions/BoundaryCo
 import { BCPresets } from '@/features/boundaryConditions/BCPresets'
 import { BCEditDialog, emptyBC } from '@/features/boundaryConditions/BCEditDialog'
 import { useWizardStore } from '@/stores/wizardStore'
+import { useViewportStore } from '@/stores/viewportStore'
 import type { BoundaryCondition } from '@/types/boundaryConditions'
 
 function bc(overrides: Partial<BoundaryCondition> = {}): BoundaryCondition {
@@ -230,6 +231,56 @@ describe('BCEditDialog', () => {
 
   it('il titolo diventa Modifica con una BC esistente', () => {
     renderDialog({ initial: bc({ name: 'Pareti' }) })
+    expect(screen.getByText('Modifica Boundary Condition')).toBeTruthy()
+  })
+})
+
+describe('BoundaryConditionsPage patch nel viewport', () => {
+  beforeEach(() => {
+    useWizardStore.getState().reset()
+    useViewportStore.getState().setHoveredPatch(null)
+  })
+  afterEach(cleanup)
+
+  it('evidenzia la patch al passaggio del mouse e apre la BC precompilata al clic', () => {
+    const { container } = render(<BoundaryConditionsPage />)
+    const chip = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('inlet') && b.textContent?.includes('Non impostata'),
+    ) as HTMLButtonElement
+    expect(chip).toBeTruthy()
+
+    fireEvent.mouseEnter(chip)
+    expect(useViewportStore.getState().hoveredPatch).toBe('inlet')
+    fireEvent.mouseLeave(chip)
+    expect(useViewportStore.getState().hoveredPatch).toBeNull()
+
+    fireEvent.click(chip)
+    expect(screen.getByText('Modifica Boundary Condition')).toBeTruthy()
+    const dialog = document.querySelector('.fixed.inset-0') as HTMLElement
+    expect(dialog.textContent).toContain('inlet')
+  })
+
+  it('al passaggio del mouse su una BC in tabella evidenzia la sua patch', () => {
+    useWizardStore.getState().setBoundaryConditions([
+      bc({ id: 'b1', name: 'Entrata', patchName: 'inlet', type: 'velocityInlet' }),
+    ])
+    render(<BoundaryConditionsPage />)
+    const row = screen.getByText('Entrata').closest('tr') as HTMLTableRowElement
+    fireEvent.mouseEnter(row)
+    expect(useViewportStore.getState().hoveredPatch).toBe('inlet')
+    fireEvent.mouseLeave(row)
+    expect(useViewportStore.getState().hoveredPatch).toBeNull()
+  })
+
+  it('clic su una patch già configurata apre la BC esistente', () => {
+    useWizardStore.getState().setBoundaryConditions([
+      bc({ id: 'b1', name: 'Entrata', patchName: 'inlet', type: 'velocityInlet' }),
+    ])
+    const { container } = render(<BoundaryConditionsPage />)
+    const chip = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('inlet') && b.textContent?.includes('velocityInlet'),
+    ) as HTMLButtonElement
+    fireEvent.click(chip)
     expect(screen.getByText('Modifica Boundary Condition')).toBeTruthy()
   })
 })

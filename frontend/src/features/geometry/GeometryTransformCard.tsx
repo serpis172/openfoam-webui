@@ -8,6 +8,7 @@ import { useWizardStore } from '@/stores/wizardStore'
 import { useViewportStore } from '@/stores/viewportStore'
 import { useToast } from '@/hooks/useToast'
 import { useI18n } from '@/i18n'
+import { formatDecimal, parseDecimal } from '@/lib/decimal'
 
 type Vec3 = [number, number, number]
 
@@ -20,7 +21,7 @@ function formatSize(size?: number[] | null): string | null {
 
 /** Ruota e sposta l'STL sul server conservando l'originale. La rotazione è
  * attorno al centro del bounding box (gradi X, Y, Z); lo spostamento è in
- * metri lungo X, Y, Z. */
+ * metri lungo X, Y, Z. Dopo l'applicazione i campi tornano a zero. */
 export function GeometryTransformCard({ projectId }: { projectId: string }) {
   const { t } = useI18n()
   const { toast } = useToast()
@@ -29,9 +30,17 @@ export function GeometryTransformCard({ projectId }: { projectId: string }) {
   const bumpGeometryRevision = useViewportStore((s) => s.bumpGeometryRevision)
   const [rotate, setRotate] = useState<Vec3>([...ZERO] as Vec3)
   const [translate, setTranslate] = useState<Vec3>([...ZERO] as Vec3)
+  const [draftRotate, setDraftRotate] = useState<[string, string, string]>(['0', '0', '0'])
+  const [draftTranslate, setDraftTranslate] = useState<[string, string, string]>(['0', '0', '0'])
 
   const hasChange = [...rotate, ...translate].some((value) => value !== 0)
-  const valid = [...rotate, ...translate].every((value) => Number.isFinite(value))
+
+  const resetFields = () => {
+    setRotate([...ZERO] as Vec3)
+    setTranslate([...ZERO] as Vec3)
+    setDraftRotate(['0', '0', '0'])
+    setDraftTranslate(['0', '0', '0'])
+  }
 
   const transformMutation = useMutation({
     mutationFn: () =>
@@ -46,6 +55,7 @@ export function GeometryTransformCard({ projectId }: { projectId: string }) {
         title: t('Geometria trasformata'),
         description: newSize ? t('Nuova dimensione: {size} m', { size: newSize }) : undefined,
       })
+      resetFields()
       queryClient.invalidateQueries({ queryKey: ['geometryFiles', projectId] })
       queryClient.invalidateQueries({ queryKey: ['meshReport', projectId] })
       bumpGeometryRevision()
@@ -55,11 +65,21 @@ export function GeometryTransformCard({ projectId }: { projectId: string }) {
     },
   })
 
-  const setAxis = (setter: (values: Vec3) => void, current: Vec3, axis: number, raw: string) => {
-    const value = Number(raw)
-    if (!Number.isFinite(value)) return
+  const setAxis = (
+    setter: (values: Vec3) => void,
+    setDraft: (values: [string, string, string]) => void,
+    current: Vec3,
+    draft: [string, string, string],
+    axis: number,
+    raw: string,
+  ) => {
+    const nextDraft = [...draft] as [string, string, string]
+    nextDraft[axis] = raw
+    setDraft(nextDraft)
+    const parsed = parseDecimal(raw)
+    if (parsed == null) return
     const next = [...current] as Vec3
-    next[axis] = value
+    next[axis] = parsed
     setter(next)
   }
 
@@ -76,7 +96,7 @@ export function GeometryTransformCard({ projectId }: { projectId: string }) {
         ) : (
           <>
             <p className="text-xs text-muted-foreground">
-              {t("La rotazione avviene attorno al centro della geometria (gradi); lo spostamento è in metri. L'originale resta in constant/triSurface/.original/.")}
+              {t("La rotazione avviene attorno al centro della geometria (gradi); lo spostamento è in metri. Massimo 3 decimali. L'originale resta in constant/triSurface/.original/.")}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -86,11 +106,16 @@ export function GeometryTransformCard({ projectId }: { projectId: string }) {
                   <label key={axisLabel} className="flex items-center gap-2 text-xs">
                     <span className="w-16 shrink-0 text-muted-foreground">{t('Asse {axis}', { axis: axisLabel })}</span>
                     <input
-                      type="number"
-                      step="any"
-                      value={rotate[index]}
+                      type="text"
+                      inputMode="decimal"
+                      value={draftRotate[index]}
                       aria-label={t('Rotazione {axis} (°)', { axis: axisLabel })}
-                      onChange={(e) => setAxis(setRotate, rotate, index, e.target.value)}
+                      onChange={(e) => setAxis(setRotate, setDraftRotate, rotate, draftRotate, index, e.target.value)}
+                      onBlur={() => {
+                        const next = [...draftRotate] as [string, string, string]
+                        next[index] = formatDecimal(rotate[index])
+                        setDraftRotate(next)
+                      }}
                       className="min-w-0 flex-1 px-2 py-1.5 rounded-md border bg-background font-mono text-sm"
                     />
                   </label>
@@ -103,11 +128,16 @@ export function GeometryTransformCard({ projectId }: { projectId: string }) {
                   <label key={axisLabel} className="flex items-center gap-2 text-xs">
                     <span className="w-16 shrink-0 text-muted-foreground">{t('Asse {axis}', { axis: axisLabel })}</span>
                     <input
-                      type="number"
-                      step="any"
-                      value={translate[index]}
+                      type="text"
+                      inputMode="decimal"
+                      value={draftTranslate[index]}
                       aria-label={t('Spostamento {axis} (m)', { axis: axisLabel })}
-                      onChange={(e) => setAxis(setTranslate, translate, index, e.target.value)}
+                      onChange={(e) => setAxis(setTranslate, setDraftTranslate, translate, draftTranslate, index, e.target.value)}
+                      onBlur={() => {
+                        const next = [...draftTranslate] as [string, string, string]
+                        next[index] = formatDecimal(translate[index])
+                        setDraftTranslate(next)
+                      }}
                       className="min-w-0 flex-1 px-2 py-1.5 rounded-md border bg-background font-mono text-sm"
                     />
                   </label>
@@ -119,14 +149,14 @@ export function GeometryTransformCard({ projectId }: { projectId: string }) {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => { setRotate([...ZERO] as Vec3); setTranslate([...ZERO] as Vec3) }}
+                onClick={resetFields}
                 className="gap-2"
               >
                 <RotateCcw className="w-4 h-4" /> {t('Azzera')}
               </Button>
               <Button
                 onClick={() => transformMutation.mutate()}
-                disabled={transformMutation.isPending || !valid || !hasChange}
+                disabled={transformMutation.isPending || !hasChange}
                 className="flex-1 gap-2"
               >
                 {transformMutation.isPending && <Loader className="w-4 h-4 animate-spin" />}

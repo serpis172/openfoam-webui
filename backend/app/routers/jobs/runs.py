@@ -12,6 +12,7 @@ from app.config import settings
 from app.errors import ApiError
 from app.fsutil import case_json_lock, read_json_or_500, write_text_atomic
 from app.job_progress import estimate_progress
+from app.logs import tail_lines
 from app.security import check_case_access, safe_join
 
 from . import state
@@ -74,6 +75,7 @@ def job_status(job_id: str):
     progress = None
     started_at = None
     kind = "run"
+    log_tail: list[str] = []
     step = info.get("step") if isinstance(info, dict) else None
     mapped = _map_run_status(result.state, kind, step, cancelled=cancelled)
     case_id = lookup_job_case(job_id)
@@ -94,6 +96,19 @@ def job_status(job_id: str):
             started_at = entry.get("dispatched_at")
             mapped = _map_run_status(result.state, kind, step, cancelled=cancelled)
             progress = estimate_progress(case_dir, kind, mapped, step, started_at)
+            if step:
+                # Coda reale del log dello step corrente: la UI la mostra
+                # mentre il job gira, cosi' si vede subito che sta lavorando.
+                log_tail = tail_lines(case_dir / f"log.{step}", 40)
+
+    # Solo quando il job e' ancora in coda: se il worker non risponde la UI
+    # lo dice invece di lasciare l'utente davanti a una barra ferma.
+    worker_online = None
+    if mapped == "queued":
+        try:
+            worker_online = bool(celery_app.control.ping(timeout=0.25))
+        except Exception:
+            worker_online = False
 
     return {
         "job_id": job_id,
@@ -107,6 +122,8 @@ def job_status(job_id: str):
         "info": info,
         "progress": progress,
         "started_at": started_at,
+        "log_tail": log_tail,
+        "worker_online": worker_online,
     }
 
 

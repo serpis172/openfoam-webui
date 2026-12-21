@@ -14,13 +14,17 @@ interface JobProgressCardProps {
   startedAt?: string | null
   /** Percentuale indicativa dal backend, se disponibile. */
   progress?: number | null
+  /** Coda reale del log dello step corrente, mostrata in diretta. */
+  logTail?: string[] | null
+  /** false = worker Celery non attivo mentre il job e' in coda. */
+  workerOnline?: boolean | null
   className?: string
 }
 
 const TERMINAL = new Set(['completed', 'success', 'failed', 'failure', 'cancelled', 'revoked'])
 
 export function JobProgressCard({
-  title, kind, status, step, startedAt, progress, className,
+  title, kind, status, step, startedAt, progress, logTail, workerOnline, className,
 }: JobProgressCardProps) {
   const { t } = useI18n()
   const [now, setNow] = useState(() => Date.now())
@@ -84,6 +88,22 @@ export function JobProgressCard({
           </span>
           {stepLabel && <span className="font-mono">{t('Fase: {step}', { step: stepLabel })}</span>}
         </div>
+        {active && workerOnline === false && (
+          <p role="alert" className="rounded-md bg-bad/15 p-2 text-xs text-bad-strong">
+            {t('Worker non attivo: il job resta in coda. Avvia la WebUI con ./scripts/webui.sh start o controlla il container worker.')}
+          </p>
+        )}
+        {active && logTail && logTail.length > 0 && (
+          <div className="space-y-1">
+            <p className="text-[11px] text-muted-foreground">{t('Log in diretta')}</p>
+            <pre
+              data-testid="job-log-tail"
+              className="max-h-32 overflow-y-auto rounded-md bg-viewport p-2 font-mono text-[11px] text-ok whitespace-pre-wrap break-all"
+            >
+              {logTail.slice(-12).join('\n')}
+            </pre>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

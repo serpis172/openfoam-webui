@@ -8,6 +8,7 @@ import { useWizardStore } from '@/stores/wizardStore'
 import { useViewportStore } from '@/stores/viewportStore'
 import { useToast } from '@/hooks/useToast'
 import { useI18n } from '@/i18n'
+import { formatDecimal, parseDecimal } from '@/lib/decimal'
 
 const PRESETS = [
   { factor: '0.001', label: 'mm → m' },
@@ -30,7 +31,7 @@ export function GeometryScaleCard({ projectId }: { projectId: string }) {
   const bumpGeometryRevision = useViewportStore((s) => s.bumpGeometryRevision)
   const [factor, setFactor] = useState('1')
 
-  const value = Number(factor)
+  const value = parseDecimal(factor) ?? NaN
   const valid = Number.isFinite(value) && value > 0 && value < 1e9
 
   const currentSize = geometryStats
@@ -49,6 +50,7 @@ export function GeometryScaleCard({ projectId }: { projectId: string }) {
         title: t('Scala applicata'),
         description: newSize ? t('Nuova dimensione: {size} m', { size: newSize }) : undefined,
       })
+      setFactor('1')
       queryClient.invalidateQueries({ queryKey: ['geometryFiles', projectId] })
       queryClient.invalidateQueries({ queryKey: ['meshReport', projectId] })
       bumpGeometryRevision()
@@ -81,12 +83,12 @@ export function GeometryScaleCard({ projectId }: { projectId: string }) {
             <label className="block text-sm">
               {t('Fattore di scala')}
               <input
-                type="number"
-                min={0}
-                step="any"
+                type="text"
+                inputMode="decimal"
                 value={factor}
                 onChange={(e) => setFactor(e.target.value)}
-                className="mt-1 w-full px-3 py-1.5 rounded-md border bg-background"
+                onBlur={() => setFactor(formatDecimal(parseDecimal(factor) ?? 1))}
+                className="mt-1 w-full px-3 py-1.5 rounded-md border bg-background font-mono"
               />
             </label>
             <div className="flex flex-wrap gap-2">

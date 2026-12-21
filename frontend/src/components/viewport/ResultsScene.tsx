@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls, GizmoHelper, GizmoViewport } from '@react-three/drei'
+import { OrbitControls, GizmoHelper } from '@react-three/drei'
 import { useQuery } from '@tanstack/react-query'
 import { Loader, AlertTriangle } from 'lucide-react'
 import { resultsApi } from '@/api/results'
@@ -9,6 +9,7 @@ import { useViewportStore } from '@/stores/viewportStore'
 import { colormapGradientCss } from '@/lib/colormaps'
 import { OfbLines, OfbSurface } from './OfbLayers'
 import { FitCamera, ScreenshotBinder, ShadowFloor } from './SceneUtils'
+import { AxisGizmo } from './AxisGizmo'
 import { fieldLabel } from '@/lib/resultFields'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { useI18n } from '@/i18n'
@@ -114,7 +115,7 @@ export function ResultsScene({ caseId }: { caseId: string }) {
         <ShadowFloor bounds={fieldsQ.data?.bounds ?? null} />
         <ScreenshotBinder />
         <OrbitControls makeDefault />
-        <GizmoHelper alignment="bottom-right" margin={[60, 60]}><GizmoViewport /></GizmoHelper>
+        <GizmoHelper alignment="bottom-right" margin={[60, 60]}><AxisGizmo /></GizmoHelper>
       </Canvas>
 
       {busy && <div className="absolute top-3 left-3 flex items-center gap-2 text-xs text-ok bg-black/50 px-2 py-1 rounded"><Loader className="w-3 h-3 animate-spin" /> {t('Calcolo sul server…')}</div>}

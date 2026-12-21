@@ -10,6 +10,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   - Aggiunto `filesApi.listFolder(caseId, prefix)` in `frontend/src/api/files.ts` (ritorna sempre `{path, size}[]`), usato da `ProjectViewport`, `ProjectLayout` e `useProjectPersistence`; guard `Array.isArray` nel viewport; test di regressione in `ProjectViewport.test.tsx` e mock aggiornato in `useProjectPersistence.test.ts`.
 
 ### Added
+- **20° ciclo — Feedback meshing, BC nel viewport, controllo servizi (21/12/2026)**
+  - **Campi numerici**: rotazione/spostamento geometria e fattore di scala si azzerano dopo il successo; massimo 3 decimali con virgola o punto (`lib/decimal.ts`) in trasformazioni e dominio mesh.
+  - **Dominio mesh**: righe per asse X/Y/Z con Min e Max affiancati (spessore Z in 2D/wedge); coordinate consigliate intere (`floor` sul minimo, `ceil` sul massimo) in `domain_auto.py` e `geometry_analysis.py`.
+  - **Leggenda XYZ**: nuovo `AxisGizmo` con etichette `+X/-X/+Y/-Y/+Z/-Z` in viewport e risultati; clic per orientare la camera.
+  - **Meshing**: spinner solo sulla fase Mesh; job attivo persistito in `meshJobStore` (localStorage per progetto) e adottato dallo storico (`kind: mesh`); `GET /api/jobs/{job_id}` espone `log_tail` (ultime 40 righe di `log.<step>`) e `worker_online`; `JobProgressCard` mostra log in diretta e avviso worker offline. I job di sola mesh non accendono più la fase Simulazione.
+  - **Boundary conditions**: card **Patch del caso** con hover (`viewportStore.hoveredPatch`) che evidenzia le facce nel viewport (`PatchHighlight`), hover sulle righe tabella e clic che apre il dialog precompilato (tipo e velocità/pressione di default); sezione tipi/preset richiudibile.
+  - **Controllo servizi**: `POST /api/system/restart` e `/stop` (admin, Docker Engine API via socket unix, ordine worker→redis→api); pulsanti in Impostazioni con conferma per l'arresto; `scripts/webui.sh start|stop|restart|status|logs`, target `make start|stop|restart`, socket Docker in `docker-compose.yml`, `WEBUI_CONTROL_ENABLED` in `.env.example`; nuovi codici errore `system.control_unavailable`/`system.control_failed`.
+  - **Crash "undefined is not a constructor" su Simulazione**: rimosso il `codeSplitting` manuale con `maxSize` da `vite.config.ts`, che spezzava echarts in chunk circolari; chunking automatico e `chunkSizeWarningLimit` a 1200 kB.
+  - **Documentazione**: nuovo `docs/images/logo.svg` (logo nel README e nei manuali), README/manuali IT/EN aggiornati con comandi e funzioni del ciclo, API IT/EN con `/api/system/*`, `log_tail`, `worker_online` e dominio intero, ROADMAP §20.
 - **19° ciclo — Geometria, forme dominio, risultati e viewport (20/12/2026)**
   - **Ruota e sposta geometria**: `POST /api/geometry/{id}/transform` con `translate` (metri) e `rotate` (gradi attorno al centro della bounding box, X→Y→Z); backup in `constant/triSurface/.original/`, lock del caso; card `GeometryTransformCard` nella pagina Geometria.
   - **Dominio mesh per asse**: min e max separati per x, y e z (`mesh-domain-min/max-{x,y,z}`), in 2D solo X/Y con spessore Z e `cells[2]=1` anche nel mapping; niente più bounding box 3D quando è selezionato 2D.

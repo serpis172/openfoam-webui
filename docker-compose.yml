@@ -29,8 +29,14 @@ services:
       # due righe del .env, e una password cambiata solo in una delle due
       # faceva fallire ogni job con "Authentication required"
       - REDIS_URL=redis://:${REDIS_PASSWORD}@redis:6379/0
+      # Pulsanti Riavvia/Arresta nella pagina Impostazioni: l'API usa il
+      # socket Docker per riavviare/fermare i container del progetto.
+      # Metti WEBUI_CONTROL_ENABLED=false in .env per disattivarli.
+      - WEBUI_CONTROL_ENABLED=${WEBUI_CONTROL_ENABLED:-true}
+      - WEBUI_COMPOSE_PROJECT=openfoam-webui
     volumes:
       - cases:/data
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       redis:
         condition: service_healthy

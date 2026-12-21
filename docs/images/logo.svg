@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 48" width="128" height="96" fill="none" role="img" aria-label="OpenFOAM Web UI">
+  <title>OpenFOAM Web UI</title>
+  <defs>
+    <linearGradient id="ofw-logo-gradient" x1="26" y1="12" x2="48" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="0.5" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" opacity="0.9">
+    <path d="M2 13 C 8 13, 9 17, 15 17"/>
+    <path d="M1 22 C 8 22, 9 22, 15 22"/>
+    <path d="M2 31 C 8 31, 9 27, 15 27"/>
+  </g>
+  <g fill="#38bdf8">
+    <path d="M14 17 l-3.2 -2 v4 z"/>
+    <path d="M14 22 l-3.2 -2 v4 z"/>
+    <path d="M14 27 l-3.2 -2 v4 z"/>
+  </g>
+  <rect x="15" y="5" width="44" height="31" rx="4" stroke="#e2e8f0" stroke-width="2.6"/>
+  <rect x="18.5" y="8.5" width="37" height="24" rx="2" fill="#e2e8f0" opacity="0.08"/>
+  <path d="M30 36 L 28 42 L 46 42 L 44 36" stroke="#e2e8f0" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M23 42.5 H 51" stroke="#e2e8f0" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M29 13 H 45 L 37 30 Z" stroke="url(#ofw-logo-gradient)" stroke-width="2.6" stroke-linejoin="round" fill="url(#ofw-logo-gradient)" fill-opacity="0.18"/>
+  <path d="M33.5 17 H 40.5" stroke="url(#ofw-logo-gradient)" stroke-width="2" stroke-linecap="round"/>
+</svg>

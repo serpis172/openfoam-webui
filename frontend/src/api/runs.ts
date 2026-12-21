@@ -10,11 +10,16 @@ export interface JobStatus {
   info: Record<string, unknown>
   progress?: number | null
   started_at?: string | null
+  /** Ultime righe del log dello step corrente (prova che il job sta girando). */
+  log_tail?: string[]
+  /** null = non applicabile; false = worker Celery non risponde mentre il job e' in coda. */
+  worker_online?: boolean | null
 }
 
 interface RawRun {
   id: string
   case_id: string
+  kind?: string
   status: Run['status']
   current_step?: string | null
   progress?: number | null
@@ -121,6 +126,7 @@ export const runsApi = {
     return res.runs.map(r => ({
       id: r.id,
       projectId: r.case_id,
+      kind: r.kind ?? 'run',
       status: r.status,
       progress: typeof r.progress === 'number' ? r.progress : 0,
       currentStep: r.current_step || '-',

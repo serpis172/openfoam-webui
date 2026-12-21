@@ -22,7 +22,9 @@ vi.mock('@react-three/drei', () => ({
   OrbitControls: () => null,
   GizmoHelper: ({ children }: any) => React.createElement('div', null, children),
   GizmoViewport: () => null,
+  useGizmoContext: () => ({ tweenCamera: vi.fn() }),
 }))
+vi.mock('@/components/viewport/AxisGizmo', () => ({ AxisGizmo: () => null }))
 vi.mock('@/api/results', () => ({
   resultsApi: {
     times: vi.fn(),
