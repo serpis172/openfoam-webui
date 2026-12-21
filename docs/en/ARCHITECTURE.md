@@ -1,8 +1,22 @@
 # Architecture
 
-> 🇮🇹 [Versione italiana](../it/ARCHITECTURE.md) · [Manual](README.md) · [API](API.md)
+> 🇮🇹 [Versione italiana](../it/ARCHITECTURE.md) · [Manual](README.md) · [Tutorial](TUTORIAL.md) · [API](API.md) · [Deploy](DEPLOY.md) · [Changelog](../../CHANGELOG.md)
 
-## Overview
+## Table of contents
+
+1. [Overview and deployment diagram](#overview-and-deployment-diagram)
+2. [Main dependencies](#main-dependencies-real-versions)
+3. [Life of a case](#life-of-a-case)
+4. [Data on disk](#data-on-disk)
+5. [Backend](#backend-fastapi-api)
+6. [Celery worker](#celery-worker-and-openfoam-pipeline)
+7. [Security](#security)
+8. [Main design choices](#main-design-choices)
+9. [Folder map](#folder-map)
+10. [Tests and CI](#tests-and-ci)
+11. [Known limits](#known-limits)
+
+## Overview and deployment diagram
 
 ```mermaid
 flowchart LR
@@ -17,6 +31,33 @@ flowchart LR
   A -- PyVista --> V
   A -- SQLite webui.db --> V
 ```
+
+In production a TLS reverse proxy publishes only the API; worker, Redis and
+the Docker socket stay on the private Compose network.
+
+```mermaid
+flowchart TB
+  U[User<br/>browser] -- HTTPS --> P[TLS reverse proxy<br/>Caddy · nginx · Traefik]
+  P -- HTTP :8000 --> A[api<br/>FastAPI + static frontend]
+  subgraph compose[Private Docker network]
+    A -- REST / WebSocket --> R[(redis<br/>redis:7-alpine)]
+    R -- Celery task --> W[worker<br/>Ubuntu 26.04 + OpenFOAM ESI v2406]
+    W -- Pub/Sub events --> R
+    A <-- /data --> V[(cases volume<br/>cases · users.json · webui.db)]
+    W <-- /data --> V
+    A -. Docker socket .-> D[Docker Engine<br/>Restart / Stop WebUI]
+    W --- RV[(redis_data volume<br/>sessions · queues · locks)]
+    R --- RV
+  end
+```
+
+| Piece | Where | Notes |
+|---|---|---|
+| TLS proxy | host | Terminates HTTPS, forwards `X-Forwarded-For` and WebSocket; `TRUSTED_PROXIES` in `.env`. |
+| `api` | Compose | Port 8000 internal only; mounts the Docker socket only for service control (`WEBUI_CONTROL_ENABLED`). |
+| `worker` | Compose | `--concurrency=2`, embedded beat for TTL cleanup; `mem_limit 16g`, `cpus: 8`. |
+| `redis` | Compose | Celery queue, Pub/Sub, per-case lock, sessions, rate limiting, indexes. |
+| Volumes | Docker | `cases` (persistent data, backup with `scripts/backup.sh`) and `redis_data` (rebuildable). |
 
 Three persistent services plus Redis:
 
@@ -73,7 +114,8 @@ share the same versions of `numpy`, `trimesh`, `celery[redis]`, `redis`,
    foamlib.
 4. **Mesh / Run** — `POST /api/jobs/mesh|run`: the API re-validates
    `config.json` (**422**), reserves the case in the queue, checks the Redis
-   lock (**409**) and enqueues the Celery task.
+   lock (**409**) and enqueues the Celery task. The full sequence is in the
+   diagram below.
 5. **Worker** — acquires `lock:case:<id>` (`SET NX EX 120`, renewed during
    every step, released by a compare-and-delete Lua script), runs each OpenFOAM
    step in a dedicated process group and publishes `log` / `residuals` / `step`
@@ -87,6 +129,36 @@ share the same versions of `numpy`, `trimesh`, `celery[redis]`, `redis`,
    cache (entries `RESULTS_CACHE_MAX_ENTRIES`, budget `RESULTS_CACHE_BUDGET_MB`),
    computes slice/clip/streamline/iso-surface on demand and returns compact
    binary geometry (`OFB1`).
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant UI as Browser
+  participant API as FastAPI API
+  participant R as Redis
+  participant W as Celery worker
+  participant FS as cases volume
+  UI->>API: POST /api/jobs/run {case_id}
+  API->>R: queue reservation (queued_case_reservation)
+  API->>API: re-validate config.json (422) and lock (409)
+  API->>R: send_task + record_run in case.json
+  API-->>UI: {job_id, case_id}
+  UI->>API: WebSocket /api/jobs/case/{id}/ws
+  API-->>UI: snapshot (residuals + log tails)
+  R->>W: task tasks.run_openfoam_case
+  W->>R: lock:case:<id> (SET NX EX 120)
+  loop OpenFOAM steps
+    W->>FS: run solver/mesh in a process group
+    W->>R: log / residuals / step events
+    R-->>API: Pub/Sub case:<id>:events
+    API-->>UI: live events (ping/pong every 20 s)
+  end
+  W->>FS: foamToVTK, report.json, run archive, thumbnails
+  W->>FS: record_run_outcome (terminal state in case.json)
+  W->>R: release lock:case:<id>
+  UI->>API: GET /api/results/{id}/...
+  API-->>UI: OFB1 geometry + fields
+```
 
 ## Data on disk
 
@@ -122,12 +194,13 @@ Quotas are per case (`MAX_CASE_STORAGE_MB`) and total (`MAX_TOTAL_STORAGE_MB`,
 | `users.py`, `sessions.py` | Local scrypt users, `auth_version`, Redis sessions with in-memory fallback, IP+username login rate limit with backoff, `ofweb_session` cookie. |
 | `db.py` | SQLite index (`cases`, `runs`, `job_index`), best-effort dual write, idempotent import, filesystem fallback. |
 | `logging_config.py` | Text or JSON formatter (`LOG_FORMAT=json`) with `request_id` from a `ContextVar` and `X-Request-ID` header. |
-| `resources.py` | CPU (cores/packages), RAM, NVIDIA/AMD GPU and disk monitoring. |
+| `job_progress.py`, `residuals.py` | Per-kind job progress estimation and initial-residual parsing from OpenFOAM logs. |
+| `resources.py` | CPU (cores/packages), RAM, NVIDIA/AMD GPU and disk monitoring; hwmon/thermal-zone sensors and RAPL power with `t:` (temperature) and `p:` (power) keys. |
 | `foam_templates/` | `dicts.py` (system/constant), `fields.py` (`0/*`), `solver_info.py`, `templates.py` (project presets): dictionary generation and validation. |
 | `stl_geometry.py` | STL metrics, watertightness, repair, Reynolds, domain and seed suggestions. |
 | `results_service.py` | PyVista VTK reading, LRU cache, slice/clip/streamline/iso-surface, `OFB1` codec. |
 | `case_series.py`, `report_pdf.py` | Forces/residuals series from logs, PDF report. |
-| `routers/` | `auth`, `users`, `cases`, `files`, `geometry`, `results`, `terminal`, `validation`, `meta`, plus the `routers/jobs/` package (`state.py`, `locks.py`, `reconcile.py`, `runs.py`, `logs.py`, `export.py`, `ws.py`). |
+| `routers/` | `auth`, `users`, `cases`, `files`, `geometry`, `results`, `terminal`, `validation`, `meta`, `system` (Restart/Stop through the Docker Engine API over a unix socket, admins only), plus the `routers/jobs/` package (`state.py`, `locks.py`, `reconcile.py`, `runs.py`, `logs.py`, `export.py`, `ws.py`). |
 
 ## Celery worker and OpenFOAM pipeline
 
@@ -148,6 +221,34 @@ Quotas are per case (`MAX_CASE_STORAGE_MB`) and total (`MAX_TOTAL_STORAGE_MB`,
 Celery task → Redis `lock:case:<id>` → OpenFOAM steps → Redis events →
 WebSocket. The terminal state is written to `case.json` by
 `record_run_outcome`, so run history survives Celery result-backend expiry.
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued: POST /api/jobs/mesh|run
+  queued --> preparing: worker picks up the task
+  preparing --> meshing: blockMesh / snappyHexMesh / cartesianMesh
+  preparing --> running: case without mesh steps
+  meshing --> running: full run
+  meshing --> postprocessing: mesh-only job
+  running --> postprocessing: solvers + reconstructPar
+  postprocessing --> completed
+  queued --> cancelled: POST /cancel
+  preparing --> cancelled
+  meshing --> cancelled
+  running --> cancelled
+  running --> failed: error or timeout
+  meshing --> failed
+  postprocessing --> failed
+  completed --> [*]
+  failed --> [*]
+  cancelled --> [*]
+```
+
+Live status comes from Redis/Celery and is mapped by the backend (`queued`,
+`preparing`, `meshing`, `running`, `postprocessing`, `completed`, `failed`,
+`cancelled`); the terminal state is persisted in `case.json`. While queued,
+the job detail returns `worker_online` (Celery ping with a 1.0 s timeout) and
+the `log_tail` of the current step.
 
 ### Celery configuration
 
@@ -173,7 +274,8 @@ sends SIGTERM (then SIGKILL after 5 s) to the whole process group.
 |---|---|
 | Authentication | Local accounts in `DATA_ROOT/users.json` with scrypt hashes, `admin` and `user` roles; `AUTH_USERNAME`/`AUTH_PASSWORD` (or `AUTH_PASSWORD_HASH`) as bootstrap admin. `API_KEY` for scripts and CI (`X-API-Key` or WebSocket first message); never in the JS bundle. |
 | Sessions | `ofweb_session` cookie, HttpOnly, `SameSite=Lax`, `Secure` with `SESSION_COOKIE_SECURE=true`; session stored in Redis with `SESSION_TTL_HOURS` TTL. `GET /api/auth/mode` reports `store` = `redis` or `memory` (in-memory fallback). Every user has `auth_version`: password change, role change or disabling revokes all their sessions. Logout deletes the session. |
-| Authorization | `security.require_auth` authenticates every request; `check_case_access` / `require_case_owner` filter by owner, `shared_with` and role. Admins see everything; ownerless cases are read-only for standard users. |
+| Authorization | `security.require_auth` authenticates every request; `check_case_access` / `require_case_owner` filter by owner, `shared_with` and role. Admins see everything; ownerless cases are read-only for standard users. The sharing directory (`GET /api/users/directory`) exposes only username and role of active users. |
+| Service control | `POST /api/system/restart|stop` is for administrators only and uses the Docker socket mounted by Compose (`WEBUI_CONTROL_ENABLED`, order worker → Redis → API). The socket is root-equivalent on the host: disable it if you do not need it. |
 | CSRF | `CSRF_ENABLED=true`: `Origin`/`Sec-Fetch-Site` consistent with the host or double-submit token (`ofweb_csrf` + `X-CSRF-Token`). |
 | Rate limit | Login per IP + username with backoff and `Retry-After`; `TRUSTED_PROXIES` decides whether `X-Forwarded-For` is used. Job starts per case are limited by `JOB_RATE_LIMIT_PER_MINUTE`. |
 | Production | `APP_ENV=production` requires `API_KEY`, a user credential and `CORS_ORIGINS` without `*`; disables `/docs` and `/openapi.json`; adds HSTS. Security headers on every response (nosniff, X-Frame-Options, Referrer-Policy, CSP), `Cache-Control: no-store` on `index.html` and `immutable` on `/assets/*`. Startup warning if `SESSION_COOKIE_SECURE` is off. |
@@ -295,13 +397,14 @@ backend/app/
   security.py             authentication, roles, case access, safe_join
   users.py, sessions.py   local users (scrypt, auth_version), Redis sessions, rate limit
   db.py                   SQLite index (cases, runs, job_index) with file fallback
-  resources.py            CPU (cores/packages), RAM, GPU, disk monitoring
+  resources.py            CPU (cores/packages), RAM, GPU, disk monitoring (t:/p: sensors)
+  job_progress.py, residuals.py   job progress, initial-residual parsing
   logging_config.py       optional JSON formatter and request_id (ContextVar)
   foam_templates/         dicts.py (system/constant), fields.py (0/*), solver_info.py, templates.py
   stl_geometry.py         STL metrics/repair, flow, domain suggestions
   results_service.py      VTK → slice/clip/streamline/iso, OFB1 codec, LRU cache
   case_series.py, report_pdf.py   forces/residuals series, PDF report
-  routers/                auth, users, cases, files, geometry, results, terminal, validation, meta
+  routers/                auth, users, cases, files, geometry, results, terminal, validation, meta, system
   routers/jobs/           state.py (Redis/history), locks.py, reconcile.py, runs.py,
                           logs.py, export.py, ws.py (WebSocket + heartbeat)
 worker/
@@ -331,10 +434,10 @@ docs/
 
 ## Tests and CI
 
-Local suites: `backend/tests` (pytest, ~380 tests, including `test_docs.py` and
-the integration tests in `backend/tests/integration`), `worker/tests` (pytest
-under `xvfb-run`), `frontend/src/__tests__` (Vitest + Testing Library) and
-`frontend/e2e` (Playwright: smoke and a11y with axe).
+Local suites: `backend/tests` (pytest, ~420 tests, including `test_docs.py`,
+`test_error_codes.py` and the integration tests in `backend/tests/integration`),
+`worker/tests` (pytest under `xvfb-run`), `frontend/src/__tests__` (Vitest +
+Testing Library) and `frontend/e2e` (Playwright: smoke and a11y with axe).
 
 `.github/workflows/ci.yml` runs: `lint` (`ruff check`, `ruff format --check`,
 `mypy` on core modules), `backend` (pytest), `worker`
@@ -349,5 +452,7 @@ weekly dependency audit.
 ## Known limits
 
 See the manual's [known limits](README.md#known-limits), [`ROADMAP.md`](../../ROADMAP.md)
-(17th cycle for open findings) and the real-machine verification items of
-Phase G of the 15th cycle ([archive](../archive/ROADMAP-cycles-15.md)).
+(cycle status and open work) and the real-machine verification items of Phase G
+of the 15th cycle ([archive](../archive/ROADMAP-cycles-15.md)). Findings F1–F7
+from the 17th cycle are closed in Phases A–E; only real-machine verification
+with Docker/OpenFOAM/GPU (D4) is still open.

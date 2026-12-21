@@ -1,5 +1,13 @@
 # Security policy
 
+## Contents
+
+- [Reporting a vulnerability](#reporting-a-vulnerability)
+- [Supported versions](#supported-versions)
+- [Threat model, in short](#threat-model-in-short)
+- [Hardening checklist for a deployment](#hardening-checklist-for-a-deployment)
+- [Documentation](#documentation)
+
 ## Reporting a vulnerability
 
 Please **do not open a public issue**. Use GitHub's
@@ -47,6 +55,12 @@ This tool runs real CFD jobs on your machine:
 * **Open mode.** Without `API_KEY` and without any account every `/api` route
   is open to anyone who can reach the host. The API logs a warning at startup;
   this mode is for local development only.
+* **Service control (Docker socket).** Administrators can restart or stop the
+  Compose stack from Settings (`WEBUI_CONTROL_ENABLED=true`, default). The API
+  then mounts `/var/run/docker.sock`, which is root-equivalent on the host:
+  anyone with admin access to the API or with `API_KEY` can control Docker.
+  Set `WEBUI_CONTROL_ENABLED=false` if you do not need the buttons, or restrict
+  the socket to a dedicated Docker proxy.
 * **Production hardening.** With `APP_ENV=production` the API refuses to start
   without `API_KEY`, a user credential and `CORS_ORIGINS` without `*`. It
   disables `/docs` and `/openapi.json`, adds HSTS, and sends security headers
@@ -84,10 +98,24 @@ This tool runs real CFD jobs on your machine:
    with `writable` and `low_space`; `status: degraded` if `DATA_ROOT` is not
    writable) for monitoring. Logs can be emitted as JSON with `LOG_FORMAT=json`
    and a `request_id`; no headers or bodies with secrets are logged.
-5. Keep `ENABLE_TERMINAL=false` unless you need the whitelisted console.
+5. Keep `ENABLE_TERMINAL=false` unless you need the whitelisted console. Set
+   `WEBUI_CONTROL_ENABLED=false` if you do not need Restart/Stop from Settings
+   (it mounts the root-equivalent Docker socket in the API).
 6. Back up `DATA_ROOT` (cases, `users.json`, SQLite `webui.db`) with `scripts/backup.sh` and
    keep `.env` separately, encrypted. See `docs/it/DEPLOY.md` / `docs/en/DEPLOY.md`
    for restore and credential rotation (`API_KEY`, `REDIS_PASSWORD`, session
    revocation).
 7. Update regularly: Dependabot opens weekly PRs, and a scheduled CI job runs
    `pip-audit` and `npm audit`.
+
+## Documentation
+
+| Document | Content |
+|---|---|
+| [README.md](README.md) | Project overview, quick start, screenshot tour and documentation index. |
+| [docs/it/README.md](docs/it/README.md) · [docs/en/README.md](docs/en/README.md) | Full user manual (IT/EN): features, configuration, workspace, results, limits. |
+| [docs/it/TUTORIAL.md](docs/it/TUTORIAL.md) · [docs/en/TUTORIAL.md](docs/en/TUTORIAL.md) | Step-by-step external-flow tutorial with screenshots. |
+| [docs/it/ARCHITECTURE.md](docs/it/ARCHITECTURE.md) · [docs/en/ARCHITECTURE.md](docs/en/ARCHITECTURE.md) | Components, data on disk, security model, API/worker pipelines, diagrams. |
+| [docs/it/API.md](docs/it/API.md) · [docs/en/API.md](docs/en/API.md) | REST/WebSocket reference, error codes, authentication. |
+| [docs/it/DEPLOY.md](docs/it/DEPLOY.md) · [docs/en/DEPLOY.md](docs/en/DEPLOY.md) | Production deployment, backup/restore, credential rotation, hardening. |
+| [CHANGELOG.md](CHANGELOG.md) · [ROADMAP.md](ROADMAP.md) | Release history and internal engineering log (Italian). |

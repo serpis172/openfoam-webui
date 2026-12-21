@@ -1,7 +1,36 @@
 # Production deployment
 
+> 🇮🇹 [Versione italiana](../it/DEPLOY.md) · [Manual](README.md) · [Tutorial](TUTORIAL.md) · [Architecture](ARCHITECTURE.md) · [API](API.md) · [Security](../../SECURITY.md) · [Changelog](../../CHANGELOG.md)
+
 Guide for a Linux server with Docker and a TLS reverse proxy. For local use see
 the [manual](README.md).
+
+```mermaid
+flowchart TB
+  U[User<br/>browser] -- HTTPS --> P[TLS reverse proxy<br/>Caddy · nginx · Traefik]
+  P -- HTTP :8000 --> A[api<br/>FastAPI + static frontend]
+  subgraph compose[Private Docker network]
+    A -- REST / WebSocket --> R[(redis<br/>redis:7-alpine)]
+    R -- Celery task --> W[worker<br/>-B · --concurrency=2]
+    W -- Pub/Sub events --> R
+    A <-- /data --> V[(cases volume<br/>cases · users.json · webui.db)]
+    W <-- /data --> V
+    A -. Docker socket (WEBUI_CONTROL_ENABLED) .-> D[Docker Engine]
+  end
+```
+
+## Table of contents
+
+1. [Requirements](#1-requirements)
+2. [Configuration](#2-configuration)
+3. [Start](#3-start)
+4. [TLS reverse proxy](#4-tls-reverse-proxy)
+5. [Backup and restore](#5-backup-and-restore)
+6. [Credential rotation and session revocation](#6-credential-rotation-and-session-revocation)
+7. [Quotas, cache and cleanup](#7-quotas-cache-and-cleanup)
+8. [Update](#8-update)
+9. [Security checklist and known limits](#9-security-checklist-and-known-limits)
+10. [Quick diagnostics](#10-quick-diagnostics)
 
 ## 1. Requirements
 
@@ -40,6 +69,7 @@ Important `.env` variables:
 | `CASE_TTL_DAYS` / `CASE_CLEANUP_INTERVAL_SECONDS` | `30` / `3600` | Automatic cleanup of old cases in the worker beat and interval between runs (0 = disabled; the API queues the task for manual cleanup). |
 | `ENABLE_TERMINAL` | `false` | Whitelisted terminal, off unless needed. No UI uses it. |
 | `ALLOWED_GEOMETRY_EXTENSIONS` | `.stl,.obj,.vtk,.vtp` | Geometry extensions allowed for upload and repair. |
+| `WEBUI_CONTROL_ENABLED` | `true` | Mounts the Docker socket in the API for the **Restart WebUI** / **Stop WebUI** buttons in Settings (admins only). `false` disables the control: use `./scripts/webui.sh`. The Docker socket is root-equivalent on the host. |
 | `MAX_UPLOAD_MB` / `MAX_CASES` | `2048` / `100` | Single-file limit (**413**) and maximum number of cases. |
 | `JOB_TIMEOUT_SECONDS` / `JOB_RATE_LIMIT_PER_MINUTE` / `DEFAULT_PROCESSORS` | `86400` / `10` / `4` | Job timeout, maximum job starts per case per minute (**429**) and default MPI processors. |
 
@@ -242,6 +272,7 @@ release removes Python files, rebuild without cache
 
 - Do not publish port 8000; keep worker and Redis on the private compose
   network.
+- `WEBUI_CONTROL_ENABLED=true` mounts `/var/run/docker.sock` in the API: anyone with admin access to the API (or to `API_KEY`) can effectively control Docker on the host. Set `false` if you do not use the service-control buttons or do not need the socket; alternatively restrict socket permissions to a dedicated Docker proxy.
 - `SESSION_COOKIE_SECURE=true` only with HTTPS, otherwise the browser refuses
   to send the cookie.
 - Keep `ENABLE_TERMINAL=false` unless needed: commands are whitelisted but run

@@ -1,6 +1,6 @@
 # API reference
 
-> 🇮🇹 [Versione italiana](../it/API.md) · [Manual](README.md) · [Architecture](ARCHITECTURE.md)
+> 🇮🇹 [Versione italiana](../it/API.md) · [Manual](README.md) · [Tutorial](TUTORIAL.md) · [Architecture](ARCHITECTURE.md) · [Deploy](DEPLOY.md) · [Changelog](../../CHANGELOG.md)
 
 Base URL: `http://localhost:8000/api`. With the stack running, interactive
 OpenAPI documentation is available at `/docs`; in production
@@ -16,24 +16,42 @@ Every route except `/api/health` and `/api/auth/*` requires authentication:
 * With no `API_KEY` and no accounts configured the API is open: local
   development only.
 
+## Table of contents
+
+1. [Error format](#error-format)
+2. [CSRF and rate limiting](#csrf-and-rate-limiting)
+3. [Health and metadata](#health-and-metadata)
+4. [Authentication and users](#authentication-and-users)
+5. [Cases](#cases)
+6. [Geometry](#geometry-analysis-with-repair)
+7. [Files](#files)
+8. [Jobs and simulation results](#jobs-and-simulation-results)
+9. [WebSocket](#websocket-apijobscaseidws)
+10. [Validation](#validation)
+11. [Results](#results)
+12. [Binary format OFB1](#binary-format-ofb1)
+13. [Service control](#service-control)
+14. [Terminal](#terminal-disabled-by-default)
+
 ## Error format
 
 Every HTTP error uses the same JSON body:
 
 ```json
 {
-  "detail": "Case storage quota exceeded",
-  "message": "Case storage quota exceeded",
+  "detail": "Quota di archiviazione del caso superata",
+  "message": "Quota di archiviazione del caso superata",
   "code": "storage.quota_exceeded",
   "params": {}
 }
 ```
 
 * `detail` and `message` carry the same text (Italian, kept for backward
-  compatibility).
-* `code` is stable and language-independent. The frontend translates the codes
-  present in `frontend/src/lib/apiErrors.ts` (about 20); for the others it shows
-  the Italian `detail` (finding F7 of the 17th cycle in `ROADMAP.md`).
+  compatibility); `code` is stable and language-independent.
+* The frontend translates **every** code emitted by the backend through
+  `frontend/src/lib/apiErrors.ts` (Italian and English); parity between emitted
+  codes and translations is checked by `backend/tests/test_error_codes.py`. An
+  unknown code falls back to the Italian `detail`.
 * `params` carries values the UI can use (for example `retry_after` on rate
   limit, `patches` when a boundary condition names a missing patch).
 * Pydantic validation errors return **422** with
@@ -54,11 +72,17 @@ Stable codes emitted by the backend, grouped by area:
   `storage.quota_exceeded`, `path.invalid`, `geometry.extension`,
   `geometry.invalid`, `geometry.not_found`.
 * **Jobs, runs and results**: `job.forbidden`, `job.rate_limited`,
-  `run.not_found`, `run.running`, `run.archive_unreadable`, `log.not_found`,
-  `forces.invalid_reference`, `results.not_found`, `results.invalid`,
-  `terminal.disabled`, `terminal.forbidden`.
+  `run.not_found`, `run.running`, `run.archive_missing`,
+  `run.archive_unreadable`, `export.not_found`, `log.not_found`,
+  `forces.invalid_reference`, `forces.invalid_axis`, `results.not_found`,
+  `results.invalid`, `terminal.disabled`, `terminal.forbidden`.
+* **Service control**: `system.control_unavailable`, `system.control_failed`.
 * **Generic**: `error` (500 with a generic message; the stack trace stays in the
   server logs).
+
+Disk space does not raise an error code: `GET /api/health` exposes
+`disk.low_space` (true below `MIN_FREE_MB`) and `disk.writable` false makes
+`status: degraded`.
 
 Frequent HTTP codes: **400** bad request, **401** missing or expired
 authentication, **403** access denied or CSRF, **404** unknown case/file/run,
@@ -185,22 +209,54 @@ rotation, backup, analysis, ...metrics}`. **409** while a job runs, **422**
 | `GET /api/jobs/case/{id}/log/{log_name}/download` | Download the whole log file. |
 | `GET /api/jobs/case/{id}/export/{kind}.csv` | Downloadable CSV: `kind` = `forces` or `residuals`. **404** for other values. |
 | `GET /api/jobs/case/{id}/forces` | Coefficients over time. Query: `velocity`, `area`, `rho`, `chord`, `drag_axis`, `lift_axis`, `moment_axis`. Without explicit parameters: `velocity` and `rho` from the case, `area` = frontal area and `chord` = characteristic length of the case STL (fallback **1.0** if geometry is unavailable). → `{reference, samples, series: [{time, cd, cl, cm, fx…mz}], center_of_pressure, balance}`. With zero resultant force the centre of pressure is `null`. **422** for invalid axes (`forces.invalid_axis`) or non-positive area/chord (`forces.invalid_reference`). |
-| `GET /api/jobs/case/{id}/compare?run_a=&run_b=` | Compare two archived runs from `postProcessing/runs/<job_id>.json`: residuals and forces ready for charts. **404** if a run is unknown or has no archive. |
+| `GET /api/jobs/case/{id}/compare?run_a=&run_b=` | Compare two archived runs from `postProcessing/runs/<job_id>.json`: residuals and forces ready for charts. **404** `run.not_found` if a run is unknown, `run.archive_missing` if the archive is missing, `run.archive_unreadable` if it cannot be read. |
 | `GET /api/jobs/case/{id}/report` | JSON report of the latest run (or `report: null` if not produced yet). |
 | `GET /api/jobs/case/{id}/mesh-report` | Mesh JSON report (`cells`, `max_non_orthogonality`, `mesh_valid`, `quality_issues`). |
 | `GET /api/jobs/case/{id}/report/export` | PDF report of the case: mesh, boundary conditions, residuals and Cd/Cl/Cm (same default references as `/forces`: case config and STL, fallback 1.0). |
 
-Endpoints present in the API but **API-only** (Phase B decision: kept available, documented and covered by tests, with no UI consumer): `POST /api/cases/{id}/geometry/repair`, `POST /api/cases/{id}/domain-suggestion`, `GET /api/cases/{id}/patches`, `POST /api/validation/{id}/validate`, `GET /api/jobs/case/{id}/export/{kind}.csv`, `GET /api/jobs/case/{id}/report`, `/api/terminal/*`. `GET /api/cases/{id}/geometry` is used by the Forces card and by the `report/export` references. Direct API repair takes the case write lock (**409** `case.busy` while a job runs). The UI computes domain suggestion, patches and CSV export internally; `projectsApi.validate` and `runsApi.report` were removed from the frontend. The current list is in §17.3 of `ROADMAP.md`.
+Endpoints present in the API but **API-only** (Phase B decision: kept
+available, documented and covered by tests, with no UI consumer):
+`POST /api/cases/{id}/geometry/repair`, `POST /api/cases/{id}/domain-suggestion`,
+`GET /api/cases/{id}/patches`, `POST /api/validation/{id}/validate`,
+`GET /api/jobs/case/{id}/export/{kind}.csv`, `GET /api/jobs/case/{id}/report`,
+`/api/terminal/*`. `GET /api/cases/{id}/geometry` is used by the Forces card
+and by the `report/export` references. Direct API repair takes the case write
+lock (**409** `case.busy` while a job runs), while the **Repair** button in the
+UI goes through `POST /api/geometry/{id}/analyze` with `repair=true`. The UI
+computes domain suggestion, patch list and CSV export internally. The current
+list is in §17.3 of `ROADMAP.md`.
 
 **2D and wedge meshes:** `mesh.dimension = "2d"` and `"wedge"` are accepted
 only with `mesh.mesh_type = "blockMesh"` (`front`/`back` patches of type
 `empty` or `wedge`). With `snappyHexMesh` or `cfMesh` the configuration is
 rejected with **422** and an explanatory message.
 
+**Boundary conditions:** the editor accepts the types returned by `/api/meta`
+(`patch_rules`); `cyclic` is not offered because it needs `neighbourPatch`, and
+an unknown patch is rejected with **422** and `params.patches`.
+
 ### WebSocket `/api/jobs/case/{id}/ws`
 
 The WebSocket replaces the old SSE polling: events arrive from the worker over
 Redis Pub/Sub and are forwarded to the client as soon as they are published.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Browser / script
+  participant A as API
+  participant R as Redis
+  C->>A: connect + ofweb_session cookie (or first auth message)
+  A-->>C: snapshot {residuals, logs}
+  A->>R: subscribe case:<id>:events
+  loop while the job runs
+    R-->>A: worker event (step/log/residuals/mesh/done)
+    A-->>C: JSON event
+    A-->>C: ping every 20 s
+    C-->>A: pong
+  end
+  Note over A,C: no message for 60 s → close 4408, reconnect with backoff
+```
 
 1. Connect. The browser sends the session cookie; for scripts, when `API_KEY`
    is set, send `{"type":"auth","api_key":"…"}` **first** (otherwise close

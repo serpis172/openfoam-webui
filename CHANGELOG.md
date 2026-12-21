@@ -16,6 +16,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](ht
   - `ProjectViewport` e `ProjectLayout` condividevano la query `['geometryFiles', caseId]` con forme diverse (`{files}` contro array): dopo l'upload il viewport andava in errore con `can't access property "some", D.data.files is undefined`.
   - Aggiunto `filesApi.listFolder(caseId, prefix)` in `frontend/src/api/files.ts` (ritorna sempre `{path, size}[]`), usato da `ProjectViewport`, `ProjectLayout` e `useProjectPersistence`; guard `Array.isArray` nel viewport; test di regressione in `ProjectViewport.test.tsx` e mock aggiornato in `useProjectPersistence.test.ts`.
 
+### Changed
+- **22° ciclo — Nuovo logo, revisione completa della documentazione, screenshot e diagrammi (21/12/2026)**
+  - **Logo**: il componente `Logo.tsx` usa il nuovo SVG (server rack, flussi colorati in ingresso, monitor con streamlines CFD e simbolo ∇); `docs/images/logo.svg` rigenerato con ID statici e colori adatti a sfondo chiaro e scuro; proporzioni 110:62 aggiornate in README e manuali.
+  - **Documentazione IT/EN**: manuali, tutorial, architettura, API, deploy e `SECURITY.md` riorganizzati con indici, link incrociati, lingua allineata ai nomi reali dell'interfaccia, accenti italiani corretti e informazioni obsolete rimosse (finding F1–F7 chiusi, `interFoam` disponibile, `cyclic` non offerto dall'editor, formati da `/api/meta`, default forze da caso+STL, traduzione di tutti i codici errore, `WEBUI_CONTROL_ENABLED` e socket Docker, `OPENFOAM_BASHRC`).
+  - **Screenshot**: 11 schermate IT e 11 EN rigenerate dall'interfaccia reale (tema chiaro) e organizzate in `docs/images/it/` e `docs/images/en/`; le vecchie immagini piatte di `docs/images/` sono state rimosse.
+  - **Diagrammi**: `docs/images/diagrams/workspace.svg` (schema del workspace) e diagrammi Mermaid di flusso di lavoro, deploy, sequenza di job/WebSocket e macchina a stati in ARCHITECTURE, API e DEPLOY IT/EN.
+  - **API**: tabelle corrette (mesh-report e report/export prima della nota API-only), aggiunti `forces.invalid_axis`, `run.archive_missing`, `export.not_found`, `system.control_unavailable` e `system.control_failed`, esempio d'errore EN con `detail` italiano.
+
 ### Added
 - **20° ciclo — Feedback meshing, BC nel viewport, controllo servizi (21/12/2026)**
   - **Campi numerici**: rotazione/spostamento geometria e fattore di scala si azzerano dopo il successo; massimo 3 decimali con virgola o punto (`lib/decimal.ts`) in trasformazioni e dominio mesh.

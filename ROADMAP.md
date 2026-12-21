@@ -11,6 +11,7 @@
 - [Stato attuale](#stato-attuale)
 - [Cosa resta aperto](#cosa-resta-aperto)
 - [Archivio dei cicli](#archivio-dei-cicli)
+- [22° ciclo — Nuovo logo, documentazione, screenshot e diagrammi](#22°-ciclo--nuovo-logo-documentazione-screenshot-e-diagrammi-21122026)
 - [21° ciclo — Logo, dashboard, risorse e avvio](#21°-ciclo--logo-dashboard-risorse-e-avvio-21122026)
 - [20° ciclo — Feedback meshing, BC nel viewport, controllo servizi](#20°-ciclo--feedback-meshing-bc-nel-viewport-controllo-servizi-21122026)
 - [19° ciclo — Geometria, forme dominio, risultati e viewport](#19°-ciclo--geometria-forme-dominio-risultati-e-viewport-20122026)
@@ -28,7 +29,7 @@
 
 ## Stato attuale
 
-**Release 5.1.0 — aggiornato al 20/12/2026.**
+**Release 5.1.0 — aggiornato al 21/12/2026.**
 
 | Area | Stato |
 |---|---|
@@ -36,8 +37,9 @@
 | UI e flussi progetto (Fasi B–C) | Autosave e errori progetto distinti (404 vs errore reale, Riprova/backoff), dialoghi e menu accessibili, gestione utenti completa. |
 | i18n ed errori (Fase D) | UI e documentazione IT/EN, errori strutturati `{detail, message, code, params}` tradotti dal frontend. |
 | Contratto e worker (Fase E) | `/api/meta` unico per la UI, whitelist condivise, worker diviso in moduli piccoli, cache risultati LRU con budget, quote (507), pulizia TTL periodica, health con worker/coda/disco. |
-| Documentazione (Fase F + 17° ciclo) | Manuale utente, tutorial, architettura, API e deploy IT/EN riscritti e allineati al codice; ROADMAP con indice e archivi; verifiche automatiche in `backend/tests/test_docs.py`. |
-| Dashboard (16° ciclo) | Progetti recenti con preferiti, run in corso, azioni rapide, stato sistema compatto, percorso rapido e sezione **monitoraggio risorse** (CPU core/totale multi-CPU, RAM, GPU, disco); riquadro iniziale grande senza progetti; endpoint `/api/cases/summary` e `/api/meta/resources`. |
+| Documentazione (Fase F, 17° e 22° ciclo) | Manuale utente, tutorial, architettura, API, deploy e `SECURITY.md` IT/EN con indici, diagrammi Mermaid, 22 screenshot (11 IT + 11 EN) e schema del workspace SVG; verifiche automatiche in `backend/tests/test_docs.py`. |
+| Dashboard (16° ciclo) | Progetti recenti con preferiti, run in corso, azioni rapide, stato sistema compatto e sezione **monitoraggio risorse** (CPU core/totale multi-CPU, RAM, GPU, disco); riquadro iniziale grande senza progetti; endpoint `/api/cases/summary` e `/api/meta/resources`. La sezione compatta "Percorso rapido" è stata rimossa nel 21° ciclo. |
+| Logo e controllo servizi (20°–22° ciclo) | Nuovo logo (server rack + monitor con streamlines CFD) in `Logo.tsx` e `docs/images/logo.svg`; pulsanti Riavvia/Arresta WebUI in Impostazioni (socket Docker, `WEBUI_CONTROL_ENABLED`) e script `./scripts/webui.sh`. |
 | Debito tecnico (16° ciclo, Fasi A–C) | **Chiuso**: `routers/jobs/` diviso (tutti i file ≤ 400 righe), parità `fsutil`/costanti backend-worker, `ApiError` in tutte le rotte, log JSON + `request_id`, heartbeat WebSocket, pulizia TTL nel beat del worker, health con `writable`/`low_space`, e2e con Redis reale, `venv` nel worker, SQLite `webui.db` con fallback `case.json` (ADR), i18n in `en/*.ts`, `MeshSettingsForm` diviso in 3 sezioni. |
 | CI | `lint`, `backend`, `worker` (copertura 92% su tutti i moduli), `frontend` (Node 22/24), `openfoam-integration` con OpenFOAM reale e annotazioni dei fallimenti, `e2e` con Redis reale + login/sessione/WebSocket, `docker`, `cfmesh-runtime`, audit dipendenze. |
 | Fase 18 (20/12/2026) | **Completata e in CI**: navigazione fasi, `JobProgressCard`/`job_progress.py`, header risorse e job (`HeaderStatus`), scala geometria con backup; commit `02bab23`, hotfix contrasto `f84b247`. |
@@ -73,12 +75,10 @@ aperto; resta la verifica reale su macchina con Docker/OpenFOAM/GPU (D4/Fase G).
 
 Dettagli, file e test di accettazione sono nel §15.7 della Fase G (archivio [`ROADMAP-cycles-15.md`](docs/archive/ROADMAP-cycles-15.md)).
 
-**17° ciclo — Audit, pulizia e documentazione (20/12/2026)**: il crash del
-viewport (`geometryFiles`) e' risolto; i finding funzionali e di pulizia
-trovati dall'audit sono in §17.3 e il piano a fasi in §17.4. Nessun P0; restano
-7 bug P1 (chiave query dei campi risultati, condivisione da owner non admin,
-formati geometria, `cyclic`, `interFoam`, riferimenti forze, traduzione codici
-errore) da chiudere nella Fase A del 17° ciclo.
+**17° ciclo — Audit, pulizia e documentazione (20/12/2026)**: **chiuso**.
+Il crash del viewport (`geometryFiles`) e i 16 finding dell'audit (§17.3) sono
+stati risolti nelle Fasi A–E (§17.4); l'esito è in §17.6. Resta solo D4
+(verifica reale Docker/OpenFOAM/GPU), rimandata alla Fase G del 15° ciclo.
 
 **16° ciclo — Debito tecnico (98%)**, Fasi A–C chiuse il 19/12/2026: restano
 solo le voci di verifica reale elencate sopra e il dettaglio in §16.4.
@@ -102,6 +102,33 @@ Altri archivi storici: [`docs/archive/AUDIT_PROMPTS.md`](docs/archive/AUDIT_PROM
 bug di meshing, storico).
 
 ---
+
+## 22° ciclo — Nuovo logo, documentazione, screenshot e diagrammi (21/12/2026)
+
+**Stato: completato (21/12/2026).**
+
+- **Logo**: nuovo componente SVG in `Logo.tsx` (server rack, flussi ciano-blu,
+  monitor con streamlines colorate e simbolo ∇; `useId` per gli ID univoci),
+  `docs/images/logo.svg` con ID statici e colori leggibili su chiaro/scuro,
+  proporzioni 110:62 in README e manuali.
+- **Documentazione**: revisione completa di README, manuali IT/EN, tutorial,
+  architettura, API, deploy, `SECURITY.md`, CHANGELOG e ROADMAP: indici,
+  link incrociati, accenti italiani corretti, nomi UI reali nella versione
+  inglese, correzione delle informazioni obsolete (F1–F7 chiusi, `interFoam`,
+  `cyclic` non offerto, formati da `/api/meta`, default forze da caso+STL,
+  parità codici errore, `WEBUI_CONTROL_ENABLED`, `OPENFOAM_BASHRC`).
+- **Screenshot**: 11 immagini IT e 11 EN catturate dall'interfaccia reale
+  (tema chiaro, caso demo con dati sintetici non OpenFOAM) in
+  `docs/images/it/` e `docs/images/en/`; rimosse le vecchie immagini piatte
+  in `docs/images/`.
+- **Diagrammi**: `docs/images/diagrams/workspace.svg` (schema del workspace con
+  topbar, albero passi, viewport, pannello proprietà e legenda) e diagrammi
+  Mermaid in README/TUTORIAL (flusso di lavoro), ARCHITECTURE (deploy, sequenza
+  job/WebSocket, stati job), API (WebSocket) e DEPLOY (architettura di deploy).
+- **Verifica in VM**: `pytest backend/tests` (inclusi `test_docs.py` e
+  `test_error_codes.py`), `ruff check`/`format --check`, typecheck, lint, test e
+  build frontend, rendering di `workspace.svg` controllato con Chromium;
+  Docker/OpenFOAM/GPU reali non disponibili in questa VM.
 
 ## 17° ciclo — Audit, pulizia e documentazione (20/12/2026)
 
