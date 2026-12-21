@@ -1,5 +1,5 @@
 celery[redis]==5.7.0
-redis==8.2.0
+redis==8.2.1
 # preview mesh GLB (mesh_export.py) e miniature (thumbnails.py)
 # Stessa finestra del backend (test di parita' versioni).
 numpy>=2.5.5,<2.6
