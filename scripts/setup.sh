@@ -43,7 +43,7 @@ echo "Build immagini Docker (API + frontend + worker, puo' richiedere minuti)...
 docker compose build
 
 echo "Avvio servizi..."
-docker compose up -d
+docker compose up -d --remove-orphans
 
 echo ""
 echo "Fatto!"

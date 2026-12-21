@@ -49,7 +49,7 @@ case "$CMD" in
       echo "Errore: il daemon Docker non risponde. Avvialo e riprova." >&2
       exit 1
     fi
-    docker compose up -d
+    docker compose up -d --remove-orphans
     echo "WebUI avviata su http://localhost:8000"
     ;;
   stop)

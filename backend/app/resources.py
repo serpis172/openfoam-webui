@@ -157,7 +157,9 @@ def _thermal_zones(base: str = "/sys/class/thermal") -> dict[str, float]:
     return sensors
 
 
-def rapl_power_watts(bases: tuple[str, ...] | None = None) -> dict[str, float]:
+def rapl_power_watts(
+    bases: tuple[str, ...] | None = None, now: float | None = None
+) -> dict[str, float]:
     """Potenza CPU da RAPL (delta energy_uj / delta t), se disponibile.
 
     Sui kernel recenti RAPL sta in ``/sys/devices/virtual/powercap``; si
@@ -165,7 +167,8 @@ def rapl_power_watts(bases: tuple[str, ...] | None = None) -> dict[str, float]:
     core/uncore che verrebbero sommati due volte.
     """
     out: dict[str, float] = {}
-    now = time.monotonic()
+    if now is None:
+        now = time.monotonic()
     if bases is None:
         bases = ("/sys/class/powercap", "/sys/devices/virtual/powercap")
     seen: set[str] = set()

@@ -220,13 +220,11 @@ def test_rapl_somma_solo_i_package_non_i_sottodomini(tmp_path, monkeypatch):
         (d / "energy_uj").write_text(energy + "\n")
         (d / "max_energy_range_uj").write_text("999999999999\n")
 
-    times = iter([10.0, 12.0])
-    monkeypatch.setattr(resources.time, "monotonic", lambda: next(times))
     monkeypatch.setattr(resources, "_prev_rapl", {})
-    assert resources.rapl_power_watts((str(base),)) == {}
+    assert resources.rapl_power_watts((str(base),), now=10.0) == {}
     (pkg / "energy_uj").write_text("1001000000\n")
     (sub / "energy_uj").write_text("1500000000\n")
-    first = resources.rapl_power_watts((str(base),))
+    first = resources.rapl_power_watts((str(base),), now=12.0)
     assert first == {"package-0": 0.5}
 
 
