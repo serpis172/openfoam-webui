@@ -2,5 +2,5 @@
 pytest==9.2.0
 pytest-cov==7.1.0
 httpx==0.29.0
-fakeredis[lua]==2.41.0
-ruff==0.17.6
+fakeredis[lua]==2.42.0
+ruff==0.17.8
