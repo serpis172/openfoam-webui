@@ -178,7 +178,7 @@ jobs:
           fi
       - name: Allega il report Playwright se fallisce
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: frontend/playwright-report
@@ -244,7 +244,7 @@ jobs:
           fi
       - name: Allega i log dei test se falliscono
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openfoam-integration-logs
           path: backend/integration.log
